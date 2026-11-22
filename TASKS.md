@@ -95,7 +95,7 @@ T-301 is done.
   + multicast, reuse addr, interface selection, announce every 5 s, bye
   (`subtype:"bye"`), drop own packets (peer_id and fingerprint), peer
   timeout. The v2 announce is a superset of v1. Loopback test.
-- [ ] **T-507 Transport and sessions** _(deps: T-505)_ — TCP listener
+- [x] **T-507 Transport and sessions** _(deps: T-505)_ — TCP listener
   (port 0 = auto), one `Session` actor per connection: hello/hello_ack
   handshake, keepalive, clean close, limits, timeouts. Outgoing
   connections with backoff.

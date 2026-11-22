@@ -2188,6 +2188,7 @@ dependencies = [
  "base64 0.23.1",
  "blake2",
  "bytes",
+ "futures-util",
  "getrandom 0.4.3",
  "hex",
  "if-addrs",

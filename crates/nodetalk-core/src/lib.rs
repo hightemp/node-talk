@@ -11,6 +11,7 @@ mod error;
 pub mod identity;
 pub mod logging;
 pub mod model;
+pub mod net;
 mod paths;
 pub mod proto;
 pub mod store;
