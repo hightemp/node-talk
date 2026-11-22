@@ -75,7 +75,7 @@ T-301 is done.
   `PRAGMA user_version`: schema v1 identical to 0.1.9, then v2
   (PRD §8). Backup before migrating. Tests: fresh DB, v1 → v2 DB,
   idempotency.
-- [ ] **T-503 Repositories** _(deps: T-502)_ — Peers, Messages (paging,
+- [x] **T-503 Repositories** _(deps: T-502)_ — Peers, Messages (paging,
   FTS search with LIKE fallback), Transfers, Events, Settings (typed
   keys compatible with 0.1.x), Reactions, Drafts. Prepared statements
   only. CRUD tests.

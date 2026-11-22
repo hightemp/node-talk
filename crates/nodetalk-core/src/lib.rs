@@ -8,6 +8,7 @@ pub mod clock;
 mod core;
 mod error;
 pub mod logging;
+pub mod model;
 mod paths;
 pub mod proto;
 pub mod store;

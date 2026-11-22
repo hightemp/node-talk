@@ -79,7 +79,7 @@ M7/M8). T-301 выполнена.
   `PRAGMA user_version`: схема v1 побайтно как в 0.1.9, затем v2
   (PRD §8). Бэкап перед миграцией. Тесты: чистая БД, БД v1 → v2,
   идемпотентность.
-- [ ] **T-503 Репозитории** _(deps: T-502)_ — Peers, Messages
+- [x] **T-503 Репозитории** _(deps: T-502)_ — Peers, Messages
   (постраничная загрузка, FTS-поиск с фоллбэком на LIKE), Transfers,
   Events, Settings (типизированные ключи, совместимые с 0.1.x),
   Reactions, Drafts. Только prepared statements. CRUD-тесты.

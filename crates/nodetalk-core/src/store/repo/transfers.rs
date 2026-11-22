@@ -1,0 +1,104 @@
+use super::{get_u64, non_empty, to_i64};
+use crate::model::{Transfer, TransferState};
+use crate::store::StoreError;
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+const COLUMNS: &str = "id, msg_id, peer_id, direction, file_name, file_size, mime, sha256, local_path, \
+    bytes_done, state, started_at, finished_at, caption, thumb, width, height";
+
+fn from_row(r: &Row<'_>) -> rusqlite::Result<Transfer> {
+    Ok(Transfer {
+        id: r.get(0)?,
+        message_id: non_empty(r.get(1)?),
+        peer_id: r.get(2)?,
+        direction: r.get(3)?,
+        file_name: r.get(4)?,
+        file_size: get_u64(r, 5)?,
+        mime: non_empty(r.get(6)?),
+        sha256: non_empty(r.get(7)?),
+        local_path: r.get(8)?,
+        bytes_done: get_u64(r, 9)?,
+        state: r.get(10)?,
+        started_at: r.get::<_, Option<i64>>(11)?.filter(|t| *t != 0),
+        finished_at: r.get::<_, Option<i64>>(12)?.filter(|t| *t != 0),
+        caption: non_empty(r.get(13)?),
+        thumb: r.get(14)?,
+        width: r.get(15)?,
+        height: r.get(16)?,
+    })
+}
+
+pub fn upsert(c: &Connection, t: &Transfer) -> Result<(), StoreError> {
+    c.execute(
+        &format!(
+            "INSERT INTO transfers ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)
+             ON CONFLICT(id) DO UPDATE SET msg_id=excluded.msg_id, peer_id=excluded.peer_id,
+               direction=excluded.direction, file_name=excluded.file_name, file_size=excluded.file_size,
+               mime=excluded.mime, sha256=excluded.sha256, local_path=excluded.local_path,
+               bytes_done=excluded.bytes_done, state=excluded.state, started_at=excluded.started_at,
+               finished_at=excluded.finished_at, caption=excluded.caption, thumb=excluded.thumb,
+               width=excluded.width, height=excluded.height"
+        ),
+        params![
+            t.id, t.message_id, t.peer_id, t.direction, t.file_name, to_i64(t.file_size)?, t.mime, t.sha256,
+            t.local_path, to_i64(t.bytes_done)?, t.state, t.started_at, t.finished_at, t.caption, t.thumb,
+            t.width, t.height
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn get(c: &Connection, id: &str) -> Result<Option<Transfer>, StoreError> {
+    Ok(c.query_row(
+        &format!("SELECT {COLUMNS} FROM transfers WHERE id=?1"),
+        [id],
+        from_row,
+    )
+    .optional()?)
+}
+
+fn select(
+    c: &Connection,
+    where_order: &str,
+    p: impl rusqlite::Params,
+) -> Result<Vec<Transfer>, StoreError> {
+    let mut stmt = c.prepare(&format!("SELECT {COLUMNS} FROM transfers {where_order}"))?;
+    let rows = stmt.query_map(p, from_row)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn for_peer(c: &Connection, peer_id: &str) -> Result<Vec<Transfer>, StoreError> {
+    select(c, "WHERE peer_id=?1 ORDER BY started_at, rowid", [peer_id])
+}
+
+/// Pending, active and paused transfers (resumable work).
+pub fn active(c: &Connection) -> Result<Vec<Transfer>, StoreError> {
+    select(
+        c,
+        "WHERE state IN (?1, ?2, ?3) ORDER BY started_at, rowid",
+        params![
+            TransferState::Pending,
+            TransferState::Active,
+            TransferState::Paused
+        ],
+    )
+}
+
+pub fn set_progress(
+    c: &Connection,
+    id: &str,
+    bytes_done: u64,
+    state: TransferState,
+) -> Result<bool, StoreError> {
+    Ok(c.execute(
+        "UPDATE transfers SET bytes_done=?2, state=?3 WHERE id=?1",
+        params![id, to_i64(bytes_done)?, state],
+    )? > 0)
+}
+
+pub fn finish(c: &Connection, id: &str, state: TransferState, at: i64) -> Result<bool, StoreError> {
+    Ok(c.execute(
+        "UPDATE transfers SET state=?2, finished_at=?3 WHERE id=?1",
+        params![id, state, at],
+    )? > 0)
+}

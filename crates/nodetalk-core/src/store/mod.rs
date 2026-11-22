@@ -2,6 +2,8 @@
 //! a single-writer actor. Repositories (T-503) build on [`Store::call`].
 
 mod migrations;
+pub mod repo;
+pub mod settings;
 
 pub use migrations::{CURRENT_SCHEMA, migrate_to, user_version};
 
@@ -18,6 +20,8 @@ pub enum StoreError {
     SchemaTooNew { found: u32, supported: u32 },
     #[error("storage thread is not running")]
     Closed,
+    #[error("not found: {0}")]
+    NotFound(String),
 }
 
 /// What [`open_and_migrate`] did.
