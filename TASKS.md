@@ -142,7 +142,7 @@ T-301 is done.
 - [x] **T-603 Capabilities and CSP** _(deps: T-601)_ — minimal
   permissions per window, strict CSP, scoped FS (downloads folder and
   data dir), no remote URLs.
-- [ ] **T-604 Window and custom titlebar (backend)** _(deps: T-601)_ —
+- [x] **T-604 Window and custom titlebar (backend)** _(deps: T-601)_ —
   Windows/Linux: `decorations:false`. macOS: `titleBarStyle:"Overlay"`,
   `hiddenTitle`, traffic-light position. The window is shown only after
   a `ui-ready` event, with a themed background. A command switches to

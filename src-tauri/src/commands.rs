@@ -205,6 +205,84 @@ pub async fn events(state: State<'_, AppState>, limit: u32) -> Result<Vec<Event>
     state.node.events(limit).await
 }
 
+// ----------------------------------------------------------------- window
+
+use crate::window::{self, TitlebarInfo, TitlebarMode};
+use nodetalk_core::store::settings as keys;
+
+async fn titlebar_info_for(state: &AppState, mode: Option<TitlebarMode>) -> Result<TitlebarInfo> {
+    let mode = match mode {
+        Some(m) => m,
+        None => TitlebarMode::parse(
+            &state
+                .node
+                .setting(keys::UI_TITLEBAR.name)
+                .await?
+                .unwrap_or_default(),
+        ),
+    };
+    let os = std::env::consts::OS;
+    Ok(TitlebarInfo {
+        mode,
+        custom: window::resolve_custom(mode, os, window::current_tiling()),
+        platform: os.to_owned(),
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn titlebar_info(state: State<'_, AppState>) -> Result<TitlebarInfo> {
+    titlebar_info_for(&state, None).await
+}
+
+/// Switches between the custom and the system titlebar at runtime.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_titlebar_mode(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow<crate::AppRuntime>,
+    mode: TitlebarMode,
+) -> Result<TitlebarInfo> {
+    state
+        .node
+        .set_setting(keys::UI_TITLEBAR.name, mode.as_str())
+        .await?;
+    let info = titlebar_info_for(&state, Some(mode)).await?;
+    window::apply_titlebar(&window, info.custom);
+    Ok(info)
+}
+
+/// Remembers and applies the theme background (`#rrggbb`) so the window
+/// never flashes another colour on start or resize.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_window_background(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow<crate::AppRuntime>,
+    color: String,
+) -> Result<()> {
+    if window::parse_hex_color(&color).is_none() {
+        return Err(ApiError::new(
+            ApiErrorKind::InvalidInput,
+            format!("not a #rrggbb colour: {color}"),
+        ));
+    }
+    state
+        .node
+        .set_setting(keys::UI_WINDOW_BG.name, &color)
+        .await?;
+    window::apply_background(&window, &color);
+    Ok(())
+}
+
+/// Called by the UI after its first paint: shows the hidden window.
+#[tauri::command]
+#[specta::specta]
+pub fn window_ready(window: tauri::WebviewWindow<crate::AppRuntime>) {
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{AppState, specta_builder};
@@ -216,7 +294,7 @@ mod tests {
 
     fn app(dir: &std::path::Path) -> (tauri::App<MockRuntime>, tauri::WebviewWindow<MockRuntime>) {
         let app = mock_builder()
-            .invoke_handler(specta_builder::<MockRuntime>().invoke_handler())
+            .invoke_handler(specta_builder().invoke_handler())
             .build(mock_context(noop_assets()))
             .expect("mock app");
         let state = tauri::async_runtime::block_on(AppState::start(
@@ -313,6 +391,49 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err["kind"], "not_found");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn titlebar_mode_is_persisted_and_resolved() {
+        let dir = temp("nt-app-titlebar");
+        let (_app, w) = app(&dir);
+        let info = invoke(&w, "titlebar_info", serde_json::json!({})).unwrap();
+        assert_eq!(info["mode"], "auto");
+        assert_eq!(info["platform"], std::env::consts::OS);
+        let info = invoke(
+            &w,
+            "set_titlebar_mode",
+            serde_json::json!({ "mode": "system" }),
+        )
+        .unwrap();
+        assert_eq!(
+            (info["mode"].as_str(), info["custom"].as_bool()),
+            (Some("system"), Some(false))
+        );
+        assert_eq!(
+            invoke(
+                &w,
+                "get_setting",
+                serde_json::json!({ "key": "ui.titlebar" })
+            )
+            .unwrap(),
+            "system"
+        );
+        invoke(
+            &w,
+            "set_window_background",
+            serde_json::json!({ "color": "#202124" }),
+        )
+        .unwrap();
+        let err = invoke(
+            &w,
+            "set_window_background",
+            serde_json::json!({ "color": "red" }),
+        )
+        .unwrap_err();
+        assert_eq!(err["kind"], "invalid_input");
+        invoke(&w, "window_ready", serde_json::json!({})).unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }
 

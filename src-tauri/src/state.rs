@@ -31,6 +31,7 @@ impl AppState {
 pub struct CoreEventPayload(pub CoreEvent);
 
 /// Forwards core events to all windows until the core stops.
+#[cfg_attr(test, allow(dead_code))]
 pub fn spawn_event_bridge<R: Runtime, E: Emitter<R> + Manager<R> + Send + 'static>(
     emitter: E,
     state: &AppState,

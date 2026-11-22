@@ -95,6 +95,11 @@ keys! {
     CHAT_READ_RECEIPTS: bool = "chat.read_receipts", true;
     /// Offline queue lifetime; `0` = unlimited (FR-C5).
     CHAT_QUEUE_TTL_SECS: u32 = "chat.queue_ttl_secs", 0;
+    // UI shell (1.0, PRD §5.5)
+    /// Titlebar: `"auto"`, `"custom"` or `"system"` (FR-U3).
+    UI_TITLEBAR: String = "ui.titlebar", "auto".to_owned();
+    /// Window background `#rrggbb` written by the theme engine (no flash).
+    UI_WINDOW_BG: String = "ui.window_bg", String::new();
     // Compatibility (1.0, PRD §5.10)
     COMPAT_V1_ENABLED: bool = "compat.v1_enabled", true;
     COMPAT_REJECT_DOWNGRADE: bool = "compat.reject_downgrade", true;

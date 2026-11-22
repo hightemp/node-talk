@@ -752,6 +752,10 @@ over. Commands and scripts: [docs/BUILD.md](docs/BUILD.md); TDD rules:
   dev build never shows up on colleagues' NodeTalk clients. Combine with
   `XDG_DATA_HOME=/tmp/x` (Linux) to keep test data out of your real
   profile.
+- **The main window starts hidden** and is shown by the UI's
+  `windowReady()` (a 3 s fallback shows it anyway). Do not wait on
+  `requestAnimationFrame` before that call: WebKitGTK does not run rAF for
+  hidden windows.
 - **IPC bindings are generated.** After changing a Tauri command or a
   type it returns, run `pnpm bindings`; CI fails on stale bindings.
 - **Docs language:** English is primary; keep the Russian `*.ru.md`

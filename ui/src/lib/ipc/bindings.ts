@@ -33,6 +33,16 @@ export const commands = {
 	cancelTransfer: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("cancel_transfer", { id }, options)),
 	activeTransfers: (options?: InvokeOptions) => typedError<Transfer_Serialize[], ApiError>(__TAURI_INVOKE("active_transfers", undefined, options)),
 	events: (limit: number, options?: InvokeOptions) => typedError<Event_Serialize[], ApiError>(__TAURI_INVOKE("events", { limit }, options)),
+	titlebarInfo: (options?: InvokeOptions) => typedError<TitlebarInfo, ApiError>(__TAURI_INVOKE("titlebar_info", undefined, options)),
+	/**  Switches between the custom and the system titlebar at runtime. */
+	setTitlebarMode: (mode: TitlebarMode, options?: InvokeOptions) => typedError<TitlebarInfo, ApiError>(__TAURI_INVOKE("set_titlebar_mode", { mode }, options)),
+	/**
+	 *  Remembers and applies the theme background (`#rrggbb`) so the window
+	 *  never flashes another colour on start or resize.
+	 */
+	setWindowBackground: (color: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_window_background", { color }, options)),
+	/**  Called by the UI after its first paint: shows the hidden window. */
+	windowReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("window_ready", undefined, options),
 };
 
 /** Events */
@@ -236,6 +246,20 @@ export type Peer_Serialize = {
 	muted: boolean,
 	allow_downgrade: boolean,
 };
+
+/**  What the UI needs to lay out its titlebar. */
+export type TitlebarInfo = {
+	mode: TitlebarMode,
+	/**
+	 *  The app draws its own titlebar (window controls included, except
+	 *  macOS where the native traffic lights stay).
+	 */
+	custom: boolean,
+	platform: string,
+};
+
+/**  User preference for the titlebar. */
+export type TitlebarMode = "auto" | "custom" | "system";
 
 export type Transfer = Transfer_Serialize | Transfer_Deserialize;
 
