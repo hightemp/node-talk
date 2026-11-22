@@ -43,6 +43,9 @@ export const commands = {
 	setWindowBackground: (color: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_window_background", { color }, options)),
 	/**  Called by the UI after its first paint: shows the hidden window. */
 	windowReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("window_ready", undefined, options),
+	/**  Whether NodeTalk starts with the OS (desktop only; `false` on mobile). */
+	autostartEnabled: (options?: InvokeOptions) => typedError<boolean, ApiError>(__TAURI_INVOKE("autostart_enabled", undefined, options)),
+	setAutostart: (enabled: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_autostart", { enabled }, options)),
 };
 
 /** Events */

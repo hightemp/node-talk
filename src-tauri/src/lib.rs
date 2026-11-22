@@ -48,6 +48,8 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::set_titlebar_mode,
             commands::set_window_background,
             commands::window_ready,
+            commands::autostart_enabled,
+            commands::set_autostart,
         ])
         .events(collect_events![CoreEventPayload])
         .error_handling(ErrorHandlingMode::Result)
@@ -73,8 +75,31 @@ pub fn export_bindings(path: &std::path::Path) {
 pub fn run() {
     use tauri::Manager;
     let builder = specta_builder();
-    tauri::Builder::default()
-        .invoke_handler(builder.invoke_handler())
+    let app = tauri::Builder::default();
+    #[cfg(desktop)]
+    let app = app
+        // Must be first: a second launch focuses the running window (FR-N6).
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        // Size and position only; visibility is driven by window_ready.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::all()
+                        - tauri_plugin_window_state::StateFlags::VISIBLE,
+                )
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ));
+    app.invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
             let data_dir = app.path().app_data_dir()?;

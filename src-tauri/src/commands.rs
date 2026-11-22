@@ -283,6 +283,50 @@ pub fn window_ready(window: tauri::WebviewWindow<crate::AppRuntime>) {
     let _ = window.set_focus();
 }
 
+// -------------------------------------------------------------- autostart
+
+#[cfg_attr(any(not(desktop), test), allow(dead_code))]
+fn autostart_error(e: impl ToString) -> ApiError {
+    ApiError::new(ApiErrorKind::Io, e)
+}
+
+/// Whether NodeTalk starts with the OS (desktop only; `false` on mobile).
+#[tauri::command]
+#[specta::specta]
+pub fn autostart_enabled(app: tauri::AppHandle<crate::AppRuntime>) -> Result<bool> {
+    #[cfg(all(desktop, not(test)))]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        app.autolaunch().is_enabled().map_err(autostart_error)
+    }
+    #[cfg(any(not(desktop), test))]
+    {
+        let _ = app;
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_autostart(app: tauri::AppHandle<crate::AppRuntime>, enabled: bool) -> Result<()> {
+    #[cfg(all(desktop, not(test)))]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let launcher = app.autolaunch();
+        if enabled {
+            launcher.enable()
+        } else {
+            launcher.disable()
+        }
+        .map_err(autostart_error)
+    }
+    #[cfg(any(not(desktop), test))]
+    {
+        let _ = (app, enabled);
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{AppState, specta_builder};

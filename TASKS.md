@@ -147,7 +147,7 @@ T-301 is done.
   `hiddenTitle`, traffic-light position. The window is shown only after
   a `ui-ready` event, with a themed background. A command switches to
   the system titlebar at runtime.
-- [ ] **T-605 Window state** _(deps: T-604)_ —
+- [x] **T-605 Window state** _(deps: T-604)_ —
   `tauri-plugin-window-state` + layout params (panel widths) in
   settings.
 - [ ] **T-606 Tray** _(deps: T-601)_ — tray icon (normal/unread/DND),
@@ -157,7 +157,7 @@ T-301 is done.
   `tauri-plugin-notification`; clicking a notification opens the chat
   (desktop and Android). Badges: Windows taskbar overlay, macOS Dock,
   Linux launcher count where supported.
-- [ ] **T-608 Single instance and autostart** _(deps: T-601)_ —
+- [~] **T-608 Single instance and autostart** _(deps: T-601)_ —
   `tauri-plugin-single-instance` (focus the existing window),
   `tauri-plugin-autostart`, "start minimized".
 - [ ] **T-609 Other plugins** _(deps: T-603)_ — `dialog` (file/folder
