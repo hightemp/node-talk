@@ -741,3 +741,41 @@ CREATE VIRTUAL TABLE messages_fts USING fts5(body, content='messages', content_r
 | M11 | Android |
 | M12 | Пакеты, система обновлений, релизный CI |
 | M13 | Полировка, доступность, производительность → 1.0.0 |
+
+## 14. Что нужно знать (заметки для разработчика)
+
+Практические особенности инструментов и репозитория, о которые легко
+споткнуться. Команды и скрипты — [docs/BUILD.md](docs/BUILD.md), правила
+TDD — [docs/TESTING.md](docs/TESTING.md).
+
+- **Нужен Node.js 24** (зафиксирован в `.nvmrc`): SvelteKit 3 не
+  устанавливается на Node < 22.17. В корне репозитория выполни
+  `nvm use`.
+- **pnpm берётся из corepack.** Node 24 из nvm идёт без pnpm — один раз
+  выполни `corepack enable pnpm`. Версия зафиксирована в `package.json`
+  (`packageManager`).
+- **Тулчейн Rust зафиксирован** в `rust-toolchain.toml` (с `rustfmt`,
+  `clippy`, `llvm-tools-preview`); rustup ставит его при первом запуске.
+- **`just` не используется.** Все задачи — скрипты корневого
+  `package.json`: `pnpm dev`, `pnpm test`, `pnpm coverage`, `pnpm lint`,
+  `pnpm format`, `pnpm icons`, `pnpm version:set` / `version:check`,
+  `pnpm legacy:build`.
+- **Импорты в UI — `#lib/...` с расширением файла**
+  (`import { getAppInfo } from '#lib/ipc/index.ts'`). В SvelteKit 3
+  вместо алиаса `$lib` используются subpath imports Node.
+- **`tauri::generate_context!` требует существующий `ui/build`** во
+  время компиляции. На свежем клоне перед голым `cargo build` /
+  `cargo clippy` выполни `pnpm --filter ui build` (или `pnpm build`).
+- **Компонентные тесты UI идут в headless Chromium** (browser mode
+  Vitest). Установить один раз:
+  `pnpm --filter ui exec playwright install chromium`.
+- **Ловушка Vitest:** `beforeEach(() => mock.mockReset())` возвращает
+  мок, и Vitest считает его teardown-хуком и вызывает. Пиши тело в
+  фигурных скобках.
+- **Иконки генерируются.** Правь только `assets/icon/*.svg`, затем
+  `pnpm icons`; файлы в `src-tauri/icons/` руками не трогать.
+- **Qt-приложение 0.1.x лежит в `legacy/qt`** и служит эталоном
+  протокола v1. Его CI и релиз — `ci-legacy.yml` и `release-legacy.yml`
+  (теги `v0.*`). Сборка — `pnpm legacy:build` (нужен Qt 6.4+).
+- **Язык документации:** основной — английский; русские переводы
+  `*.ru.md` обновляй в том же коммите.

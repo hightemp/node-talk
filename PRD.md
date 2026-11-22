@@ -714,3 +714,38 @@ Details in [TASKS.md](TASKS.md) / [TASKS.ru.md](TASKS.ru.md).
 | M11 | Android |
 | M12 | Packaging, update system, release CI |
 | M13 | Polish, accessibility, performance → 1.0.0 |
+
+## 14. Developer Notes
+
+Practical facts about the toolchain and repository that are easy to trip
+over. Commands and scripts: [docs/BUILD.md](docs/BUILD.md); TDD rules:
+[docs/TESTING.md](docs/TESTING.md).
+
+- **Node.js 24 is required** (pinned in `.nvmrc`): SvelteKit 3 refuses to
+  install on Node < 22.17. Run `nvm use` in the repository root.
+- **pnpm comes from corepack.** Node 24 installed via nvm ships without
+  pnpm; run `corepack enable pnpm` once. The version is pinned in
+  `package.json` (`packageManager`).
+- **Rust toolchain is pinned** in `rust-toolchain.toml` (with `rustfmt`,
+  `clippy`, `llvm-tools-preview`); rustup installs it on first use.
+- **No `just`.** All tasks are root `package.json` scripts: `pnpm dev`,
+  `pnpm test`, `pnpm coverage`, `pnpm lint`, `pnpm format`, `pnpm icons`,
+  `pnpm version:set` / `version:check`, `pnpm legacy:build`.
+- **Imports in the UI use `#lib/...` with the file extension**
+  (`import { getAppInfo } from '#lib/ipc/index.ts'`). SvelteKit 3 uses
+  Node subpath imports instead of the `$lib` alias.
+- **`tauri::generate_context!` needs `ui/build` to exist** at compile time.
+  Run `pnpm --filter ui build` (or `pnpm build`) before a bare
+  `cargo build`/`cargo clippy` on a fresh checkout.
+- **UI component tests run in headless Chromium** (Vitest browser mode).
+  Install it once: `pnpm --filter ui exec playwright install chromium`.
+- **Vitest gotcha:** `beforeEach(() => mock.mockReset())` returns the mock,
+  which Vitest treats as a teardown hook and calls. Use a block body.
+- **Icons are generated.** Edit only `assets/icon/*.svg`, then run
+  `pnpm icons`; never hand-edit files in `src-tauri/icons/`.
+- **The Qt 0.1.x app lives in `legacy/qt`** and is the reference for
+  protocol v1. Its CI and release workflows are `ci-legacy.yml` and
+  `release-legacy.yml` (tags `v0.*`). Build it with `pnpm legacy:build`
+  (needs Qt 6.4+).
+- **Docs language:** English is primary; keep the Russian `*.ru.md`
+  translations in sync in the same commit.
