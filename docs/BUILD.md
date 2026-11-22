@@ -28,6 +28,12 @@ pnpm build          # release bundles for the host OS
 | `pnpm version:set vX.Y.Z` / `version:check` | sync / verify versions in all manifests |
 | `pnpm legacy:build` | build the Qt 0.1.x app and its tests |
 
+Headless peer for scripting and interop tests (JSON lines on stdout):
+
+```bash
+cargo run -p nodetalk-cli -- --data /tmp/robot --nick robot --auto-trust --echo --accept-files
+```
+
 
 ## Legacy Qt 0.1.x
 

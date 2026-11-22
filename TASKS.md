@@ -123,7 +123,7 @@ T-301 is done.
 - [x] **T-512 Public core API** _(deps: T-509, T-510, T-511)_ — the
   `CoreHandle` facade (commands + `CoreEvent` stream), DTOs with
   `serde` + `specta::Type`. Rustdoc.
-- [ ] **T-513 `nodetalk-cli` test peer** _(deps: T-512)_ — headless
+- [x] **T-513 `nodetalk-cli` test peer** _(deps: T-512)_ — headless
   binary (`crates/nodetalk-cli`): announces, auto-trust via a flag, echo
   messages, receives files. Used by the interop and Android tests.
 - [ ] **T-514 0.1.x interop in CI** _(deps: T-513, T-402)_ — CI builds

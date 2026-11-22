@@ -128,7 +128,7 @@ M7/M8). T-301 выполнена.
 - [x] **T-512 Публичный API ядра** _(deps: T-509, T-510, T-511)_ —
   фасад `CoreHandle` (команды + поток `CoreEvent`), DTO с `serde` +
   `specta::Type`. Документация в rustdoc.
-- [ ] **T-513 Тестовый пир `nodetalk-cli`** _(deps: T-512)_ —
+- [x] **T-513 Тестовый пир `nodetalk-cli`** _(deps: T-512)_ —
   headless-бинарь (крейт `crates/nodetalk-cli`): announce, автодоверие
   по флагу, эхо-сообщения, приём файлов. Нужен для interop- и
   Android-тестов.

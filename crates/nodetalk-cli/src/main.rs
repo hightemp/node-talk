@@ -1,0 +1,229 @@
+//! `nodetalk-cli` — headless NodeTalk peer (T-513).
+//!
+//! Prints one JSON object per line on stdout: first
+//! `{"kind":"ready","identity":…,"tcp_port":…}`, then every core event.
+//! Flags make it react on its own, which is what interop and Android
+//! smoke tests need.
+
+use clap::Parser;
+use nodetalk_core::api::{NodeTalk, NodeTalkConfig};
+use nodetalk_core::model::{Direction, MessageKind, TransferState, Trust};
+use nodetalk_core::{CoreEvent, CorePaths};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+#[derive(Debug, Parser)]
+#[command(name = "nodetalk-cli", version, about = "Headless NodeTalk peer")]
+struct Args {
+    /// Data directory (database, identity key, logs).
+    #[arg(long)]
+    data: PathBuf,
+    /// Downloads directory (default: <data>/downloads).
+    #[arg(long)]
+    downloads: Option<PathBuf>,
+    /// Display name.
+    #[arg(long)]
+    nick: Option<String>,
+    /// TCP listen address (default: 0.0.0.0:<net.tcp_port setting>).
+    #[arg(long)]
+    listen: Option<SocketAddr>,
+    /// Disable UDP broadcast/multicast discovery.
+    #[arg(long)]
+    no_lan: bool,
+    /// Peers to connect to manually (repeatable).
+    #[arg(long = "connect")]
+    connect: Vec<SocketAddr>,
+    /// Trust every peer that asks.
+    #[arg(long)]
+    auto_trust: bool,
+    /// Answer every incoming text with "echo: <text>".
+    #[arg(long)]
+    echo: bool,
+    /// Accept every incoming file offer into the downloads directory.
+    #[arg(long)]
+    accept_files: bool,
+}
+
+/// Behaviour switches derived from the flags.
+#[derive(Debug, Clone, Copy, Default)]
+struct Reactions {
+    auto_trust: bool,
+    echo: bool,
+    accept_files: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Action {
+    Trust(String),
+    Reply { peer_id: String, body: String },
+    Accept(String),
+}
+
+/// Pure decision logic: what to do in response to an event.
+fn react(r: Reactions, event: &CoreEvent) -> Option<Action> {
+    match event {
+        CoreEvent::TrustRequested { peer, .. } if r.auto_trust => {
+            Some(Action::Trust(peer.peer.id.clone()))
+        }
+        CoreEvent::MessageUpserted { message }
+            if r.echo
+                && message.direction == Direction::Incoming
+                && message.kind == MessageKind::Text
+                && !message.body.starts_with("echo: ") =>
+        {
+            Some(Action::Reply {
+                peer_id: message.peer_id.clone(),
+                body: format!("echo: {}", message.body),
+            })
+        }
+        CoreEvent::TransferUpdated { transfer }
+            if r.accept_files
+                && transfer.direction == Direction::Incoming
+                && transfer.state == TransferState::Pending =>
+        {
+            Some(Action::Accept(transfer.id.clone()))
+        }
+        _ => None,
+    }
+}
+
+fn print_json(value: &serde_json::Value) {
+    println!("{value}");
+}
+
+#[tokio::main]
+async fn main() -> std::process::ExitCode {
+    let args = Args::parse();
+    let downloads = args
+        .downloads
+        .clone()
+        .unwrap_or_else(|| args.data.join("downloads"));
+    let config = NodeTalkConfig {
+        listen: args.listen,
+        lan_discovery: !args.no_lan,
+        ..NodeTalkConfig::new(CorePaths::new(&args.data, downloads))
+    };
+    let _log = nodetalk_core::logging::init(&config.paths.logs_dir(), "info").ok();
+    let node = match NodeTalk::start(config).await {
+        Ok(n) => n,
+        Err(e) => {
+            eprintln!("nodetalk-cli: {e}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    if let Some(nick) = &args.nick
+        && let Err(e) = node.set_display_name(nick).await
+    {
+        eprintln!("nodetalk-cli: {e}");
+    }
+    let mut events = node.subscribe();
+    let mut identity = serde_json::to_value(node.identity()).expect("identity serializes");
+    if let Some(nick) = &args.nick {
+        identity["nick"] = serde_json::Value::String(nick.clone());
+    }
+    print_json(
+        &serde_json::json!({ "kind": "ready", "identity": identity, "tcp_port": node.tcp_port() }),
+    );
+
+    for addr in &args.connect {
+        if let Err(e) = node.connect_manual(*addr).await {
+            eprintln!("nodetalk-cli: connect {addr}: {e}");
+        }
+    }
+    let reactions = Reactions {
+        auto_trust: args.auto_trust,
+        echo: args.echo,
+        accept_files: args.accept_files,
+    };
+    loop {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => break,
+            ev = events.recv() => match ev {
+                Ok(event) => {
+                    print_json(&serde_json::to_value(&event).expect("events serialize"));
+                    let result = match react(reactions, &event) {
+                        Some(Action::Trust(id)) => node.set_trust(&id, Trust::Trusted).await,
+                        Some(Action::Reply { peer_id, body }) => node.send_text(&peer_id, &body).await.map(|_| ()),
+                        Some(Action::Accept(id)) => node.accept_file(&id, None).await.map(|_| ()),
+                        None => Ok(()),
+                    };
+                    if let Err(e) = result {
+                        eprintln!("nodetalk-cli: {e}");
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => eprintln!("nodetalk-cli: dropped {n} events"),
+                Err(_) => break,
+            },
+        }
+    }
+    node.shutdown().await;
+    std::process::ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nodetalk_core::model::{Message, Peer, Transfer};
+    use nodetalk_core::peers::{PeerView, TrustReason};
+
+    fn incoming(body: &str) -> CoreEvent {
+        CoreEvent::MessageUpserted {
+            message: Message {
+                peer_id: "p".into(),
+                direction: Direction::Incoming,
+                body: body.into(),
+                ..Message::default()
+            },
+        }
+    }
+
+    #[test]
+    fn reacts_only_when_enabled() {
+        let all = Reactions {
+            auto_trust: true,
+            echo: true,
+            accept_files: true,
+        };
+        let trust = CoreEvent::TrustRequested {
+            peer: PeerView {
+                peer: Peer {
+                    id: "p".into(),
+                    ..Peer::default()
+                },
+                online: true,
+                connected: true,
+            },
+            reason: TrustReason::New,
+        };
+        assert_eq!(react(all, &trust), Some(Action::Trust("p".into())));
+        assert_eq!(react(Reactions::default(), &trust), None);
+        assert_eq!(
+            react(all, &incoming("hi")),
+            Some(Action::Reply {
+                peer_id: "p".into(),
+                body: "echo: hi".into()
+            })
+        );
+        assert_eq!(
+            react(all, &incoming("echo: hi")),
+            None,
+            "never echo an echo"
+        );
+        let offer = CoreEvent::TransferUpdated {
+            transfer: Transfer {
+                id: "t".into(),
+                direction: Direction::Incoming,
+                state: TransferState::Pending,
+                ..Transfer::default()
+            },
+        };
+        assert_eq!(react(all, &offer), Some(Action::Accept("t".into())));
+        let mine = CoreEvent::TransferUpdated {
+            transfer: Transfer {
+                direction: Direction::Outgoing,
+                ..Transfer::default()
+            },
+        };
+        assert_eq!(react(all, &mine), None);
+    }
+}

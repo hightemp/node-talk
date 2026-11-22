@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/nodetalk-core", "src-tauri"]
+members = ["crates/nodetalk-core", "crates/nodetalk-cli", "src-tauri"]
 
 [workspace.package]
 version = "1.0.0-alpha.0"
@@ -18,7 +18,7 @@ serde_json = "1"
 thiserror = "2"
 tokio-util = { version = "0.7", features = ["codec"] }
 proptest = "1"
-tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "net", "fs", "io-util"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "net", "fs", "io-util", "signal"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
@@ -32,6 +32,7 @@ base64 = "0.23"
 hex = "0.4"
 sha2 = "0.11"
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+clap = { version = "4.6", features = ["derive"] }
 socket2 = { version = "0.6", features = ["all"] }
 if-addrs = "0.15"
 
