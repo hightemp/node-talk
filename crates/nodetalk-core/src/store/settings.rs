@@ -85,6 +85,11 @@ keys! {
     NOTIFICATIONS_ENABLED: bool = "notifications.enabled", true;
     /// `"en"` (default, FR-L1), `"ru"` or `"system"`.
     LANGUAGE: String = "i18n.language", "en".to_owned();
+    // Files (1.0, PRD §5.4)
+    /// Accept offers from trusted peers automatically (FR-F8).
+    FILES_AUTO_ACCEPT: bool = "files.auto_accept", false;
+    /// Size limit for auto-accept, MiB.
+    FILES_AUTO_ACCEPT_MAX_MB: u32 = "files.auto_accept_max_mb", 100;
     // Chat (1.0, PRD §5.3)
     /// Send `read` acknowledgements (FR-C14).
     CHAT_READ_RECEIPTS: bool = "chat.read_receipts", true;

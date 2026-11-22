@@ -37,6 +37,8 @@ pub enum CoreEvent {
     MessageUpserted { message: crate::model::Message },
     /// Typing indicator from a peer (FR-C4).
     Typing { peer_id: String, active: bool },
+    /// A file transfer changed state or progressed (throttled, ≤ 10 Hz).
+    TransferUpdated { transfer: crate::model::Transfer },
 }
 
 #[derive(Debug)]

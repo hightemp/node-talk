@@ -40,6 +40,7 @@ ALTER TABLE transfers ADD COLUMN caption TEXT;
 ALTER TABLE transfers ADD COLUMN thumb BLOB;
 ALTER TABLE transfers ADD COLUMN width INTEGER;
 ALTER TABLE transfers ADD COLUMN height INTEGER;
+ALTER TABLE transfers ADD COLUMN chunk_size INTEGER;
 
 CREATE TABLE reactions (
   msg_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,

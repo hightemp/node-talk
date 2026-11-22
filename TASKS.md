@@ -107,12 +107,17 @@ T-301 is done.
 - [x] **T-509 Chat service** _(deps: T-508)_ — send/receive, states,
   `text_ack`, debounced typing, **offline queue** (`queued`, flush on
   session establishment, TTL, cancel).
-- [ ] **T-510 File transfer** _(deps: T-508)_ — offer/accept/reject,
+- [x] **T-510 File transfer** _(deps: T-508)_ — offer/accept/reject,
   receiver-driven chunk loop, per-peer parallelism, pause/resume/cancel,
   resume after disconnect and restart, SHA-256 (streaming, in
   `spawn_blocking`), pending offers to offline peers, progress
   throttling (≤ 10 Hz). Test: multi-MB file with a mid-transfer
   disconnect.
+  _Done. Additions vs 0.1.9: peer file names are sanitised, downloads go
+  to `<name>.part` and are renamed after the SHA-256 check, empty files
+  complete immediately, auto-accept (FR-F8). v1 limitation: a 0.1.x
+  receiver ignores a sender-side cancel (`file_reject`) and keeps
+  waiting — surface this in the UI (T-1004)._
 - [ ] **T-511 Event log** _(deps: T-503)_ — persist every event from
   PRD §5.9 and publish it on the bus.
 - [ ] **T-512 Public core API** _(deps: T-509, T-510, T-511)_ — the

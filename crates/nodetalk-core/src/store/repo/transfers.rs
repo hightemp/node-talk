@@ -4,7 +4,7 @@ use crate::store::StoreError;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 const COLUMNS: &str = "id, msg_id, peer_id, direction, file_name, file_size, mime, sha256, local_path, \
-    bytes_done, state, started_at, finished_at, caption, thumb, width, height";
+    bytes_done, state, started_at, finished_at, caption, thumb, width, height, chunk_size";
 
 fn from_row(r: &Row<'_>) -> rusqlite::Result<Transfer> {
     Ok(Transfer {
@@ -25,24 +25,25 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Transfer> {
         thumb: r.get(14)?,
         width: r.get(15)?,
         height: r.get(16)?,
+        chunk_size: r.get(17)?,
     })
 }
 
 pub fn upsert(c: &Connection, t: &Transfer) -> Result<(), StoreError> {
     c.execute(
         &format!(
-            "INSERT INTO transfers ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)
+            "INSERT INTO transfers ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
              ON CONFLICT(id) DO UPDATE SET msg_id=excluded.msg_id, peer_id=excluded.peer_id,
                direction=excluded.direction, file_name=excluded.file_name, file_size=excluded.file_size,
                mime=excluded.mime, sha256=excluded.sha256, local_path=excluded.local_path,
                bytes_done=excluded.bytes_done, state=excluded.state, started_at=excluded.started_at,
                finished_at=excluded.finished_at, caption=excluded.caption, thumb=excluded.thumb,
-               width=excluded.width, height=excluded.height"
+               width=excluded.width, height=excluded.height, chunk_size=excluded.chunk_size"
         ),
         params![
             t.id, t.message_id, t.peer_id, t.direction, t.file_name, to_i64(t.file_size)?, t.mime, t.sha256,
             t.local_path, to_i64(t.bytes_done)?, t.state, t.started_at, t.finished_at, t.caption, t.thumb,
-            t.width, t.height
+            t.width, t.height, t.chunk_size
         ],
     )?;
     Ok(())

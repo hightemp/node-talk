@@ -763,3 +763,42 @@ impl Actor {
         }
     }
 }
+
+/// Splits peer traffic between the chat and transfer services: `file_*`
+/// messages and binary frames go to transfers, other messages to chat,
+/// session up/down to both.
+pub fn route_inbound(
+    mut rx: mpsc::Receiver<Inbound>,
+) -> (mpsc::Receiver<Inbound>, mpsc::Receiver<Inbound>) {
+    let (chat_tx, chat_rx) = mpsc::channel(256);
+    let (xfer_tx, xfer_rx) = mpsc::channel(256);
+    tokio::spawn(async move {
+        while let Some(msg) = rx.recv().await {
+            let to_transfers = match &msg.event {
+                InboundEvent::SessionUp | InboundEvent::SessionDown => {
+                    let _ = chat_tx.send(msg.clone()).await;
+                    true
+                }
+                InboundEvent::Binary(_) => true,
+                InboundEvent::Message(m) => is_file_message(m),
+            };
+            let target = if to_transfers { &xfer_tx } else { &chat_tx };
+            let _ = target.send(msg).await;
+        }
+    });
+    (chat_rx, xfer_rx)
+}
+
+fn is_file_message(m: &Message) -> bool {
+    matches!(
+        m,
+        Message::FileOffer(_)
+            | Message::FileAccept { .. }
+            | Message::FileReject { .. }
+            | Message::FileChunkReq { .. }
+            | Message::FileChunkMeta { .. }
+            | Message::FilePause { .. }
+            | Message::FileResume { .. }
+            | Message::FileComplete { .. }
+    )
+}

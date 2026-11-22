@@ -98,3 +98,12 @@ pub fn set_flags(c: &Connection, id: &str, pinned: bool, muted: bool) -> Result<
         params![id, pinned, muted],
     )? > 0)
 }
+
+/// Inserts a peer unless it already exists. Returns whether it was added.
+pub fn insert_if_absent(c: &Connection, p: &Peer) -> Result<bool, StoreError> {
+    if get(c, &p.id)?.is_some() {
+        return Ok(false);
+    }
+    upsert(c, p)?;
+    Ok(true)
+}

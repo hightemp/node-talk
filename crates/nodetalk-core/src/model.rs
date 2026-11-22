@@ -146,6 +146,8 @@ pub struct Transfer {
     pub thumb: Option<Vec<u8>>,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    /// Chunk size negotiated in the offer (needed to resume).
+    pub chunk_size: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]

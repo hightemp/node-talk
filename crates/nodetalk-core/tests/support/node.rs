@@ -7,11 +7,13 @@ use nodetalk_core::clock::ManualClock;
 use nodetalk_core::discovery::DiscoveryEvent;
 use nodetalk_core::model::{Peer, Trust};
 use nodetalk_core::net::SessionConfig;
-use nodetalk_core::peers::{PeerManager, PeerManagerConfig, PeerView};
+use nodetalk_core::peers::{PeerManager, PeerManagerConfig, PeerView, route_inbound};
 use nodetalk_core::proto::v1::{Announce, Hello};
 use nodetalk_core::store::{Store, repo};
+use nodetalk_core::transfers::TransferService;
 use nodetalk_core::{Core, CoreConfig, CoreEvent, CorePaths};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{broadcast, mpsc, watch};
@@ -26,24 +28,34 @@ pub struct TestNode {
     pub store: Store,
     pub peers: PeerManager,
     pub chat: ChatService,
+    pub transfers: TransferService,
+    pub downloads: PathBuf,
     pub port: u16,
     pub discovery: mpsc::Sender<DiscoveryEvent>,
     pub events: broadcast::Receiver<CoreEvent>,
     pub clock: Arc<ManualClock>,
     _local: watch::Sender<Hello>,
-    _dir: TempDir,
+    _dir: Option<TempDir>,
 }
 
 /// Starts a node; `trusted` peers are pre-seeded as trusted in its DB.
 pub async fn start(id: &str, trusted: &[&str]) -> TestNode {
     let dir = TempDir::new(&format!("nt-node-{id}"));
+    let mut node = start_in(dir.path(), id, trusted).await;
+    node._dir = Some(dir);
+    node
+}
+
+/// Starts (or restarts) a node whose data lives in `root`.
+pub async fn start_in(root: &Path, id: &str, trusted: &[&str]) -> TestNode {
+    let downloads = root.join("dl");
     let core = Core::start(
         CoreConfig::default(),
-        CorePaths::new(dir.path().join("d"), dir.path().join("dl")),
+        CorePaths::new(root.join("d"), &downloads),
     )
     .await
     .unwrap();
-    let store = Store::open(&dir.path().join("db.sqlite")).await.unwrap();
+    let store = Store::open(&root.join("db.sqlite")).await.unwrap();
     for peer in trusted {
         let p = Peer {
             id: (*peer).into(),
@@ -54,7 +66,7 @@ pub async fn start(id: &str, trusted: &[&str]) -> TestNode {
             ..Peer::default()
         };
         store
-            .call(move |c| repo::peers::upsert(c, &p))
+            .call(move |c| repo::peers::insert_if_absent(c, &p))
             .await
             .unwrap();
     }
@@ -91,12 +103,23 @@ pub async fn start(id: &str, trusted: &[&str]) -> TestNode {
     )
     .await
     .unwrap();
+    let (chat_rx, xfer_rx) = route_inbound(inbound_rx);
     let chat = ChatService::start(
         core.clone(),
         store.clone(),
         peers.clone(),
         clock.clone(),
-        inbound_rx,
+        chat_rx,
+    )
+    .await
+    .unwrap();
+    let transfers = TransferService::start(
+        core.clone(),
+        store.clone(),
+        peers.clone(),
+        clock.clone(),
+        downloads.clone(),
+        xfer_rx,
     )
     .await
     .unwrap();
@@ -107,12 +130,14 @@ pub async fn start(id: &str, trusted: &[&str]) -> TestNode {
         store,
         peers,
         chat,
+        transfers,
+        downloads,
         port,
         discovery,
         events,
         clock,
         _local: local,
-        _dir: dir,
+        _dir: None,
     }
 }
 
