@@ -118,7 +118,7 @@ T-301 is done.
   complete immediately, auto-accept (FR-F8). v1 limitation: a 0.1.x
   receiver ignores a sender-side cancel (`file_reject`) and keeps
   waiting — surface this in the UI (T-1004)._
-- [ ] **T-511 Event log** _(deps: T-503)_ — persist every event from
+- [x] **T-511 Event log** _(deps: T-503)_ — persist every event from
   PRD §5.9 and publish it on the bus.
 - [ ] **T-512 Public core API** _(deps: T-509, T-510, T-511)_ — the
   `CoreHandle` facade (commands + `CoreEvent` stream), DTOs with

@@ -6,7 +6,8 @@
 
 use crate::clock::SharedClock;
 use crate::discovery::{DiscoveryEvent, Presence};
-use crate::model::{Event, EventLevel, Peer, Trust};
+use crate::events::{EventKind, EventLog};
+use crate::model::{EventLevel, Peer, Trust};
 use crate::net::{
     Backoff, CloseReason, HandshakeError, Listener, PendingSession, Session, SessionConfig,
     SessionEvent, SessionSender,
@@ -167,7 +168,9 @@ impl PeerManager {
             internal.clone(),
             cancel.clone(),
         ));
+        let events = EventLog::new(core.clone(), store.clone(), clock.clone());
         let actor = Actor {
+            events,
             presence: Presence::new(config.peer_timeout_secs),
             config,
             core,
@@ -276,6 +279,7 @@ struct Actor {
     backoff: HashMap<String, (Backoff, i64)>,
     next_sid: u64,
     registry: SessionRegistry,
+    events: EventLog,
 }
 
 impl Actor {
@@ -332,22 +336,8 @@ impl Actor {
         }
     }
 
-    async fn log(&self, level: EventLevel, kind: &str, peer_id: &str, text: Option<String>) {
-        let event = Event {
-            id: 0,
-            ts: self.clock.now_secs(),
-            level,
-            kind: kind.to_owned(),
-            peer_id: Some(peer_id.to_owned()),
-            text,
-        };
-        if let Err(e) = self
-            .store
-            .call(move |c| repo::events::insert(c, &event))
-            .await
-        {
-            tracing::warn!(error = %e, "failed to log event");
-        }
+    async fn log(&self, level: EventLevel, kind: EventKind, peer_id: &str, text: Option<String>) {
+        self.events.log(level, kind, Some(peer_id), text).await;
     }
 
     async fn deliver(&self, peer_id: &str, event: InboundEvent) {
@@ -405,7 +395,8 @@ impl Actor {
         match trust {
             Trust::Trusted => {
                 if previous != Trust::Trusted {
-                    self.log(EventLevel::Info, "trust_accepted", id, None).await;
+                    self.log(EventLevel::Info, EventKind::TrustAccepted, id, None)
+                        .await;
                 }
                 if let Some(live) = self.sessions.get_mut(id).filter(|l| !l.up) {
                     live.up = true;
@@ -551,7 +542,7 @@ impl Actor {
                 );
                 self.log(
                     EventLevel::Info,
-                    "peer_discovered",
+                    EventKind::PeerDiscovered,
                     &rid,
                     Some(remote.nick.clone()),
                 )
@@ -581,7 +572,8 @@ impl Actor {
             }
         }
         if trust_request == Some(TrustReason::KeyChanged) {
-            self.log(EventLevel::Warn, "key_changed", &rid, None).await;
+            self.log(EventLevel::Warn, EventKind::KeyChanged, &rid, None)
+                .await;
         }
         self.persist(&rid).await;
 
@@ -700,7 +692,7 @@ impl Actor {
                 );
                 self.log(
                     EventLevel::Info,
-                    "peer_discovered",
+                    EventKind::PeerDiscovered,
                     &id,
                     Some(a.nick.clone()),
                 )
@@ -757,7 +749,8 @@ impl Actor {
     async fn sweep(&mut self) {
         for id in self.presence.expire(self.clock.now_secs()) {
             if !self.sessions.contains_key(&id) {
-                self.log(EventLevel::Info, "peer_lost", &id, None).await;
+                self.log(EventLevel::Info, EventKind::PeerLost, &id, None)
+                    .await;
             }
             self.publish(&id);
         }

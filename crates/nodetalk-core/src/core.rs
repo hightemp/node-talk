@@ -39,6 +39,8 @@ pub enum CoreEvent {
     Typing { peer_id: String, active: bool },
     /// A file transfer changed state or progressed (throttled, ≤ 10 Hz).
     TransferUpdated { transfer: crate::model::Transfer },
+    /// An entry was added to the event log.
+    EventLogged { event: crate::model::Event },
 }
 
 #[derive(Debug)]

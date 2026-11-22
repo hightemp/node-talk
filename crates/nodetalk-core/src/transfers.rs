@@ -8,9 +8,9 @@
 //! restart; a user pause is persisted and waits for an explicit resume.
 
 use crate::clock::SharedClock;
+use crate::events::{EventKind, EventLog};
 use crate::model::{
-    Direction, Event, EventLevel, Message, MessageKind, MessageStatus, Transfer, TransferState,
-    Trust,
+    Direction, EventLevel, Message, MessageKind, MessageStatus, Transfer, TransferState, Trust,
 };
 use crate::peers::{Inbound, InboundEvent, PeerManager, SessionRegistry};
 use crate::proto::v1::{FileOffer, MAX_FRAME_PAYLOAD, Message as Wire};
@@ -181,6 +181,7 @@ impl TransferService {
         let mut actor = Actor {
             sessions: peers.registry(),
             cancel: core.cancellation(),
+            events: EventLog::new(core.clone(), store.clone(), clock.clone()),
             core,
             store,
             clock,
@@ -303,6 +304,7 @@ struct Actor {
     expected: HashMap<String, (String, u64, u32)>,
     next_seq: u64,
     cancel: tokio_util::sync::CancellationToken,
+    events: EventLog,
 }
 
 impl Actor {
@@ -485,16 +487,10 @@ impl Actor {
         }
     }
 
-    async fn log(&self, level: EventLevel, kind: &str, peer_id: &str, text: String) {
-        let e = Event {
-            id: 0,
-            ts: self.clock.now_secs(),
-            level,
-            kind: kind.into(),
-            peer_id: Some(peer_id.into()),
-            text: Some(text),
-        };
-        let _ = self.store.call(move |c| repo::events::insert(c, &e)).await;
+    async fn log(&self, level: EventLevel, kind: EventKind, peer_id: &str, text: String) {
+        self.events
+            .log(level, kind, Some(peer_id), Some(text))
+            .await;
     }
 
     async fn send(&self, peer_id: &str, msg: Wire) -> bool {
@@ -679,7 +675,7 @@ impl Actor {
         .await;
         self.log(
             EventLevel::Info,
-            "file_accepted",
+            EventKind::FileAccepted,
             &peer,
             t.file_name.clone(),
         )
@@ -735,8 +731,13 @@ impl Actor {
             },
         )
         .await;
-        self.log(EventLevel::Info, "file_paused", &peer, id.to_owned())
-            .await;
+        self.log(
+            EventLevel::Info,
+            EventKind::FilePaused,
+            &peer,
+            id.to_owned(),
+        )
+        .await;
         self.changed(id).await;
         Ok(())
     }
@@ -766,8 +767,13 @@ impl Actor {
             },
         )
         .await;
-        self.log(EventLevel::Info, "file_resumed", &peer, id.to_owned())
-            .await;
+        self.log(
+            EventLevel::Info,
+            EventKind::FileResumed,
+            &peer,
+            id.to_owned(),
+        )
+        .await;
         self.changed(id).await;
         if let Some(index) = held {
             self.serve_chunk(id, index).await;
@@ -821,7 +827,7 @@ impl Actor {
                     Err(reason) => {
                         o.t.state = TransferState::Failed;
                         let peer = o.t.peer_id.clone();
-                        self.log(EventLevel::Error, "file_failed", &peer, reason)
+                        self.log(EventLevel::Error, EventKind::FileFailed, &peer, reason)
                             .await;
                         self.changed(&id).await;
                     }
@@ -873,7 +879,7 @@ impl Actor {
                 break;
             }
             self.outgoing.get_mut(&id).expect("exists").offered = true;
-            self.log(EventLevel::Info, "file_offered", peer_id, name)
+            self.log(EventLevel::Info, EventKind::FileOffered, peer_id, name)
                 .await;
             self.set_item_status(msg_id, MessageStatus::Sent).await;
             self.changed(&id).await;
@@ -914,8 +920,13 @@ impl Actor {
                 Err(e) => {
                     i.t.state = TransferState::Failed;
                     let peer = i.t.peer_id.clone();
-                    self.log(EventLevel::Error, "file_failed", &peer, e.to_string())
-                        .await;
+                    self.log(
+                        EventLevel::Error,
+                        EventKind::FileFailed,
+                        &peer,
+                        e.to_string(),
+                    )
+                    .await;
                     self.changed(id).await;
                     return;
                 }
@@ -942,8 +953,13 @@ impl Actor {
             )
             .await;
         }
-        self.log(EventLevel::Info, "file_resumed", &peer, id.to_owned())
-            .await;
+        self.log(
+            EventLevel::Info,
+            EventKind::FileResumed,
+            &peer,
+            id.to_owned(),
+        )
+        .await;
         self.changed(id).await;
         self.request_next(id).await;
     }
@@ -975,8 +991,13 @@ impl Actor {
             Ok(d) => d,
             Err(e) => {
                 o.t.state = TransferState::Failed;
-                self.log(EventLevel::Error, "file_failed", &peer, e.to_string())
-                    .await;
+                self.log(
+                    EventLevel::Error,
+                    EventKind::FileFailed,
+                    &peer,
+                    e.to_string(),
+                )
+                .await;
                 self.send(
                     &peer,
                     Wire::FileReject {
@@ -1033,8 +1054,13 @@ impl Actor {
         if let Err(e) = written {
             i.t.state = TransferState::Failed;
             let peer = i.t.peer_id.clone();
-            self.log(EventLevel::Error, "file_failed", &peer, e.to_string())
-                .await;
+            self.log(
+                EventLevel::Error,
+                EventKind::FileFailed,
+                &peer,
+                e.to_string(),
+            )
+            .await;
             self.send(
                 &peer,
                 Wire::FileReject {
@@ -1117,12 +1143,12 @@ impl Actor {
         )
         .await;
         if ok {
-            self.log(EventLevel::Info, "file_completed", &peer, name)
+            self.log(EventLevel::Info, EventKind::FileCompleted, &peer, name)
                 .await;
         } else {
             self.log(
                 EventLevel::Error,
-                "file_failed",
+                EventKind::FileFailed,
                 &peer,
                 format!("{name}: checksum mismatch"),
             )
@@ -1208,7 +1234,7 @@ impl Actor {
                     let name = o.t.file_name.clone();
                     self.log(
                         EventLevel::Info,
-                        "file_rejected",
+                        EventKind::FileRejected,
                         peer_id,
                         format!("{name}: {reason}"),
                     )
@@ -1270,7 +1296,11 @@ impl Actor {
                     o.t.bytes_done = o.t.file_size;
                 }
                 let name = o.t.file_name.clone();
-                let kind = if ok { "file_completed" } else { "file_failed" };
+                let kind = if ok {
+                    EventKind::FileCompleted
+                } else {
+                    EventKind::FileFailed
+                };
                 let level = if ok {
                     EventLevel::Info
                 } else {
@@ -1367,7 +1397,7 @@ impl Actor {
                 throttle: Throttle::default(),
             },
         );
-        self.log(EventLevel::Info, "file_offered", peer_id, name)
+        self.log(EventLevel::Info, EventKind::FileOffered, peer_id, name)
             .await;
         self.emit(&id);
 

@@ -3,7 +3,8 @@
 //! (`text`, `text_ack`, `typing`), so it works with 0.1.x peers.
 
 use crate::clock::SharedClock;
-use crate::model::{Direction, Message, MessageKind, MessageStatus, Trust};
+use crate::events::{EventKind, EventLog};
+use crate::model::{Direction, EventLevel, Message, MessageKind, MessageStatus, Trust};
 use crate::peers::{Inbound, InboundEvent, PeerManager, SessionRegistry};
 use crate::proto::v1::{Message as Wire, TextAckStatus};
 use crate::store::{Store, StoreError, repo, settings};
@@ -127,6 +128,7 @@ impl ChatService {
         let actor = Actor {
             sessions: peers.registry(),
             cancel: core.cancellation(),
+            events: EventLog::new(core.clone(), store.clone(), clock.clone()),
             core,
             store,
             clock,
@@ -191,6 +193,7 @@ struct Actor {
     clock: SharedClock,
     typing: TypingDebouncer,
     cancel: tokio_util::sync::CancellationToken,
+    events: EventLog,
 }
 
 impl Actor {
@@ -412,6 +415,7 @@ impl Actor {
                 .await?,
         );
         let now = self.clock.now_secs();
+        let mut sent = 0u32;
         for mut m in queued {
             if ttl > 0 && now - m.ts > ttl {
                 self.set_status(&mut m, MessageStatus::Failed).await?;
@@ -429,6 +433,18 @@ impl Actor {
                 break;
             }
             self.set_status(&mut m, MessageStatus::Sent).await?;
+            sent += 1;
+        }
+        if sent > 0 {
+            let text = format!("{sent} queued message(s) sent");
+            self.events
+                .log(
+                    EventLevel::Info,
+                    EventKind::QueueFlushed,
+                    Some(peer_id),
+                    Some(text),
+                )
+                .await;
         }
         Ok(())
     }
