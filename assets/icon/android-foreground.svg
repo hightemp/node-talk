@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Android adaptive icon foreground: artwork scaled for the safe zone (tauri icon adds its own padding). -->
+  <g transform="translate(512 535) scale(0.92) translate(-512 -535)">
+    <g fill="#FFFFFF"><rect x="176" y="224" width="672" height="480" rx="168"/><path d="M300 630 L250 846 L490 680 Z" stroke-linejoin="round"/></g>
+    <g fill="#0F9D8A" stroke="#0F9D8A"><g stroke-width="44" stroke-linecap="round"><path d="M372 566 L512 376 L652 566 Z" fill="none" stroke-linejoin="round"/></g><circle cx="372" cy="566" r="62"/><circle cx="512" cy="376" r="62"/><circle cx="652" cy="566" r="62"/></g>
+  </g>
+</svg>

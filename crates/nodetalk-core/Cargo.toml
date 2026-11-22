@@ -1,0 +1,14 @@
+[package]
+name = "nodetalk-core"
+description = "NodeTalk core: LAN discovery, peer sessions, protocol, storage and file transfer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

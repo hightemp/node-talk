@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = ["crates/nodetalk-core", "src-tauri"]
+
+[workspace.package]
+version = "1.0.0-alpha.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+repository = "https://github.com/hightemp/node-talk"
+authors = ["NodeTalk contributors"]
+
+[workspace.dependencies]
+nodetalk-core = { path = "crates/nodetalk-core" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

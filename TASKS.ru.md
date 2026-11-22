@@ -36,7 +36,7 @@ M7/M8). T-301 выполнена.
   `resources/` (кроме исходных иконок) → `legacy/qt/`. Legacy
   собирается из `legacy/qt` (`cmake -S legacy/qt`), CI-job `legacy`
   зелёный.
-- [ ] **T-403 Скелет монорепо** _(deps: T-402)_ — Cargo workspace
+- [x] **T-403 Скелет монорепо** _(deps: T-402)_ — Cargo workspace
   (`crates/nodetalk-core`, `src-tauri`), pnpm workspace (`ui/`),
   `rust-toolchain.toml`, `.editorconfig`, `.nvmrc`. `pnpm tauri dev`
   открывает пустое окно на Linux/Windows/macOS.
@@ -61,7 +61,7 @@ M7/M8). T-301 выполнена.
   (временные каталоги, фикстурные БД, пара ядер in-process) в
   `crates/nodetalk-core/tests/support`; `pnpm test:watch`. Правила TDD
   в `docs/TESTING.md`.
-- [ ] **T-410 Новая иконка приложения** _(deps: -)_ — мастер-SVG в
+- [x] **T-410 Новая иконка приложения** _(deps: -)_ — мастер-SVG в
   `assets/icon/` по PRD FR-IC5 (полноцветная, монохромный глиф,
   foreground/background adaptive icon для Android, трей обычный/
   непрочитанное/DND); скрипт генерирует растры для всех платформ
@@ -166,9 +166,9 @@ M7/M8). T-301 выполнена.
 
 ## M7 — UI-фундамент (`ui/`)
 
-- [ ] **T-701 Каркас SvelteKit** _(deps: T-403)_ — Svelte 5 (runes),
+- [~] **T-701 Каркас SvelteKit** _(deps: T-403)_ — Svelte 5 (runes),
   SvelteKit + `adapter-static` (SPA, `ssr=false`), TypeScript strict,
-  алиасы `$lib`, структура по фичам (`lib/features/*`).
+  импорты `#lib/*` (subpath imports), структура по фичам (`lib/features/*`).
 - [ ] **T-702 Дизайн-токены** _(deps: T-701)_ — `tokens.css`: цвета
   (семантические: `--bg`, `--surface-1..3`, `--text`, `--text-muted`,
   `--accent`, `--danger`…), отступы, радиусы, тени, типографика, z-слои,

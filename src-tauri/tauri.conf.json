@@ -1,0 +1,55 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "NodeTalk",
+  "version": "1.0.0-alpha.0",
+  "identifier": "org.nodetalk.app",
+  "build": {
+    "frontendDist": "../ui/build",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "pnpm --filter ui dev",
+    "beforeBuildCommand": "pnpm --filter ui build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "NodeTalk",
+        "width": 1200,
+        "height": 780,
+        "minWidth": 360,
+        "minHeight": 480,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "img-src": "'self' data: blob: asset: http://asset.localhost",
+        "style-src": "'self' 'unsafe-inline'",
+        "font-src": "'self' data:",
+        "connect-src": "ipc: http://ipc.localhost"
+      },
+      "freezePrototype": true
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "android": {
+      "debugApplicationIdSuffix": ".debug"
+    },
+    "category": "SocialNetworking",
+    "shortDescription": "Peer-to-peer LAN messenger",
+    "copyright": "MIT License"
+  },
+  "mainBinaryName": "nodetalk"
+}

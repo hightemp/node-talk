@@ -1,0 +1,5 @@
+packages:
+  - ui
+engineStrict: true
+allowBuilds:
+  esbuild: true

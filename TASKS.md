@@ -33,7 +33,7 @@ T-301 is done.
   `tests/`, `cmake/`, `CMakeLists.txt`, `Makefile`, `packaging/`,
   `resources/` (except source icons) → `legacy/qt/`. Legacy builds from
   `legacy/qt` (`cmake -S legacy/qt`); the `legacy` CI job is green.
-- [ ] **T-403 Monorepo skeleton** _(deps: T-402)_ — Cargo workspace
+- [x] **T-403 Monorepo skeleton** _(deps: T-402)_ — Cargo workspace
   (`crates/nodetalk-core`, `src-tauri`), pnpm workspace (`ui/`),
   `rust-toolchain.toml`, `.editorconfig`, `.nvmrc`. `pnpm tauri dev`
   opens an empty window on Linux/Windows/macOS.
@@ -57,7 +57,7 @@ T-301 is done.
   helpers (temp dirs, fixture DBs, in-process core pair) in
   `crates/nodetalk-core/tests/support`; `pnpm test:watch`. TDD rules
   in `docs/TESTING.md`.
-- [ ] **T-410 New app icon** _(deps: -)_ — master SVGs in
+- [x] **T-410 New app icon** _(deps: -)_ — master SVGs in
   `assets/icon/` per PRD FR-IC5 (full color, monochrome glyph, Android
   adaptive foreground/background, tray normal/unread/DND); a script
   generates all platform rasters (`tauri icon` + tray). Old icons stay
@@ -160,9 +160,9 @@ T-301 is done.
 
 ## M7 — UI foundation (`ui/`)
 
-- [ ] **T-701 SvelteKit skeleton** _(deps: T-403)_ — Svelte 5 (runes),
+- [~] **T-701 SvelteKit skeleton** _(deps: T-403)_ — Svelte 5 (runes),
   SvelteKit + `adapter-static` (SPA, `ssr=false`), strict TypeScript,
-  `$lib` aliases, feature-based structure (`lib/features/*`).
+  `#lib/*` subpath imports, feature-based structure (`lib/features/*`).
 - [ ] **T-702 Design tokens** _(deps: T-701)_ — `tokens.css`: colors
   (semantic: `--bg`, `--surface-1..3`, `--text`, `--text-muted`,
   `--accent`, `--danger`…), spacing, radii, shadows, typography, z
