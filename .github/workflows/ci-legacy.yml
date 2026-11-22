@@ -1,4 +1,4 @@
-name: CI
+name: CI (legacy Qt)
 
 on:
   push:
@@ -7,13 +7,16 @@ on:
     branches: [main, develop]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-legacy-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: ${{ matrix.os }}
+  legacy:
+    name: legacy ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: legacy/qt
     strategy:
       fail-fast: false
       matrix:
@@ -57,7 +60,7 @@ jobs:
         run: cmake --build build --config Release --parallel
 
       - name: Test
-        working-directory: build
+        working-directory: legacy/qt/build
         env:
           QT_QPA_PLATFORM: offscreen
         run: ctest --output-on-failure -C Release

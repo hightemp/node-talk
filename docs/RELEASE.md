@@ -1,5 +1,9 @@
 # Releasing NodeTalk
 
+> **Legacy Qt 0.1.x.** The Qt sources now live in `legacy/qt/`; run the
+> commands below from that directory. The NodeTalk 1.0 (Tauri) version
+> of this document arrives with T-1206 (see [TASKS.md](../TASKS.md)).
+
 Releases are fully automated via `.github/workflows/release.yml`.
 
 ## Cutting a release

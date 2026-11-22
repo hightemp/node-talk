@@ -1,9 +1,9 @@
-name: Release
+name: Release (legacy Qt 0.x)
 
 on:
   push:
     tags:
-      - 'v*'
+      - 'v0.*'
 
 concurrency:
   group: release-${{ github.ref }}
@@ -19,6 +19,9 @@ jobs:
   linux:
     name: Build Linux x86_64
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: legacy/qt
     steps:
       - uses: actions/checkout@v4
         with:
@@ -102,12 +105,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nodetalk-${{ github.ref_name }}-linux-x86_64
-          path: dist/*
+          path: legacy/qt/dist/*
           if-no-files-found: error
 
   windows:
     name: Build Windows x86_64
     runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: legacy/qt
     steps:
       - uses: actions/checkout@v4
         with:
@@ -188,12 +194,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nodetalk-${{ github.ref_name }}-windows-x86_64
-          path: dist/*
+          path: legacy/qt/dist/*
           if-no-files-found: error
 
   macos:
     name: Build macOS x86_64
     runs-on: macos-15-intel
+    defaults:
+      run:
+        working-directory: legacy/qt
     steps:
       - uses: actions/checkout@v4
         with:
@@ -234,7 +243,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nodetalk-${{ github.ref_name }}-macos-x86_64
-          path: dist/*
+          path: legacy/qt/dist/*
           if-no-files-found: error
 
   publish:

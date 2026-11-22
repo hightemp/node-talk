@@ -16,8 +16,8 @@ DartConfiguration.tcl
 
 # Generated
 *.qm
-src/Version.h
-src/app/Version.h
+legacy/qt/src/Version.h
+legacy/qt/src/app/Version.h
 
 # Editors
 .vscode/
@@ -33,7 +33,7 @@ src/app/Version.h
 *.dmg
 *.zip
 *.tar.gz
-packaging/_work/
+legacy/qt/packaging/_work/
 
 # Logs and runtime
 *.log
@@ -43,3 +43,13 @@ packaging/_work/
 # Misc
 compile_commands.json
 .cache/
+
+# Rust / Tauri
+target/
+src-tauri/gen/schemas/
+
+# Node / Svelte
+node_modules/
+ui/.svelte-kit/
+ui/build/
+coverage/

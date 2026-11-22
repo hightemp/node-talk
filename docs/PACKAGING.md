@@ -1,5 +1,9 @@
 # Packaging
 
+> **Legacy Qt 0.1.x.** The Qt sources now live in `legacy/qt/`; run the
+> commands below from that directory. The NodeTalk 1.0 (Tauri) version
+> of this document arrives with T-1206 (see [TASKS.md](../TASKS.md)).
+
 The repo ships ready-to-use packaging configuration for all three
 target operating systems. CI consumes them automatically on tag push;
 they can also be invoked manually.

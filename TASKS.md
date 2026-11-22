@@ -29,7 +29,7 @@ T-301 is done.
 - [x] **T-401 en/ru documents** — English `PRD.md`/`TASKS.md` are
   primary; Russian translations `PRD.ru.md`/`TASKS.ru.md`. Old Qt docs
   moved to `docs/legacy/`. `AGENTS.md` updated.
-- [ ] **T-402 Move Qt code to legacy** _(deps: T-401)_ — `src/`,
+- [x] **T-402 Move Qt code to legacy** _(deps: T-401)_ — `src/`,
   `tests/`, `cmake/`, `CMakeLists.txt`, `Makefile`, `packaging/`,
   `resources/` (except source icons) → `legacy/qt/`. Legacy builds from
   `legacy/qt` (`cmake -S legacy/qt`); the `legacy` CI job is green.

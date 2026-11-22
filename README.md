@@ -45,7 +45,7 @@ and C++17.
 
 ```bash
 git clone https://github.com/hightemp/node-talk.git
-cd node-talk
+cd node-talk/legacy/qt
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ./build/NodeTalk

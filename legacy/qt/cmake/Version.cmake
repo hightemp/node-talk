@@ -24,7 +24,7 @@ function(nodetalk_detect_version OUT_NUMERIC OUT_FULL)
     endif()
 
     find_package(Git QUIET)
-    if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
+    if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/../../.git")
         execute_process(
             COMMAND ${GIT_EXECUTABLE} describe --tags --dirty --always --match "v*"
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
