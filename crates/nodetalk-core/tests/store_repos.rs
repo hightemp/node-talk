@@ -497,4 +497,7 @@ fn unread_counts_incoming_not_read_and_not_deleted() {
     repo::messages::mark_deleted(&c, "f", 3).unwrap();
     assert_eq!(repo::messages::unread_count(&c, None).unwrap(), 3);
     assert_eq!(repo::messages::unread_count(&c, Some("p")).unwrap(), 2);
+    let mut by_peer = repo::messages::unread_by_peer(&c).unwrap();
+    by_peer.sort();
+    assert_eq!(by_peer, vec![("p".to_owned(), 2), ("q".to_owned(), 1)]);
 }

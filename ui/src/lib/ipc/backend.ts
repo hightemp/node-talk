@@ -1,0 +1,72 @@
+// What the stores need from the core. `tauriBackend` talks to Rust;
+// `createMockBackend` (mock.ts) is an in-memory stand-in for tests and for
+// running the UI in a browser without Tauri.
+import { call, commands, events } from './index.ts';
+import type {
+	CoreEvent_Serialize,
+	Event_Serialize,
+	IdentityInfo,
+	Message_Serialize,
+	PeerView_Serialize,
+	Transfer_Serialize,
+	Trust,
+	UnreadCount
+} from './bindings.ts';
+
+export type PeerView = PeerView_Serialize;
+export type Message = Message_Serialize;
+export type Transfer = Transfer_Serialize;
+export type LogEvent = Event_Serialize;
+export type CoreEvent = CoreEvent_Serialize;
+export type { IdentityInfo, Trust, UnreadCount };
+
+export interface Backend {
+	identity(): Promise<IdentityInfo>;
+	peers(): Promise<PeerView[]>;
+	unreadCounts(): Promise<UnreadCount[]>;
+	setTrust(peerId: string, trust: Trust): Promise<void>;
+	renamePeer(peerId: string, name: string | null): Promise<void>;
+	connectManual(address: string): Promise<PeerView>;
+	messages(peerId: string, before: string | null, limit: number): Promise<Message[]>;
+	sendText(peerId: string, body: string): Promise<Message>;
+	markRead(peerId: string, msgId: string): Promise<void>;
+	setTyping(peerId: string, active: boolean): Promise<void>;
+	cancelQueued(msgId: string): Promise<boolean>;
+	activeTransfers(): Promise<Transfer[]>;
+	sendFile(peerId: string, path: string): Promise<Transfer>;
+	acceptFile(id: string, dir: string | null): Promise<Transfer>;
+	rejectFile(id: string): Promise<void>;
+	pauseTransfer(id: string): Promise<void>;
+	resumeTransfer(id: string): Promise<void>;
+	cancelTransfer(id: string): Promise<void>;
+	events(limit: number): Promise<LogEvent[]>;
+	/** Subscribes to core events; resolves to an unsubscribe function. */
+	onCoreEvent(cb: (event: CoreEvent) => void): Promise<() => void>;
+}
+
+const ok = async (p: Promise<unknown>) => {
+	await p;
+};
+
+export const tauriBackend: Backend = {
+	identity: () => commands.identity(),
+	peers: () => call(commands.peers()),
+	unreadCounts: () => call(commands.unreadCounts()),
+	setTrust: (id, trust) => ok(call(commands.setTrust(id, trust))),
+	renamePeer: (id, name) => ok(call(commands.renamePeer(id, name))),
+	connectManual: (address) => call(commands.connectManual(address)),
+	messages: (id, before, limit) => call(commands.messages(id, before, limit)),
+	sendText: (id, body) => call(commands.sendText(id, body)),
+	markRead: (id, msg) => ok(call(commands.markRead(id, msg))),
+	setTyping: (id, active) => ok(call(commands.setTyping(id, active))),
+	cancelQueued: (msg) => call(commands.cancelQueued(msg)),
+	activeTransfers: () => call(commands.activeTransfers()),
+	sendFile: (id, path) => call(commands.sendFile(id, path)),
+	acceptFile: (id, dir) => call(commands.acceptFile(id, dir)),
+	rejectFile: (id) => ok(call(commands.rejectFile(id))),
+	pauseTransfer: (id) => ok(call(commands.pauseTransfer(id))),
+	resumeTransfer: (id) => ok(call(commands.resumeTransfer(id))),
+	cancelTransfer: (id) => ok(call(commands.cancelTransfer(id))),
+	events: (limit) => call(commands.events(limit)),
+	onCoreEvent: (cb) => events.coreEventPayload.listen((e) => cb(e.payload))
+};

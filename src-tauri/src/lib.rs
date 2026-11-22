@@ -32,6 +32,7 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::get_setting,
             commands::set_setting,
             commands::peers,
+            commands::unread_counts,
             commands::set_trust,
             commands::rename_peer,
             commands::connect_manual,

@@ -15,6 +15,7 @@ export const commands = {
 	getSetting: (key: string, options?: InvokeOptions) => typedError<string | null, ApiError>(__TAURI_INVOKE("get_setting", { key }, options)),
 	setSetting: (key: string, value: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_setting", { key, value }, options)),
 	peers: (options?: InvokeOptions) => typedError<PeerView_Serialize[], ApiError>(__TAURI_INVOKE("peers", undefined, options)),
+	unreadCounts: (options?: InvokeOptions) => typedError<UnreadCount[], ApiError>(__TAURI_INVOKE("unread_counts", undefined, options)),
 	setTrust: (peerId: string, trust: Trust, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_trust", { peerId, trust }, options)),
 	renamePeer: (peerId: string, name: string | null, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("rename_peer", { peerId, name }, options)),
 	/**  Manual add by address, e.g. `192.168.1.20:45823` (FR-D6). */
@@ -328,6 +329,12 @@ export type Transfer_Serialize = {
 export type Trust = "unknown" | "trusted" | "blocked";
 
 export type TrustReason = "new" | "key_changed";
+
+/**  Unread messages of one peer. */
+export type UnreadCount = {
+	peer_id: string,
+	count: number,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

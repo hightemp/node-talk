@@ -1,0 +1,212 @@
+// In-memory backend: deterministic fixtures for tests and a usable UI in a
+// plain browser (`pnpm dev:ui`).
+import type {
+	Backend,
+	CoreEvent,
+	IdentityInfo,
+	LogEvent,
+	Message,
+	PeerView,
+	Transfer,
+	Trust
+} from './backend.ts';
+
+let seq = 0;
+const id = (prefix: string) => `${prefix}-${++seq}`;
+
+export function makePeer(p: Partial<PeerView> & { id: string; nickname: string }): PeerView {
+	return {
+		fingerprint: `fp-${p.id}`,
+		display_name: null,
+		trust: 'trusted',
+		last_ip: '192.168.1.10',
+		last_port: 45823,
+		last_seen: 1_736_900_000,
+		created_at: 1_736_800_000,
+		pubkey: null,
+		proto_max: 1,
+		caps: [],
+		platform: null,
+		app_version: '1.0.0',
+		pinned: false,
+		muted: false,
+		allow_downgrade: false,
+		online: false,
+		connected: false,
+		...p
+	};
+}
+
+export function makeMessage(m: Partial<Message> & { peer_id: string }): Message {
+	return {
+		id: id('msg'),
+		direction: 'outgoing',
+		body: 'hello',
+		ts: 1_736_900_000,
+		status: 'delivered',
+		kind: 'text',
+		format: 'plain',
+		reply_to: null,
+		edited_at: null,
+		deleted_at: null,
+		...m
+	};
+}
+
+export function makeTransfer(t: Partial<Transfer> & { id: string }): Transfer {
+	return {
+		message_id: null,
+		peer_id: 'a',
+		direction: 'incoming',
+		file_name: 'file.bin',
+		file_size: 100,
+		mime: null,
+		sha256: null,
+		local_path: '/tmp/file.bin',
+		bytes_done: 0,
+		state: 'active',
+		started_at: 1_736_900_000,
+		finished_at: null,
+		caption: null,
+		width: null,
+		height: null,
+		chunk_size: 65536,
+		...t
+	};
+}
+
+export interface MockSeed {
+	peers?: PeerView[];
+	messages?: Message[];
+	transfers?: Transfer[];
+	events?: LogEvent[];
+	unread?: Record<string, number>;
+	identity?: Partial<IdentityInfo>;
+}
+
+export interface MockBackend extends Backend {
+	/** Delivers a core event to subscribers, as the Rust bridge would. */
+	emit(event: CoreEvent): void;
+	setUnread(counts: Record<string, number>): void;
+	/** Arguments of mutating calls, for assertions. */
+	calls: Record<string, unknown[][]>;
+}
+
+type Sync<T> = {
+	[K in keyof T]: T[K] extends (...args: infer A) => Promise<infer R> ? (...args: A) => R : never;
+};
+
+/** Wraps synchronous fakes into the async Backend shape. */
+function asAsync<T extends object>(impl: Sync<T>): T {
+	return Object.fromEntries(
+		Object.entries(impl).map(([k, f]) => [
+			k,
+			(...a: unknown[]) => Promise.resolve((f as (...x: unknown[]) => unknown)(...a))
+		])
+	) as T;
+}
+
+export function createMockBackend(seed: MockSeed = {}): MockBackend {
+	const peers = new Map((seed.peers ?? []).map((p) => [p.id, p]));
+	const messages = [...(seed.messages ?? [])];
+	const transfers = new Map((seed.transfers ?? []).map((t) => [t.id, t]));
+	const log = [...(seed.events ?? [])];
+	let unread = { ...(seed.unread ?? {}) };
+	const listeners = new Set<(e: CoreEvent) => void>();
+	const calls: Record<string, unknown[][]> = {};
+	const record = (name: string, args: unknown[]): void => {
+		(calls[name] ??= []).push(args);
+	};
+	const emit = (e: CoreEvent) => listeners.forEach((l) => l(e));
+
+	const backend = asAsync<Backend>({
+		identity: () => ({
+			peer_id: 'me',
+			fingerprint: 'f'.repeat(64),
+			public_key: 'pk',
+			safety_code: '12345 67890 12345 67890 12345 67890 12345 67890 12345 67890 12345 67890',
+			nick: 'me',
+			...seed.identity
+		}),
+		peers: () => [...peers.values()],
+		unreadCounts: () => Object.entries(unread).map(([peer_id, count]) => ({ peer_id, count })),
+		setTrust: (peerId: string, trust: Trust) => {
+			record('setTrust', [peerId, trust]);
+			const p = peers.get(peerId);
+			if (p) emit({ kind: 'peer_updated', peer: { ...p, trust } });
+		},
+		renamePeer: (peerId, name) => {
+			record('renamePeer', [peerId, name]);
+			const p = peers.get(peerId);
+			if (p) emit({ kind: 'peer_updated', peer: { ...p, display_name: name } });
+		},
+		connectManual: (address) => {
+			record('connectManual', [address]);
+			const p = makePeer({
+				id: id('peer'),
+				nickname: address,
+				online: true,
+				connected: true,
+				trust: 'unknown'
+			});
+			peers.set(p.id, p);
+			return p;
+		},
+		messages: (peerId, before, limit) => {
+			const all = messages.filter((m) => m.peer_id === peerId).sort((a, b) => a.ts - b.ts);
+			const end = before ? all.findIndex((m) => m.id === before) : all.length;
+			return all.slice(Math.max(0, end - limit), end);
+		},
+		sendText: (peerId, body) => {
+			const m = makeMessage({
+				peer_id: peerId,
+				body,
+				ts: Math.floor(Date.now() / 1000),
+				status: 'sent'
+			});
+			messages.push(m);
+			emit({ kind: 'message_upserted', message: m });
+			return m;
+		},
+		markRead: (peerId, msgId) => record('markRead', [peerId, msgId]),
+		setTyping: (peerId, active) => record('setTyping', [peerId, active]),
+		cancelQueued: (msgId) => {
+			record('cancelQueued', [msgId]);
+			return true;
+		},
+		activeTransfers: () => [...transfers.values()],
+		sendFile: (peerId, path) => {
+			const t = makeTransfer({
+				id: id('xfer'),
+				peer_id: peerId,
+				direction: 'outgoing',
+				local_path: path,
+				state: 'pending'
+			});
+			transfers.set(t.id, t);
+			emit({ kind: 'transfer_updated', transfer: t });
+			return t;
+		},
+		acceptFile: (xid, dir) => {
+			record('acceptFile', [xid, dir]);
+			const t: Transfer = {
+				...(transfers.get(xid) ?? makeTransfer({ id: xid })),
+				state: 'active'
+			};
+			transfers.set(xid, t);
+			return t;
+		},
+		rejectFile: (xid) => record('rejectFile', [xid]),
+		pauseTransfer: (xid) => record('pauseTransfer', [xid]),
+		resumeTransfer: (xid) => record('resumeTransfer', [xid]),
+		cancelTransfer: (xid) => record('cancelTransfer', [xid]),
+		events: (limit) => log.slice(0, limit),
+		onCoreEvent: (cb) => {
+			listeners.add(cb);
+			return () => {
+				listeners.delete(cb);
+			};
+		}
+	});
+	return { ...backend, calls, emit, setUnread: (counts) => (unread = { ...counts }) };
+}

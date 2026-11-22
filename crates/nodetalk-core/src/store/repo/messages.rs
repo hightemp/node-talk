@@ -192,3 +192,16 @@ pub fn unread_count(c: &Connection, peer_id: Option<&str>) -> Result<u32, StoreE
         |r| r.get(0),
     )?)
 }
+
+/// Unread counts for every peer that has any.
+pub fn unread_by_peer(c: &Connection) -> Result<Vec<(String, u32)>, StoreError> {
+    let mut stmt = c.prepare(
+        "SELECT peer_id, count(*) FROM messages
+         WHERE direction = ?1 AND status != ?2 AND deleted_at IS NULL GROUP BY peer_id",
+    )?;
+    let rows = stmt.query_map(
+        params![crate::model::Direction::Incoming, MessageStatus::Read],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}

@@ -53,6 +53,14 @@ pub struct IdentityInfo {
     pub nick: String,
 }
 
+/// Unread messages of one peer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct UnreadCount {
+    pub peer_id: String,
+    pub count: u32,
+}
+
 /// Error returned to the UI as `{ "kind": …, "message": … }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -399,6 +407,18 @@ impl NodeTalk {
             .store
             .call(move |c| repo::messages::search(c, peer_id.as_deref(), &query, limit))
             .await?)
+    }
+
+    /// Unread counts per peer (peer list badges).
+    pub async fn unread_by_peer(&self) -> Result<Vec<UnreadCount>, ApiError> {
+        let rows = self
+            .store
+            .call(|c| repo::messages::unread_by_peer(c))
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(peer_id, count)| UnreadCount { peer_id, count })
+            .collect())
     }
 
     /// Unread incoming messages (tray badge, peer list).

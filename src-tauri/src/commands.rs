@@ -2,7 +2,7 @@
 //! No business logic lives here (docs/ARCHITECTURE.md §4).
 
 use crate::state::AppState;
-use nodetalk_core::api::{ApiError, ApiErrorKind, IdentityInfo};
+use nodetalk_core::api::{ApiError, ApiErrorKind, IdentityInfo, UnreadCount};
 use nodetalk_core::model::{Event, Message, Transfer, Trust};
 use nodetalk_core::peers::PeerView;
 use serde::Serialize;
@@ -59,6 +59,12 @@ pub async fn set_setting(state: State<'_, AppState>, key: String, value: String)
 #[specta::specta]
 pub async fn peers(state: State<'_, AppState>) -> Result<Vec<PeerView>> {
     state.node.peers().await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn unread_counts(state: State<'_, AppState>) -> Result<Vec<UnreadCount>> {
+    state.node.unread_by_peer().await
 }
 
 #[tauri::command]

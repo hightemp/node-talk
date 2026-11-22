@@ -1,0 +1,265 @@
+// Reactive projections of the core (T-709). The core is the source of
+// truth; stores load snapshots and patch them from core events.
+import { SvelteMap } from 'svelte/reactivity';
+import type {
+	Backend,
+	CoreEvent,
+	LogEvent,
+	Message,
+	PeerView,
+	Transfer,
+	Trust
+} from '#lib/ipc/backend.ts';
+import type { TrustReason } from '#lib/ipc/bindings.ts';
+
+const PAGE = 50;
+const TYPING_TIMEOUT_MS = 6000;
+const UNREAD_REFRESH_MS = 100;
+const MAX_EVENTS = 500;
+
+const shownName = (p: PeerView) => p.display_name || p.nickname;
+
+export class PeersStore {
+	#byId = new SvelteMap<string, PeerView>();
+	#unread = new SvelteMap<string, number>();
+	trustRequests = $state<{ peer: PeerView; reason: TrustReason }[]>([]);
+	#refresh: ReturnType<typeof setTimeout> | undefined;
+
+	constructor(private backend: Backend) {}
+
+	sorted = $derived(
+		[...this.#byId.values()].sort(
+			(a, b) =>
+				Number(b.pinned) - Number(a.pinned) ||
+				Number(b.online) - Number(a.online) ||
+				shownName(a).localeCompare(shownName(b))
+		)
+	);
+
+	totalUnread = $derived([...this.#unread.values()].reduce((a, b) => a + b, 0));
+
+	get(id: string): PeerView | undefined {
+		return this.#byId.get(id);
+	}
+
+	unread(id: string): number {
+		return this.#unread.get(id) ?? 0;
+	}
+
+	async load(): Promise<void> {
+		const [peers] = await Promise.all([this.backend.peers(), this.refreshUnread()]);
+		this.#byId.clear();
+		for (const p of peers) this.#byId.set(p.id, p);
+	}
+
+	async refreshUnread(): Promise<void> {
+		const counts = await this.backend.unreadCounts();
+		this.#unread.clear();
+		for (const c of counts) this.#unread.set(c.peer_id, c.count);
+	}
+
+	scheduleUnreadRefresh(): void {
+		clearTimeout(this.#refresh);
+		this.#refresh = setTimeout(() => void this.refreshUnread(), UNREAD_REFRESH_MS);
+	}
+
+	async setTrust(id: string, trust: Trust): Promise<void> {
+		await this.backend.setTrust(id, trust);
+		this.trustRequests = this.trustRequests.filter((r) => r.peer.id !== id);
+	}
+
+	rename(id: string, name: string | null): Promise<void> {
+		return this.backend.renamePeer(id, name);
+	}
+
+	connectManual(address: string): Promise<PeerView> {
+		return this.backend.connectManual(address);
+	}
+
+	handle(e: CoreEvent): void {
+		if (e.kind === 'peer_updated') this.#byId.set(e.peer.id, e.peer);
+		if (e.kind === 'trust_requested') {
+			this.#byId.set(e.peer.id, e.peer);
+			this.trustRequests = [
+				...this.trustRequests.filter((r) => r.peer.id !== e.peer.id),
+				{ peer: e.peer, reason: e.reason }
+			];
+		}
+		if (e.kind === 'message_upserted' && e.message.direction === 'incoming')
+			this.scheduleUnreadRefresh();
+	}
+
+	dispose(): void {
+		clearTimeout(this.#refresh);
+	}
+}
+
+const byTime = (a: Message, b: Message) => a.ts - b.ts;
+
+export class ChatStore {
+	#messages = new SvelteMap<string, Message[]>();
+	#more = new SvelteMap<string, boolean>();
+	#typing = new SvelteMap<string, boolean>();
+	// Timer handles are bookkeeping, not UI state: a plain Map is intended.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	#typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+	constructor(private backend: Backend) {}
+
+	messages(peerId: string): Message[] {
+		return this.#messages.get(peerId) ?? [];
+	}
+
+	hasMore(peerId: string): boolean {
+		return this.#more.get(peerId) ?? false;
+	}
+
+	isTyping(peerId: string): boolean {
+		return this.#typing.get(peerId) ?? false;
+	}
+
+	/** Loads the latest page (once per peer). */
+	async open(peerId: string): Promise<void> {
+		if (this.#messages.has(peerId)) return;
+		const page = await this.backend.messages(peerId, null, PAGE);
+		this.#messages.set(peerId, page);
+		this.#more.set(peerId, page.length === PAGE);
+	}
+
+	async loadOlder(peerId: string): Promise<void> {
+		const current = this.messages(peerId);
+		if (!current.length || !this.hasMore(peerId)) return;
+		const page = await this.backend.messages(peerId, current[0].id, PAGE);
+		this.#messages.set(peerId, [...page, ...current]);
+		this.#more.set(peerId, page.length === PAGE);
+	}
+
+	async send(peerId: string, body: string): Promise<Message> {
+		const m = await this.backend.sendText(peerId, body);
+		this.#upsert(m);
+		return m;
+	}
+
+	markRead(peerId: string, msgId: string): Promise<void> {
+		return this.backend.markRead(peerId, msgId);
+	}
+
+	setTyping(peerId: string, active: boolean): Promise<void> {
+		return this.backend.setTyping(peerId, active);
+	}
+
+	#upsert(m: Message): void {
+		const list = this.#messages.get(m.peer_id);
+		if (!list) return; // not opened yet: loaded on demand
+		const i = list.findIndex((x) => x.id === m.id);
+		const next = i >= 0 ? list.with(i, m) : [...list, m].sort(byTime);
+		this.#messages.set(m.peer_id, next);
+	}
+
+	#setTyping(peerId: string, active: boolean): void {
+		clearTimeout(this.#typingTimers.get(peerId));
+		this.#typing.set(peerId, active);
+		if (active)
+			this.#typingTimers.set(
+				peerId,
+				setTimeout(() => this.#typing.set(peerId, false), TYPING_TIMEOUT_MS)
+			);
+	}
+
+	handle(e: CoreEvent): void {
+		if (e.kind === 'message_upserted') {
+			this.#upsert(e.message);
+			if (e.message.direction === 'incoming') this.#setTyping(e.message.peer_id, false);
+		}
+		if (e.kind === 'typing') this.#setTyping(e.peer_id, e.active);
+	}
+
+	dispose(): void {
+		this.#typingTimers.forEach((t) => clearTimeout(t));
+	}
+}
+
+export class TransfersStore {
+	#byId = new SvelteMap<string, Transfer>();
+
+	constructor(private backend: Backend) {}
+
+	list = $derived(
+		[...this.#byId.values()].sort((a, b) => (b.started_at ?? 0) - (a.started_at ?? 0))
+	);
+
+	get(id: string): Transfer | undefined {
+		return this.#byId.get(id);
+	}
+
+	byMessage(msgId: string): Transfer | undefined {
+		return [...this.#byId.values()].find((t) => t.message_id === msgId);
+	}
+
+	async load(): Promise<void> {
+		for (const t of await this.backend.activeTransfers()) this.#byId.set(t.id, t);
+	}
+
+	handle(e: CoreEvent): void {
+		if (e.kind === 'transfer_updated') this.#byId.set(e.transfer.id, e.transfer);
+	}
+}
+
+export class EventsStore {
+	items = $state<LogEvent[]>([]);
+
+	constructor(private backend: Backend) {}
+
+	async load(): Promise<void> {
+		this.items = await this.backend.events(MAX_EVENTS);
+	}
+
+	handle(e: CoreEvent): void {
+		if (e.kind === 'event_logged') this.items = [e.event, ...this.items].slice(0, MAX_EVENTS);
+	}
+}
+
+export interface Stores {
+	backend: Backend;
+	peers: PeersStore;
+	chats: ChatStore;
+	transfers: TransfersStore;
+	events: EventsStore;
+	start(): Promise<void>;
+	stop(): void;
+}
+
+export function createStores(backend: Backend): Stores {
+	const peers = new PeersStore(backend);
+	const chats = new ChatStore(backend);
+	const transfers = new TransfersStore(backend);
+	const events = new EventsStore(backend);
+	let unsubscribe: (() => void) | undefined;
+	let stopped = false;
+	return {
+		backend,
+		peers,
+		chats,
+		transfers,
+		events,
+		async start() {
+			// Subscribe first so nothing between snapshot and listen is lost.
+			const off = await backend.onCoreEvent((e) => {
+				if (stopped) return;
+				peers.handle(e);
+				chats.handle(e);
+				transfers.handle(e);
+				events.handle(e);
+			});
+			if (stopped) off();
+			else unsubscribe = off;
+			await Promise.all([peers.load(), transfers.load(), events.load()]);
+		},
+		stop() {
+			stopped = true;
+			unsubscribe?.();
+			peers.dispose();
+			chats.dispose();
+		}
+	};
+}

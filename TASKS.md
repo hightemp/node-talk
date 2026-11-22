@@ -225,7 +225,7 @@ T-301 is done.
   `pnpm i18n:check` script (completeness, unused keys, placeholders)
   runs in CI. Shared catalog for Rust-side strings (tray,
   notifications, Android service).
-- [ ] **T-709 IPC layer and stores** _(deps: T-602, T-701)_ — wrappers
+- [x] **T-709 IPC layer and stores** _(deps: T-602, T-701)_ — wrappers
   over the bindings; reactive stores (`peers`, `chats`, `transfers`,
   `events`, `settings`) built on runes; core event subscriptions; a mock
   IPC for Vitest/Playwright/in-browser development.
