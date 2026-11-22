@@ -40,23 +40,24 @@ M7/M8). T-301 выполнена.
   (`crates/nodetalk-core`, `src-tauri`), pnpm workspace (`ui/`),
   `rust-toolchain.toml`, `.editorconfig`, `.nvmrc`. `pnpm tauri dev`
   открывает пустое окно на Linux/Windows/macOS.
-- [ ] **T-404 Линтеры и форматтеры** _(deps: T-403)_ — `rustfmt`,
+- [x] **T-404 Линтеры и форматтеры** _(deps: T-403)_ — `rustfmt`,
   `clippy -D warnings`, `eslint` (svelte, ts strict), `prettier`,
   `svelte-check`, `cargo deny`. Команда `pnpm lint`.
-- [ ] **T-405 Task runner** _(deps: T-403)_ — скрипты корневого
+- [x] **T-405 Task runner** _(deps: T-403)_ — скрипты корневого
   `package.json`: `dev`, `dev:android`, `test`, `test:watch`,
   `coverage`, `lint`, `build`, `legacy:build`, `bindings`, `i18n:check`.
   Описаны в `docs/BUILD.md`.
-- [ ] **T-406 CI-скелет** _(deps: T-404)_ — `ci.yml`: lint + test
+  Скрипты `bindings` и `i18n:check` добавляются в T-602 / T-708.
+- [x] **T-406 CI-скелет** _(deps: T-404)_ — `ci.yml`: lint + test
   (Rust, TS) на ubuntu/windows/macos, кэш cargo/pnpm, job `legacy`.
-- [ ] **T-407 Синхронизация версии** _(deps: T-403)_ — скрипт
+- [x] **T-407 Синхронизация версии** _(deps: T-403)_ — скрипт
   `scripts/set-version` прописывает версию в `Cargo.toml`,
   `tauri.conf.json`, `package.json`. CI проверяет, что версии
   совпадают с тегом.
 - [x] **T-408 README на английском и русском** _(deps: T-401)_ —
   `README.md` (английский, основной) ссылается на `README.ru.md`; в
   обоих упомянута переделка 1.0.
-- [ ] **T-409 Инфраструктура TDD** _(deps: T-403)_ — `cargo-llvm-cov`
+- [x] **T-409 Инфраструктура TDD** _(deps: T-403)_ — `cargo-llvm-cov`
   и покрытие Vitest с порогами (NFR-12) в CI; тестовые хелперы
   (временные каталоги, фикстурные БД, пара ядер in-process) в
   `crates/nodetalk-core/tests/support`; `pnpm test:watch`. Правила TDD

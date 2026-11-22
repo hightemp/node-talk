@@ -16,6 +16,13 @@ export default defineConfig({
 	],
 	test: {
 		expect: { requireAssertions: true },
+		coverage: {
+			provider: 'v8',
+			include: ['src/lib/**/*.{ts,svelte}'],
+			exclude: ['src/lib/**/*.{test,spec}.ts', 'src/lib/index.ts'],
+			// PRD NFR-12: ui/src/lib >= 80 % lines.
+			thresholds: { lines: 80 }
+		},
 		projects: [
 			{
 				extends: './vite.config.ts',

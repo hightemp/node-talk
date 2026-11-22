@@ -12,14 +12,19 @@
 		"dev": "tauri dev",
 		"dev:ui": "pnpm --filter ui dev",
 		"build": "tauri build",
-		"test": "cargo test --workspace && pnpm --filter ui test",
+		"test": "pnpm test:scripts && cargo test --workspace && pnpm --filter ui test",
 		"test:rust": "cargo test --workspace",
 		"test:ui": "pnpm --filter ui test",
 		"test:watch": "pnpm --filter ui test:unit",
-		"lint": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && pnpm --filter ui lint && pnpm --filter ui check",
+		"lint": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo deny check && pnpm --filter ui lint && pnpm --filter ui check",
 		"format": "cargo fmt --all && pnpm --filter ui format",
 		"legacy:build": "cmake -S legacy/qt -B legacy/qt/build -DCMAKE_BUILD_TYPE=Release -DNODETALK_BUILD_TESTS=ON && cmake --build legacy/qt/build --parallel",
-		"icons": "bash scripts/gen-icons.sh"
+		"icons": "bash scripts/gen-icons.sh",
+		"coverage": "cargo llvm-cov -p nodetalk-core --fail-under-lines 85 && pnpm --filter ui coverage",
+		"deny": "cargo deny check",
+		"test:scripts": "node --test \"scripts/tests/*.test.mjs\"",
+		"version:set": "node scripts/set-version.mjs",
+		"version:check": "node scripts/set-version.mjs --check"
 	},
 	"devDependencies": {
 		"@tauri-apps/cli": "2.12.6"

@@ -53,3 +53,6 @@ node_modules/
 ui/.svelte-kit/
 ui/build/
 coverage/
+
+# Committed test fixtures (e.g. Qt 0.1.x databases)
+!**/tests/fixtures/**

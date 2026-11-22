@@ -1,10 +1,43 @@
-# Testing strategy
+# Testing
 
-> **Legacy Qt 0.1.x.** The Qt sources now live in `legacy/qt/`; run the
-> commands below from that directory. The NodeTalk 1.0 (Tauri) version
-> of this document arrives with T-1206 (see [TASKS.md](../TASKS.md)).
+## NodeTalk 1.0 — test-driven development
 
-## Layers
+Every task follows **red → green → refactor** (PRD §11.1):
+
+1. Turn the task's acceptance criteria into tests and watch them fail.
+2. Write the minimal code that makes them pass.
+3. Refactor with the tests green. Run `pnpm lint` and `pnpm coverage`.
+
+Rules:
+- A bug fix starts with a regression test that reproduces it.
+- Protocol code starts with golden byte fixtures / test vectors;
+  storage code with migration tests on fixture databases.
+- UI code starts with component or store tests against the mock IPC.
+- A task is done only when its tests are committed and CI is green.
+- Coverage gates (NFR-12): `nodetalk-core` ≥ 85 % lines,
+  `ui/src/lib` ≥ 80 % lines.
+
+Where tests live:
+
+| Layer | Location | Runner |
+|-------|----------|--------|
+| Core unit | `crates/nodetalk-core/src/**` (`#[cfg(test)]`) | `cargo test` |
+| Core integration | `crates/nodetalk-core/tests/` (+ `tests/support`) | `cargo test` |
+| Tauri commands | `src-tauri/src/**` | `cargo test` |
+| UI logic | `ui/src/**/*.spec.ts` | Vitest (node) |
+| UI components | `ui/src/**/*.svelte.spec.ts` | Vitest browser mode (Chromium) |
+| Repo scripts | `scripts/tests/*.test.mjs` | `node --test` |
+
+Gotcha: a `beforeEach(() => mock.mockReset())` arrow returns the mock,
+which Vitest treats as a teardown hook and calls. Use a block body.
+
+
+## Legacy Qt 0.1.x
+
+The Qt sources live in `legacy/qt/`; run the commands below from that
+directory.
+
+### Layers
 
 | Test | What it covers | Type |
 | --- | --- | --- |
@@ -14,7 +47,7 @@
 | `tst_filetransfer` | TCP frame-level chunk transfer round-trip | Integration |
 | `tst_smoke`        | `app::Application::initialize()` + `shutdown()` under offscreen QPA | Smoke |
 
-## Conventions
+### Conventions
 
 * Each test is a separate Qt Test executable so failures are isolated
   and `ctest -j` parallelizes them.
@@ -25,7 +58,7 @@
 * No test reaches the public network. UDP discovery and multicast are
   exercised only in interactive manual smoke tests.
 
-## Running
+### Running
 
 ```bash
 cmake -S . -B build -DNODETALK_BUILD_TESTS=ON
@@ -39,7 +72,7 @@ Add `-j8` to parallelize. To re-run a single test verbosely:
 ctest --test-dir build -R tst_protocol -V
 ```
 
-## Adding a test
+### Adding a test
 
 1. Create `tests/tst_<name>.cpp` with a `QTEST_GUILESS_MAIN(...)` (or
    `QTEST_MAIN(...)` for tests that need `QApplication`).
