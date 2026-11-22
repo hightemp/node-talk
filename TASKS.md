@@ -66,7 +66,7 @@ T-301 is done.
 
 ## M5 — Rust core (`nodetalk-core`)
 
-- [ ] **T-501 Core skeleton and runtime** _(deps: T-403)_ — tokio,
+- [x] **T-501 Core skeleton and runtime** _(deps: T-403)_ — tokio,
   `tracing` + rotating log file, `Core::start(config, paths)` /
   `shutdown()`, event bus `broadcast::Sender<CoreEvent>`, error types
   (`thiserror`). No Tauri dependency.

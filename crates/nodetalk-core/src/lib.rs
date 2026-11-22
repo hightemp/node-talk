@@ -4,7 +4,16 @@
 //! transfer. This crate has no Tauri dependency so it can be tested
 //! headless and reused by `nodetalk-cli` (see `docs/ARCHITECTURE.md`).
 
+pub mod clock;
+mod core;
+mod error;
+pub mod logging;
+mod paths;
 pub mod proto;
+
+pub use crate::core::{Core, CoreConfig, CoreEvent};
+pub use error::CoreError;
+pub use paths::CorePaths;
 
 /// Version of the core crate (kept in sync with the application version).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -70,7 +70,7 @@ M7/M8). T-301 выполнена.
 
 ## M5 — Rust-ядро (`nodetalk-core`)
 
-- [ ] **T-501 Каркас ядра и рантайм** _(deps: T-403)_ — tokio,
+- [x] **T-501 Каркас ядра и рантайм** _(deps: T-403)_ — tokio,
   `tracing` + ротация файла логов, `Core::start(config, paths)` /
   `shutdown()`, шина событий `broadcast::Sender<CoreEvent>`, типы
   ошибок (`thiserror`). Ядро не зависит от Tauri.

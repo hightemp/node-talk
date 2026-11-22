@@ -1,0 +1,54 @@
+//! Filesystem locations used by the core. The shell decides the roots
+//! (Tauri `app_data_dir()`, OS downloads folder); everything else is
+//! derived here so tests can point the core at a temp directory.
+
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CorePaths {
+    data_dir: PathBuf,
+    downloads_dir: PathBuf,
+}
+
+impl CorePaths {
+    pub fn new(data_dir: impl Into<PathBuf>, downloads_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            data_dir: data_dir.into(),
+            downloads_dir: downloads_dir.into(),
+        }
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
+    pub fn downloads_dir(&self) -> &Path {
+        &self.downloads_dir
+    }
+
+    pub fn logs_dir(&self) -> PathBuf {
+        self.data_dir.join("logs")
+    }
+
+    pub fn db_file(&self) -> PathBuf {
+        self.data_dir.join("nodetalk.sqlite")
+    }
+
+    pub fn identity_key_file(&self) -> PathBuf {
+        self.data_dir.join("identity.key")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn derived_paths_live_in_the_data_dir() {
+        let p = CorePaths::new("/d", "/dl");
+        assert_eq!(p.logs_dir(), Path::new("/d/logs"));
+        assert_eq!(p.db_file(), Path::new("/d/nodetalk.sqlite"));
+        assert_eq!(p.identity_key_file(), Path::new("/d/identity.key"));
+        assert_eq!(p.downloads_dir(), Path::new("/dl"));
+    }
+}
