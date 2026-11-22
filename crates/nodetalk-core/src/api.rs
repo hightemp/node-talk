@@ -401,6 +401,15 @@ impl NodeTalk {
             .await?)
     }
 
+    /// Unread incoming messages (tray badge, peer list).
+    pub async fn unread_count(&self, peer_id: Option<&str>) -> Result<u32, ApiError> {
+        let peer_id = peer_id.map(str::to_owned);
+        Ok(self
+            .store
+            .call(move |c| repo::messages::unread_count(c, peer_id.as_deref()))
+            .await?)
+    }
+
     pub async fn send_text(&self, peer_id: &str, body: &str) -> Result<Message, ApiError> {
         Ok(self.chat.send_text(peer_id, body).await?)
     }

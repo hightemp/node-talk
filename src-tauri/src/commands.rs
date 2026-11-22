@@ -279,8 +279,14 @@ pub async fn set_window_background(
 #[tauri::command]
 #[specta::specta]
 pub fn window_ready(window: tauri::WebviewWindow<crate::AppRuntime>) {
-    let _ = window.show();
-    let _ = window.set_focus();
+    use tauri::Manager;
+    let hidden = window
+        .try_state::<crate::window::StartupFlags>()
+        .is_some_and(|f| f.start_hidden);
+    if !hidden {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 // -------------------------------------------------------------- autostart

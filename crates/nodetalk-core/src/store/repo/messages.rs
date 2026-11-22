@@ -182,3 +182,13 @@ pub fn search(
     let rows = stmt.query_map(params![needle, peer_id, limit], from_row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
+
+/// Incoming messages not yet read (and not deleted), for one peer or all.
+pub fn unread_count(c: &Connection, peer_id: Option<&str>) -> Result<u32, StoreError> {
+    Ok(c.query_row(
+        "SELECT count(*) FROM messages
+         WHERE direction = ?1 AND status != ?2 AND deleted_at IS NULL AND (?3 IS NULL OR peer_id = ?3)",
+        params![crate::model::Direction::Incoming, MessageStatus::Read, peer_id],
+        |r| r.get(0),
+    )?)
+}

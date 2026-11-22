@@ -84,6 +84,14 @@ pub fn parse_hex_color(s: &str) -> Option<(u8, u8, u8)> {
     Some((byte(0)?, byte(2)?, byte(4)?))
 }
 
+/// Decided once at startup.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StartupFlags {
+    pub start_hidden: bool,
+    #[cfg_attr(test, allow(dead_code))]
+    pub tray_available: bool,
+}
+
 pub fn current_tiling() -> bool {
     is_tiling_wm(|k| std::env::var(k).ok())
 }

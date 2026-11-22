@@ -4,6 +4,7 @@
 mod commands;
 mod security;
 mod state;
+mod tray;
 mod window;
 
 pub use state::{AppState, CoreEventPayload};
@@ -113,8 +114,29 @@ pub fn run() {
             let lan = std::env::var_os("NODETALK_NO_LAN").is_none();
             let state = tauri::async_runtime::block_on(AppState::start(&data_dir, downloads, lan))?;
             state::spawn_event_bridge(app.handle().clone(), &state);
+            #[cfg(desktop)]
+            let tray_available = {
+                let tray = tray::create(app.handle(), &state);
+                tray::spawn_updater(app.handle().clone(), &state);
+                tray.is_some()
+            };
+            #[cfg(not(desktop))]
+            let tray_available = false;
+            let start_in_tray =
+                setting_bool(&state, nodetalk_core::store::settings::START_IN_TRAY.name);
+            let hidden = tray::start_hidden(
+                &std::env::args().collect::<Vec<_>>(),
+                start_in_tray,
+                tray_available,
+            );
+            app.manage(window::StartupFlags {
+                start_hidden: hidden,
+                tray_available,
+            });
             if let Some(main) = app.get_webview_window("main") {
-                prepare_main_window(&main, &state);
+                prepare_main_window(&main, &state, hidden);
+                let handle = app.handle().clone();
+                main.on_window_event(move |event| on_main_window_event(&handle, event));
             }
             app.manage(state);
             app.manage(LogGuard(guard));
@@ -134,7 +156,7 @@ pub fn run() {
 #[cfg(not(test))]
 /// Applies the saved titlebar mode and background, and makes sure the
 /// window appears even if the UI never reports `window_ready`.
-fn prepare_main_window(window: &tauri::WebviewWindow, state: &AppState) {
+fn prepare_main_window(window: &tauri::WebviewWindow, state: &AppState, start_hidden: bool) {
     let (mode, bg) = tauri::async_runtime::block_on(async {
         let get = |k: &'static str| async move {
             state
@@ -160,11 +182,57 @@ fn prepare_main_window(window: &tauri::WebviewWindow, state: &AppState) {
     let fallback = window.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-        if !fallback.is_visible().unwrap_or(true) {
+        if !start_hidden && !fallback.is_visible().unwrap_or(true) {
             tracing::warn!("UI did not report window_ready in time; showing the window");
             let _ = fallback.show();
         }
     });
+}
+
+#[cfg(not(test))]
+fn setting_bool(state: &AppState, key: &str) -> bool {
+    tauri::async_runtime::block_on(state.node.setting(key))
+        .ok()
+        .flatten()
+        .is_some_and(|v| v == "1")
+}
+
+/// Close and minimize go to the tray when configured (FR-N2).
+#[cfg(not(test))]
+fn on_main_window_event(app: &tauri::AppHandle, event: &tauri::WindowEvent) {
+    use nodetalk_core::store::settings as keys;
+    use tauri::Manager;
+    let Some(flags) = app.try_state::<window::StartupFlags>() else {
+        return;
+    };
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let Some(main) = app.get_webview_window("main") else {
+        return;
+    };
+    match event {
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            if tray::hide_on_close(
+                setting_bool(&state, keys::CLOSE_TO_TRAY.name),
+                flags.tray_available,
+            ) {
+                api.prevent_close();
+                let _ = main.hide();
+            }
+        }
+        tauri::WindowEvent::Resized(_)
+            if main.is_minimized().unwrap_or(false)
+                && tray::hide_on_close(
+                    setting_bool(&state, keys::MINIMIZE_TO_TRAY.name),
+                    flags.tray_available,
+                ) =>
+        {
+            let _ = main.unminimize();
+            let _ = main.hide();
+        }
+        _ => {}
+    }
 }
 
 /// Keeps the non-blocking log writer alive for the app's lifetime.

@@ -83,6 +83,8 @@ keys! {
     MINIMIZE_TO_TRAY: bool = "tray.minimize_to_tray", true;
     CLOSE_TO_TRAY: bool = "tray.close_to_tray", true;
     NOTIFICATIONS_ENABLED: bool = "notifications.enabled", true;
+    /// Do not disturb: no notifications, DND tray icon (1.0).
+    NOTIFICATIONS_DND: bool = "notifications.dnd", false;
     /// `"en"` (default, FR-L1), `"ru"` or `"system"`.
     LANGUAGE: String = "i18n.language", "en".to_owned();
     // Files (1.0, PRD §5.4)

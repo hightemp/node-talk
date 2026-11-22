@@ -476,3 +476,25 @@ fn settings_written_by_0_1_9_are_honoured() {
     assert!(!settings::get(&c, &settings::NOTIFICATIONS_ENABLED).unwrap());
     assert_eq!(settings::get(&c, &settings::LANGUAGE).unwrap(), "ru");
 }
+
+#[test]
+fn unread_counts_incoming_not_read_and_not_deleted() {
+    let dir = support::TempDir::new("nt-repo");
+    let c = db(&dir);
+    repo::peers::upsert(&c, &peer("p")).unwrap();
+    repo::peers::upsert(&c, &peer("q")).unwrap();
+    let incoming = |id: &str, peer: &str, status: MessageStatus| Message {
+        direction: Direction::Incoming,
+        status,
+        ..msg(id, peer, 1, "x")
+    };
+    repo::messages::insert(&c, &incoming("a", "p", MessageStatus::Delivered)).unwrap();
+    repo::messages::insert(&c, &incoming("b", "p", MessageStatus::Delivered)).unwrap();
+    repo::messages::insert(&c, &incoming("c", "q", MessageStatus::Delivered)).unwrap();
+    repo::messages::insert(&c, &incoming("d", "p", MessageStatus::Read)).unwrap();
+    repo::messages::insert(&c, &msg("e", "p", 2, "mine")).unwrap();
+    repo::messages::insert(&c, &incoming("f", "p", MessageStatus::Delivered)).unwrap();
+    repo::messages::mark_deleted(&c, "f", 3).unwrap();
+    assert_eq!(repo::messages::unread_count(&c, None).unwrap(), 3);
+    assert_eq!(repo::messages::unread_count(&c, Some("p")).unwrap(), 2);
+}

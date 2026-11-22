@@ -150,14 +150,14 @@ T-301 is done.
 - [x] **T-605 Window state** _(deps: T-604)_ —
   `tauri-plugin-window-state` + layout params (panel widths) in
   settings.
-- [ ] **T-606 Tray** _(deps: T-601)_ — tray icon (normal/unread/DND),
+- [x] **T-606 Tray** _(deps: T-601)_ — tray icon (normal/unread/DND),
   menu: show/hide, DND, quit. Feature detection. Minimize/close to tray
   per settings.
 - [ ] **T-607 Notifications and badges** _(deps: T-601)_ —
   `tauri-plugin-notification`; clicking a notification opens the chat
   (desktop and Android). Badges: Windows taskbar overlay, macOS Dock,
   Linux launcher count where supported.
-- [~] **T-608 Single instance and autostart** _(deps: T-601)_ —
+- [x] **T-608 Single instance and autostart** _(deps: T-601)_ —
   `tauri-plugin-single-instance` (focus the existing window),
   `tauri-plugin-autostart`, "start minimized".
 - [ ] **T-609 Other plugins** _(deps: T-603)_ — `dialog` (file/folder
