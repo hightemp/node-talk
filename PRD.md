@@ -1,437 +1,716 @@
-# NodeTalk — Product Requirements Document
+# NodeTalk 1.0 — Product Requirements Document
+
+> **Primary document.** Russian translation: [PRD.ru.md](PRD.ru.md)
+> (keep it in sync). The Qt 0.1.x PRD is archived in
+> [docs/legacy/PRD.qt.md](docs/legacy/PRD.qt.md).
 
 ## 1. Product Overview
 
-**NodeTalk** is a polished, production-ready, cross-platform desktop LAN messenger
-for trusted local networks. It is fully peer-to-peer: there is no central server,
-no coordinator, and no internet relay. Every machine on the same broadcast
-domain (subnet) discovers every other NodeTalk instance and can chat and
-exchange files directly with it.
+**NodeTalk** is a peer-to-peer messenger for trusted local networks: no
+server, no coordinator, no internet relay. Every instance discovers the
+other NodeTalk instances on its subnet and chats and exchanges files
+with them directly.
 
-NodeTalk targets small offices, labs, home networks, air-gapped sites,
-classrooms and similar trusted-LAN environments where users want a fast,
-private, dependency-free way to talk and move files between machines without
-relying on any cloud service.
+Version **1.0** is a full rewrite:
 
-The application is implemented in C++ on Qt 6 (Widgets, Network, Sql),
-built with CMake, packaged for Linux, Windows and macOS, and released
-through GitHub Releases via GitHub Actions.
+| Before (0.1.x)           | Now (1.0)                                                       |
+|--------------------------|-----------------------------------------------------------------|
+| C++ / Qt 6 Widgets       | **Rust** core + **Tauri 2** + **Svelte 5** (TypeScript)         |
+| Linux, Windows, macOS    | Linux, Windows, macOS, **Android**                              |
+| Qt system theme          | Own UI kit, **themes**, **custom titlebar**, icon sets          |
+| Protocol v1 (plaintext)  | Protocol **v2** (Noise, encrypted) + **v1 compatibility**       |
+| Online-only sending      | **Offline queue**, replies, edit, delete, reactions             |
+
+Target audience is unchanged: small offices, labs, home networks,
+air-gapped sites, classrooms.
 
 ## 2. Goals and Non-Goals
 
 ### 2.1 Goals
-- **Zero-config peer discovery** within a single LAN broadcast domain.
-- **1-to-1 text chat** with delivery and read state.
-- **1-to-1 file transfer** with chunking, resume, integrity validation
-  and a Telegram-desktop-class UX.
-- **Persistent local history** in SQLite that survives restarts.
-- **Persistent peer identity** independent of IP address.
-- **Explicit trust** for new peers (Trust / Reject), persisted locally.
-- **Polished single-window desktop UI** built with Qt Widgets that follows
-  the host system theme.
-- **System tray** integration and minimize-to-tray with continued background
-  operation and desktop notifications.
-- **Internationalization** with English and Russian shipped from day one and
-  **runtime language switching without restart**.
-- **Cross-platform**: Linux, Windows, macOS.
-- **Repeatable, automated releases** from git tags through GitHub Actions
-  producing OS-native artifacts.
-- **Production-quality code**: modular, asynchronous, non-blocking UI,
-  robust error handling, structured logging, clean resource management,
-  cross-platform path handling, and a serious automated test suite.
+- **Cross-platform**: Windows, macOS, Linux and Android from one code
+  base. Network core, storage and protocol live in one Rust crate.
+- **Polished, well-designed UI**: custom components instead of
+  browser/WebView defaults, a custom titlebar, a responsive layout from
+  phone to wide monitor, full keyboard control.
+- **Themes**: light, dark, system, accent color, density, font scale,
+  user theme import/export.
+- **Icon sets**: one icon system (Lucide primary, Tabler secondary) with
+  semantic names.
+- **New app icon**: a redesigned app icon and tray icons for every
+  platform.
+- **English by default, multilingual by design**: the UI ships in English
+  (default) and Russian; adding a language means adding one catalog
+  file. Documentation is in English with Russian translations.
+- **Reliable updates**: signed updates with stable and beta channels on
+  every platform, including in-app APK installs on Android and offline
+  installs from a file.
+- **Test-driven development**: every feature starts with a failing test
+  derived from its acceptance criteria.
+- **Backward compatibility**: talk to NodeTalk 0.1.x clients over
+  protocol v1 and import their data. Compatibility can be turned off in
+  Settings.
+- **Secure by default**: v2 sessions are encrypted (Noise XX) and
+  identity is bound to a static key.
+- **Keep everything 0.1.x does**: discovery, trust, history, search,
+  file transfer with pause/resume/integrity, tray, notifications, event
+  log, en/ru with runtime switching.
+- **New chat features**: replies, editing, deletion, reactions, a
+  Markdown subset, image previews, clipboard paste, offline message
+  queue, drafts.
+- **Background operation on Android**: a foreground service receives
+  messages and files while the app is in the background.
+- **Automated releases** through GitHub Actions for all platforms.
 
-### 2.2 Non-Goals
-- No central server, registration service or coordinator.
-- No internet messaging, no NAT traversal, no relays.
-- No group chats, channels or multi-party rooms.
-- No voice or video calls.
-- No multi-user accounts on a single machine; one device = one identity.
-- No queueing of messages for offline peers (sending is disallowed).
-- No mobile clients.
-- No code signing / notarization in the first release cycle.
-- No custom in-app theming engine — the application follows the OS theme.
+### 2.2 Non-Goals (1.0)
+- Servers, registration, internet delivery, NAT traversal, relays.
+- Group chats and channels (candidate for the next major version;
+  protocol v2 leaves room for them).
+- Voice/video calls, screen sharing.
+- iOS.
+- Multiple accounts per device (one device = one identity).
+- History sync between one's own devices.
+- Loading remote content (images from links, link previews).
+- Distributing updates peer-to-peer over the LAN (post-1.0; the 1.0
+  offline update package is designed to be reused for it).
+- Mandatory signing/notarization of desktop builds in 1.0. The Android
+  APK is always signed, because it cannot be installed otherwise.
 
-## 3. Architecture Overview
+## 3. Platforms
 
-NodeTalk is a single desktop application composed of well-isolated modules:
+| Platform | Minimum | Architectures | WebView |
+|----------|---------|---------------|---------|
+| Windows  | Windows 10 1809+ | x64, arm64 | WebView2 (Evergreen) |
+| macOS    | macOS 11 Big Sur+ | universal (x64 + arm64) | WKWebView |
+| Linux    | glibc 2.35+, WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+, Fedora 38+) | x86_64, aarch64 | WebKitGTK |
+| Android  | Android 8.0 (API 26)+, target = current API | arm64-v8a, armeabi-v7a, x86_64 | Android System WebView |
 
-```
-+------------------------------------------------------------------+
-|                          UI (Qt Widgets)                         |
-|  MainWindow / PeerList / ChatView / Input / Transfers / Tray /   |
-|  Settings / TrustDialog / EventLog                               |
-+------------------------------------------------------------------+
-                  |                              |
-+---------------------------------+   +----------------------------+
-|         Application core        |   |       i18n / Logging       |
-|  Paths, Settings, Identity,     |   |  QTranslator, Logger       |
-|  EventLog facade                |   |                            |
-+---------------------------------+   +----------------------------+
-        |               |
-+----------------+  +-----------------+
-|   Storage (SQLite)  |   Networking (Qt Network)              |
-|  Database +         |  DiscoveryService (UDP bcast/mcast)    |
-|  Repositories       |  TransportServer (TCP listen)          |
-|  - Peers            |  PeerLink   (per-connection wrapper)   |
-|  - Messages         |  PeerManager (lifecycle, routing)      |
-|  - Transfers        |  Protocol    (framed JSON + binary)    |
-|  - Events           |  FileTransferManager (chunk + resume)  |
-|  - Settings         |                                        |
-+----------------+    +----------------------------------------+
-```
-
-Key design rules:
-
-- Every long-running operation is **asynchronous**. The UI thread never
-  blocks on disk or socket I/O.
-- **No god objects.** The `Application` only wires modules together; each
-  module owns its own state and exposes a narrow Qt-signals interface.
-- **One SQLite database per user**, with relational separation by peer
-  via foreign keys (no per-dialog database files).
-- **Stable identity is decoupled from IP**: a generated UUID + random
-  fingerprint pair is the durable peer identity.
-- **All sockets** are managed via Qt Network (`QUdpSocket`, `QTcpServer`,
-  `QTcpSocket`).
+Both X11 and Wayland are supported. Features a platform lacks (tray on
+some Wayland desktops, icon badges) are disabled automatically, without
+errors.
 
 ## 4. User Stories
 
-1. *As a user*, when I launch NodeTalk on a fresh machine I see other
-   NodeTalk users on my LAN within a few seconds and I can start chatting
-   with the trusted ones.
-2. *As a user*, when an unknown peer tries to talk to me I see a clear
-   "Trust this peer?" prompt before any chat or file transfer happens.
-3. *As a user*, I can read all my previous chats with a peer even after
-   restarting my computer.
-4. *As a user*, I can search through my message history.
-5. *As a user*, I can send any file to a trusted online peer with a Telegram
-   desktop-style flow: pick file(s), see them in chat with progress, pause,
-   resume, cancel.
-6. *As a user*, when my Wi-Fi blips during a 2 GB transfer the transfer
-   resumes from where it stopped instead of restarting.
-7. *As a user*, I can minimize NodeTalk to the system tray and still
-   receive desktop notifications for new messages and transfer events.
-8. *As a user*, I can switch the UI language between English and Russian
-   in Settings and the change is applied immediately, without restarting.
-9. *As a user*, I can rename a peer's display name after I trust them.
-10. *As a user*, I can manually add a peer by IP address if discovery
-    fails because my router blocks broadcasts.
-11. *As an operator*, I can install NodeTalk on Linux, Windows and macOS
-    from the GitHub Releases page using the artifact appropriate for my OS.
+1. I launch NodeTalk on a new machine or phone and see other NodeTalk
+   users on my network within seconds.
+2. An unknown peer tries to message me: before any chat or file
+   transfer I see a clear "Trust this peer?" prompt with a safety code.
+3. All my chat history survives restarts.
+4. I search my history, in one chat and across all chats.
+5. I send files by drag & drop, clipboard paste, the file picker or,
+   on Android, the Share sheet. I see progress and can pause, resume or
+   cancel.
+6. When Wi-Fi drops in the middle of a 2 GB transfer, it resumes from
+   where it stopped.
+7. I write to a peer who is offline. The message is queued and goes
+   out when the peer appears.
+8. I reply to a specific message, fix a typo, delete a message for me
+   or for both of us, and add a reaction.
+9. I pick a theme, accent color, density and message style (bubbles
+   or list), and changes apply immediately.
+10. I switch the language en ↔ ru without restarting.
+11. I minimize to tray (on Android, to the background) and keep getting
+    notifications.
+12. After upgrading from 0.1.x I keep my history, peers and trust, and
+    colleagues still on the old version can still talk to me.
+13. As an administrator, I can block old, insecure clients in Settings.
+14. As an operator, I install NodeTalk from GitHub Releases in my OS's
+    native format.
 
 ## 5. Functional Requirements
 
 ### 5.1 Peer Discovery
-- FR-D1: Discovery uses **UDP broadcast** on a configurable port
-  (default `45821`) and **UDP multicast** on `239.255.42.99:45822`
-  (administratively-scoped multicast address).
-- FR-D2: Each instance broadcasts a periodic `announce` every 5 seconds
-  and on startup, plus a final `bye` on shutdown.
-- FR-D3: A peer is considered **online** while announces are received and
-  for `peer_timeout` seconds (default 20) after the last announce.
-- FR-D4: A peer is considered **offline** after the timeout elapses but
-  remains in the persistent peers list with its last-known nickname,
-  IP and trust state, and is rendered in a visually distinct (greyed-out)
-  state.
-- FR-D5: Discovery messages are JSON over UDP and include `peer_id`,
-  `nick`, `tcp_port`, `proto_version`, `fingerprint`.
-- FR-D6: Manual peer addition by IP and TCP port must be available from
-  the UI; manually-added peers are probed by opening a transient TCP
-  connection that performs a `hello` handshake.
+- FR-D1: UDP broadcast on a configurable port (default `45821`) and UDP
+  multicast on `239.255.42.99:45822`, same as 0.1.x.
+- FR-D2: `announce` every 5 s and on startup; `bye` on clean exit. The
+  bye format is 0.1.x-compatible: `type:"announce"` + `subtype:"bye"`.
+- FR-D3: A peer is online while announces arrive and for `peer_timeout`
+  (default 20 s) after the last one.
+- FR-D4: Offline peers stay in the list, visually distinct.
+- FR-D5: The v2 announce is a superset of v1: it adds `proto_max`,
+  `pk`, `caps`, `platform` and `app_version` to the v1 fields. 0.1.x
+  clients ignore unknown fields.
+- FR-D6: Peers can be added manually by IP:port. On Android, entry by a
+  QR code with the address is also available (optional, post-1.0).
+- FR-D7: On Android, `WifiManager.MulticastLock` is held while
+  discovery runs.
+- FR-D8: Network interfaces used for discovery are selectable (default:
+  all non-loopback IPv4).
 
 ### 5.2 Identity and Trust
-- FR-I1: On first run, each instance generates a persistent
-  `peer_id` (UUID v4) and a random 256-bit `fingerprint`, both stored
-  in the local SQLite database.
-- FR-I2: The pair `(peer_id, fingerprint)` is the durable identity.
-  IP address is transient and not part of identity.
-- FR-I3: New peers must be **explicitly trusted** by the local user
-  through a "Trust this peer?" dialog before any chat or file transfer
-  is allowed.
-- FR-I4: Trust state (`unknown`, `trusted`, `blocked`) is persisted and
-  survives restarts and IP changes.
-- FR-I5: If a peer presents a different `fingerprint` for a previously
-  trusted `peer_id`, NodeTalk treats it as untrusted and prompts again.
-- FR-I6: Display names of trusted peers can be edited locally; remote
-  nickname changes are reflected as a hint but the local label wins.
+- FR-I1: Identity = `peer_id` (UUID v4) + an **X25519 static key**
+  (v2). The legacy `fingerprint` (32 random bytes, hex) is kept for v1
+  peers. When importing from 0.1.x, `peer_id` and `fingerprint` are
+  carried over unchanged.
+- FR-I2: **Safety code**: 12 groups of 5 digits from BLAKE2s(pk),
+  shown on the peer card and in the trust dialog. For v1 peers, the hex
+  fingerprint is shown.
+- FR-I3: Chat and files are unavailable until the user explicitly
+  trusts a new peer.
+- FR-I4: Trust state (`unknown`, `trusted`, `blocked`) is persistent
+  and independent of IP.
+- FR-I5: A different key (v2) or fingerprint (v1) for a known `peer_id`
+  marks the peer untrusted and re-prompts with an explicit warning.
+- FR-I6: **v1 → v2 upgrade.** When a trusted v1 peer first shows up
+  with a v2 key, the key is bound automatically (TOFU), logged and
+  shown as a chat banner. Configurable: auto / ask.
+- FR-I7: **Downgrade protection.** If a peer already has a bound v2 key
+  and a v1 session arrives, it is rejected unless the user explicitly
+  allows it ("Peer downgraded its protocol").
+- FR-I8: A peer's display name can be changed locally. A remote nick
+  change shows as a hint, but the local name wins.
 
 ### 5.3 Chat
 - FR-C1: 1-to-1 text messaging only.
-- FR-C2: Message history is persisted in SQLite and loaded on demand
-  (paged) when a peer's chat is opened.
-- FR-C3: Each message has states `sending`, `sent`, `delivered`, `read`,
-  `failed`.
-- FR-C4: Typing indicator: send `typing(active=true|false)` with
-  debouncing while the user is composing.
-- FR-C5: Sending to an offline peer is **blocked** in the UI and not
-  queued.
-- FR-C6: Full-text search across history (case-insensitive substring
-  via SQL `LIKE`, optionally upgrade-able to FTS5 if available).
+- FR-C2: History is stored in SQLite and loaded in pages. The
+  virtualized list handles 100 000+ messages per chat.
+- FR-C3: Message states: `queued`, `sending`, `sent`, `delivered`,
+  `read`, `failed`.
+- FR-C4: Debounced typing indicator.
+- FR-C5: **Offline queue.** Messages to an offline peer get the
+  `queued` state and are sent in order once a session is established.
+  Works with v1 peers too. Queue TTL is configurable (default:
+  unlimited). A queued message can be cancelled.
+- FR-C6: **Replies** with a quote and jump-to-original. To a v1 peer, a
+  reply is sent as text with a `> …` quote prefix.
+- FR-C7: **Editing** own messages (v2), marked "edited". **Deleting**:
+  "for me" (always) and "for everyone" (v2).
+- FR-C8: **Reactions**: emoji on a message, configurable quick-reaction
+  set (v2).
+- FR-C9: **Markdown subset**: bold, italic, strikethrough,
+  `inline code`, code blocks, quotes, lists, links (auto-detected). HTML
+  is forbidden and remote images are never loaded. Markup can be turned
+  off to show raw text.
+- FR-C10: Search: in the current chat (inline, with highlighting and
+  navigation) and global (FTS5, falling back to `LIKE`).
+- FR-C11: Drafts are kept per chat and survive restarts.
+- FR-C12: Features the peer lacks (v1, or missing `caps`) are disabled
+  in the UI with an explanatory tooltip.
+- FR-C13: Message context menu: reply, copy text, copy selection, edit,
+  delete, react, show in folder (files), info (time, status, id).
+- FR-C14: Read receipts are sent only when the message is actually
+  visible in a focused window. Can be turned off (the peer then never
+  sees `read`).
+- FR-C15: **Copying text.**
+  - Message text is selectable, within one message and across
+    several. UI chrome (avatars, buttons, status icons) is never
+    selected.
+  - Ctrl/Cmd+C copies a partial selection inside one message as plain
+    text. A selection that spans messages is copied as a clean
+    transcript, one line per message: `[HH:MM] Name: text`.
+  - Ctrl/Cmd+A inside the timeline selects only the loaded messages of
+    the chat, never the whole UI.
+  - Context menu: Copy (selection), Copy message text, Copy as Markdown
+    (source), Copy link, Copy code; for files: Copy file name, Copy
+    path.
+  - Code blocks have a copy button.
+  - Multi-select mode (Shift+click or the context menu item "Select"):
+    selected messages can be copied as a transcript.
+  - Copied text is the visible text with Markdown markers removed;
+    "Copy as Markdown" keeps the source.
+  - The clipboard is written via `tauri-plugin-clipboard-manager`; a
+    short "Copied" toast confirms it.
+  - Android: long-press opens the message action sheet (Copy, Select
+    text). "Select text" opens the message in a selectable view with
+    system selection handles.
 
 ### 5.4 File Transfer
-- FR-F1: Direct peer-to-peer transfer over the existing TCP `PeerLink`.
-- FR-F2: Any file type, any size limited only by free disk space.
-- FR-F3: Telegram-like UX: drop file(s) into the chat input or pick via
-  file dialog; each file appears as a chat item with an inline progress
-  bar and Pause / Resume / Cancel controls.
-- FR-F4: A transfer queue allows scheduling many transfers; up to
-  `max_parallel_transfers` (default 3) run simultaneously per peer.
-- FR-F5: Chunked transfer with default `chunk_size = 64 KiB`. Each
-  chunk is acknowledged by the receiver to support flow control and
-  resume.
-- FR-F6: Integrity validation via SHA-256 of the full file in the
-  `file_offer` and final `file_complete` check.
-- FR-F7: The transfer protocol must support resume after disconnects
-  by replaying from the last acknowledged chunk; partial files are
-  preserved on disk and listed in the transfers UI.
-- FR-F8: Receiver can `Accept` (with default or chosen save path) or
-  `Reject` an incoming offer.
-- FR-F9: Default save folder is per-OS app data, configurable in
-  Settings.
+- FR-F1: Directly over the peer session, receiver-driven chunk loop (as
+  in v1).
+- FR-F2: Any file type; size limited only by free space.
+- FR-F3: Sending via window-wide drag & drop (with overlay), clipboard
+  paste (images and files), the file picker, or the Android Share
+  intent. A pre-send preview lets the user add a caption.
+- FR-F4: Queue and `max_parallel_transfers` (default 3) per peer.
+- FR-F5: Chunks: 64 KiB for v1; for v2 up to 1 MiB over the record
+  layer (default 256 KiB).
+- FR-F6: Integrity: SHA-256 of the whole file.
+- FR-F7: Resume after disconnects and restarts; partial files are kept.
+- FR-F8: The receiver accepts (to the default or a chosen folder) or
+  rejects. Optional **auto-accept** from trusted peers up to N MB.
+- FR-F9: **Previews**: for images the sender generates a thumbnail
+  (≤ 320 px, WebP/JPEG, ≤ 32 KiB) and includes it in `file_offer` (v2).
+  Received images are shown inline and open in a built-in viewer (zoom,
+  paging).
+- FR-F10: File actions in chat: open, show in folder, save as, copy
+  path. On Android: open via intent, share.
+- FR-F11: The downloads folder is configurable. On Android, files are
+  saved to `Download/NodeTalk` via MediaStore or to a SAF-picked folder.
+- FR-F12: Files sent to an offline peer are queued as pending offers
+  and sent when the peer appears.
 
-### 5.5 Settings
-- FR-S1: Display name (local nickname).
-- FR-S2: UI language (English / Russian, runtime switchable).
-- FR-S3: Default download/save folder (with "open folder" button).
-- FR-S4: Tray behavior (start in tray, minimize to tray, close to tray).
-- FR-S5: Network options: discovery port, multicast group, TCP port
-  (`0` = auto), peer timeout, max parallel transfers.
-- FR-S6: Trusted peers management: list, rename, untrust, block.
+### 5.5 UI and UX
+- FR-U1: **"Rail + bubbles" layout.**
+  - Rail (narrow vertical bar): Chats, Transfers, Event log, Settings,
+    own avatar/status.
+  - List: peers/chats with search, filters (all / online / unread /
+    trust requests), pinned and muted chats.
+  - Content: the chat, with header, timeline and composer.
+  - Right slide-in panel: peer info, shared files, per-peer transfers.
+- FR-U2: **Responsive**: ≥ 1100 px — up to 4 columns; 720–1100 px —
+  rail + list + content, right panel overlays; < 720 px (Android and
+  narrow windows) — a "list → chat" screen stack with back navigation
+  and a bottom bar instead of the rail.
+- FR-U3: **Custom titlebar (desktop).** App icon/menu, command
+  palette/search trigger, network indicator (peers online count, a
+  warning when discovery is down), Do-Not-Disturb toggle, window
+  controls. Window dragging, double-click to maximize, window menu on
+  right-click. macOS keeps native traffic lights (overlay); Windows and
+  Linux get custom buttons.
+  The titlebar type is a setting (Settings → Appearance → Titlebar:
+  custom / system). It applies live, without a restart. Default:
+  custom; on Linux tiling compositors (sway, Hyprland, i3) the default
+  is system.
+- FR-U4: **Custom components replace browser defaults**:
+  - context menus (the WebView default menu is disabled everywhere;
+    inputs get our own cut/copy/paste/select all);
+  - scrollbars, tooltips (instead of `title`), select/combobox,
+    checkbox, radio, switch, slider, number inputs;
+  - dialogs instead of `alert/confirm/prompt`, toasts;
+  - focus rings, selection and caret colors come from the theme;
+  - blocked: Ctrl+wheel/pinch zoom (scale is an app setting), reload
+    (F5/Ctrl+R), back/forward navigation, printing, browser find
+    (Ctrl+F opens app search), WebView navigation on dropped files,
+    overscroll bounce, autofill;
+  - DevTools only in debug builds;
+  - the window is shown only after first paint, with no white flash;
+  - file/folder picking uses native OS dialogs (no `<input type=file>`).
+- FR-U5: **Command palette** (Ctrl/Cmd+K): go to peer, run actions,
+  open settings.
+- FR-U6: **Keyboard shortcuts** are documented; the list opens with
+  `Ctrl+/`. Core ones: add peer by IP (Ctrl+N), search (Ctrl+F), global
+  search (Ctrl+Shift+F), next/previous chat (Ctrl+Tab / Alt+↑↓),
+  settings (Ctrl+,), send with Enter / Ctrl+Enter (configurable).
+- FR-U7: **Empty states and onboarding.** First-run wizard: language
+  (English preselected; a supported system language is suggested),
+  name, theme, update mode and channel, import from 0.1.x (if data is found), firewall hint, and
+  on Android, permissions (notifications, battery).
+- FR-U8: **Avatars**: colored initials, color derived from `peer_id`.
+  Unread badges; online indicator with a tooltip (last seen, IP,
+  version, platform, protocol v1/v2 with a lock).
+- FR-U9: **Accessibility**: keyboard-only operation, ARIA roles, WCAG AA
+  contrast in built-in themes, high-contrast mode,
+  `prefers-reduced-motion`.
+- FR-U10: Window state (size, position, panel widths, open panels) is
+  restored on launch.
 
-### 5.6 Tray, Notifications, Event Log
-- FR-N1: System tray icon with context menu (Show/Hide, Quit).
-- FR-N2: Minimize-to-tray and close-to-tray (configurable).
-- FR-N3: The application keeps running in the background while in tray:
-  discovery and transfers continue.
-- FR-N4: Desktop notifications for new messages, file offers, completed
-  / failed transfers (when window is not focused).
-- FR-N5: An in-app **Event Log** records: peer discovered, peer lost,
-  trust accepted, file offered, file accepted, file paused, file resumed,
-  file failed, file completed.
+### 5.6 Themes
+- FR-T1: Modes: system / light / dark. System mode follows OS theme
+  changes live.
+- FR-T2: Built-in palettes: "Light", "Dark", "Graphite", "Midnight",
+  "Sepia", "High contrast".
+- FR-T3: Accent color: from a preset list or custom (contrast is
+  checked automatically).
+- FR-T4: Density: compact / cozy / comfortable. UI scale 80–150 %.
+  Font: system or bundled (Inter); monospace size.
+- FR-T5: Message style: bubbles / list. Bubble radius; own messages on
+  the right or left.
+- FR-T6: User theme = a JSON file of design tokens, with import/export
+  and schema validation.
+- FR-T7: All UI colors are CSS custom properties (design tokens); no
+  hard-coded colors in components.
 
-### 5.7 Internationalization
-- FR-L1: All user-facing strings are wrapped with `tr()`.
-- FR-L2: Translation files `nodetalk_en.ts`, `nodetalk_ru.ts` are stored
-  under `resources/i18n/` and compiled to `.qm` at build time.
-- FR-L3: Switching language in Settings re-installs the active
-  `QTranslator` and emits `LanguageChange` events; every visible widget
-  retranslates itself in `changeEvent`.
+### 5.7 Icons
+- FR-IC1: Icons are compiled into the app (offline, tree-shaken) via
+  `unplugin-icons` + `@iconify-json/lucide` (primary) and
+  `@iconify-json/tabler` (secondary, for icons Lucide lacks).
+- FR-IC2: Components use **semantic names** (`<Icon name="send" />`);
+  the name → icon mapping lives in one registry. Adding an icon is one
+  registry line.
+- FR-IC3: Icons inherit `currentColor` and their size from tokens;
+  16/20/24 variants.
+- FR-IC4: App icon and tray icon (normal, unread, DND) for all
+  platforms, including an Android adaptive icon and a macOS template
+  image.
+- FR-IC5: **New app icon.** The 0.1.x icon (a blue speech bubble with
+  dots) is replaced. Brief:
+  - the mark combines a speech bubble with a small network of
+    connected nodes (peer-to-peer, no center);
+  - flat, geometric, readable at 16 px; one accent color plus white;
+  - master SVGs live in `assets/icon/`: full-color app icon, monochrome
+    glyph (tray, macOS template, Android notification icon), Android
+    adaptive foreground and background;
+  - every raster size is generated from the masters (`tauri icon` +
+    a script for tray variants); no hand-edited PNGs.
+
+### 5.8 Settings
+A dedicated screen with sections and settings search. Changes apply
+immediately; there is no "Save" button.
+
+- **Profile**: display name, safety code, peer_id (copy), identity
+  export/import (encrypted file).
+- **Appearance**: theme, palette, accent, density, scale, font, message
+  style, titlebar (custom/system), animations.
+- **Chat**: send key, Markdown on/off, read receipts, quick reactions,
+  offline queue TTL, spellcheck.
+- **Files**: downloads folder (open/change), auto-accept (on, MB limit,
+  trusted only), parallel transfers, chunk size (v2).
+- **Notifications**: on/off, sound, text preview, Do-Not-Disturb,
+  suppress when window is active.
+- **System** (desktop): start with OS, start minimized, minimize to
+  tray, close to tray.
+- **Updates**: mode (off / notify / download automatically), channel
+  (stable / beta), check now, last check time, skipped version, install
+  update from file…, "What's new" for the current version.
+- **Android**: background operation (foreground service), battery
+  optimization exemption, Wi-Fi only.
+- **Network**: discovery port, multicast group, TCP port (0 = auto),
+  peer timeout, interfaces, diagnostics (own addresses, socket state,
+  discovery test).
+- **Peers & trust**: trusted/blocked lists, rename, untrust, block,
+  v1→v2 key binding policy.
+- **Compatibility**:
+  - "Compatibility with NodeTalk 0.x (protocol v1)" — **on** by
+    default;
+  - "Allow unencrypted sessions" — follows the previous item;
+  - "Reject v2 → v1 downgrade" — on;
+  - "Import data from NodeTalk 0.x…".
+- **Language**: English (default) / Русский / follow system. The list is
+  built from the bundled catalogs and shows each language's native
+  name.
+- **About**: version, licenses, open log folder, export diagnostics.
+
+### 5.9 Tray, Notifications, Event Log
+- FR-N1: Desktop tray icon (show/hide, DND, quit) with an unread
+  indicator on the icon.
+- FR-N2: Minimize/close to tray are configurable. While in the tray,
+  discovery and transfers keep running.
+- FR-N3: Native notifications for new messages, file offers,
+  completed/failed transfers and trust requests. Clicking one opens the
+  chat.
+- FR-N4: Unread badge: Windows taskbar overlay, macOS Dock badge, Linux
+  launcher count (where supported), Android notification badge.
+- FR-N5: Event log is a dedicated screen with filters by kind, peer and
+  level, plus export. Events: those of 0.1.x plus `proto_upgraded`,
+  `downgrade_rejected`, `key_changed`, `queue_flushed`, `import_done`.
+- FR-N6: Single instance: launching again focuses the running window.
+
+### 5.10 Compatibility
+- FR-X1: **Protocol v1** is implemented byte-compatible with 0.1.9
+  (framing and JSON field names as in the 0.1.9 code). Verified by an
+  automated test against the legacy build.
+- FR-X2: **Version negotiation** happens inside the v1 handshake (see
+  §7.3). A 0.1.x client simply sees a v1 peer.
+- FR-X3: With compatibility **off**:
+  - a v1 `hello` is answered with `bye{reason:"proto_unsupported"}` and
+    the connection is closed;
+  - outgoing connections only go to peers with `proto_max ≥ 2`;
+  - v1 peers are listed with an "outdated version" badge and cannot be
+    messaged;
+  - their queue is paused.
+- FR-X4: **0.1.x data import.** On first run the old DB is searched for
+  at:
+  - Linux: `~/.local/share/NodeTalk/NodeTalk/nodetalk.sqlite`, also
+    `~/.local/share/NodeTalk/nodetalk.sqlite`;
+  - Windows: `%LOCALAPPDATA%\NodeTalk\NodeTalk\`, also `%APPDATA%\NodeTalk\`;
+  - macOS: `~/Library/Application Support/NodeTalk/NodeTalk/`, also
+    without the nested folder.
+
+  The DB is **copied** into the new data dir (the original is left
+  untouched) and migrated from `user_version 1 → N`. Identity, peers,
+  trust, history, transfers, events and settings are carried over
+  (0.1.x keys are compatible). The wizard warns that NodeTalk must not
+  run alongside 0.1.x on the same device, because of a `peer_id`
+  conflict.
+- FR-X5: Import can be re-run from Settings. Re-import is idempotent:
+  duplicates by `id` are skipped.
+- FR-X6: Schema migrations are forward-only, with a
+  `nodetalk.sqlite.bak-<version>` backup taken first.
+
+### 5.11 Internationalization
+- FR-L1: **English is the default UI language** and the fallback for
+  any missing key. Russian ships in 1.0. "Follow system" is available
+  as an option.
+- FR-L2: All UI strings come from message catalogs
+  (`ui/messages/<locale>.json`) via Paraglide JS with typed keys.
+  Plurals follow ICU rules. No user-visible string is hard-coded.
+- FR-L3: **Adding a language = one catalog file + one registry entry**
+  (code, native name, direction). No code changes elsewhere. The
+  language list in Settings and onboarding is built from the registry.
+- FR-L4: The layout uses CSS logical properties (`margin-inline`,
+  `inset-inline-start`…), so a future RTL language needs no layout
+  rewrite.
+- FR-L5: The language switches at runtime without a restart. Rust-side
+  strings (tray menu, notifications, Android service notification) use
+  the same catalogs and switch too.
+- FR-L6: Dates, times, numbers and sizes are formatted via `Intl` for
+  the active locale.
+- FR-L7: CI checks catalog completeness (every key present in every
+  language, no unused keys, matching placeholders).
+- FR-L8: Documentation is in English (primary); Russian translations
+  live next to it as `*.ru.md`, and `README.md` links to `README.ru.md`.
+
+### 5.12 Update System
+- FR-UP1: **Channels.** `stable` (default) and `beta`. Beta receives
+  `-alpha`/`-beta`/`-rc` builds as well as stable ones. Switching from
+  beta to stable never downgrades: the app waits until stable is newer
+  than the installed version.
+- FR-UP2: **Manifests.** Every release publishes signed
+  `stable.json` / `beta.json` (Tauri updater format, plus fields
+  `min_from`, `critical`, `notes_url`, `android`) on a rolling GitHub
+  release `updater`, so the URLs never change:
+  `https://github.com/<owner>/node-talk/releases/download/updater/<channel>.json`.
+- FR-UP3: **Signatures.** Every artifact is signed with the updater
+  ed25519 key (minisign format); the public key is compiled into the
+  app. Unsigned or wrongly signed updates are never installed. The
+  manifest can announce a successor key signed by the current one (key
+  rotation).
+- FR-UP4: **Modes**: off / notify only / download automatically and
+  offer a restart. The mode and channel are chosen during onboarding
+  ("off" for air-gapped sites).
+- FR-UP5: **Checks**: on start (with random 0–10 min jitter) and every
+  12 hours, plus "Check now". HTTPS only, no user identifiers (NFR-11).
+- FR-UP6: **Installation per package type**:
+  - self-update: Windows NSIS/MSI, macOS `.app`, Linux AppImage;
+  - notify with a download link: Linux `.deb`/`.rpm`, Windows portable
+    `.zip`. The package type is detected at runtime.
+- FR-UP7: **Android**: the core downloads the universal APK, checks the
+  SHA-256 and the updater signature, and the Kotlin plugin starts a
+  `PackageInstaller` session (system install dialog,
+  `REQUEST_INSTALL_PACKAGES`). The OS also enforces that the APK
+  signing certificate matches. Not compatible with Google Play
+  distribution, which is not a target.
+- FR-UP8: **Safe install**:
+  - an install never starts while transfers are active (the app offers
+    "install when transfers finish" or "install on quit");
+  - the DB is backed up before the first start of a new version;
+  - `bye` is sent before the restart.
+- FR-UP9: **Offline updates**: "Install update from file…" accepts a
+  `.ntupdate` package (zip: manifest + signed platform artifacts) that
+  is published with each release. The same signature checks apply.
+  This is the base for post-1.0 LAN distribution.
+- FR-UP10: **UX**:
+  - an unobtrusive "Update available" indicator in the titlebar and in
+    Settings;
+  - release notes are shown before install;
+  - a version can be skipped;
+  - "What's new" opens once after an update;
+  - `critical` updates show a persistent banner but are never forced.
+- FR-UP11: **Upgrading from 0.1.x** is manual (0.1.x has no updater):
+  the release notes and README explain installing 1.0 and the data
+  import (§5.10).
 
 ## 6. Non-Functional Requirements
+- NFR-1: Cold start to "ready and discovering" ≤ 1.5 s on desktop,
+  ≤ 2.5 s on a mid-range Android device.
+- NFR-2: The UI holds 60 fps: scrolling 100 000 messages and 1 GB+
+  transfers do not drop frames. Transfer progress reaches the UI at
+  most 10 times per second.
+- NFR-3: Memory ≤ 150 MB on desktop (excluding the OS WebView process).
+- NFR-4: v2 transfer throughput ≥ 80 % of line rate on 1 Gbit/s.
+- NFR-5: All disk and network I/O runs in Rust (tokio). The WebView UI
+  thread is never blocked.
+- NFR-6: Security:
+  - strict CSP, no remote content;
+  - minimal Tauri capabilities, scoped FS;
+  - Markdown rendered without HTML;
+  - links opened only via opener, with confirmation for non-http(s)
+    schemes;
+  - the private key is stored in a 0600 file (OS keychain after 1.0).
+- NFR-7: Structured logs (`tracing`) with rotation, configurable
+  levels, and diagnostics export without message content.
+- NFR-8: Deterministic shutdown: `bye` sent, sockets closed, DB writes
+  flushed.
+- NFR-9: Desktop installer ≤ 15 MB, APK (arm64) ≤ 20 MB.
+- NFR-10: The core (`nodetalk-core`) does not depend on Tauri and is
+  tested headless.
+- NFR-11: No telemetry. Update checks send no user or device
+  identifiers beyond a generic user agent with the app version.
+- NFR-12: Test coverage gates in CI: `nodetalk-core` ≥ 85 % lines;
+  `ui/src/lib` (stores, utilities, components) ≥ 80 % lines.
 
-- NFR-1: Cold start to "ready and discovering" under 1 s on commodity
-  hardware.
-- NFR-2: UI remains responsive (16 ms frame budget) during 1 GB+ file
-  transfers.
-- NFR-3: Memory footprint under 200 MB during normal use.
-- NFR-4: Crash-free during normal LAN-disconnect / reconnect cycles.
-- NFR-5: All disk and network I/O is asynchronous from the UI thread.
-- NFR-6: Cross-platform path handling via `QStandardPaths` and `QDir`;
-  no hard-coded path separators.
-- NFR-7: Structured logging with severity levels via a single
-  `Logger` facade backed by `QLoggingCategory`, with a rolling log file
-  in the per-OS app data directory.
-- NFR-8: Deterministic shutdown: all sockets closed, all pending DB
-  writes flushed.
-- NFR-9: No third-party C++ dependencies beyond Qt 6 and the system
-  SQLite driver bundled with Qt.
+## 7. Network Protocol
 
-## 7. Network Protocol Overview
+### 7.1 v1 (frozen)
+Described in [docs/PROTOCOL.md](docs/PROTOCOL.md). That document needs
+fixing: it names the field `fp` instead of `fingerprint`, and bye
+should be described as `subtype:"bye"`. Frame: `u32 BE length | u8 type
+| payload`, `0x01` JSON, `0x02` BIN, max 1 MiB. Messages: `hello`,
+`hello_ack`, `bye`, `text`, `text_ack`, `typing`, `file_offer`,
+`file_accept`, `file_reject`, `file_chunk_req`, `file_chunk_meta` + BIN,
+`file_pause`, `file_resume`, `file_complete`.
 
-### 7.1 Discovery (UDP)
-JSON datagrams sent to broadcast `255.255.255.255:45821` and to
-multicast `239.255.42.99:45822`:
-
+### 7.2 Announce v2
 ```json
 {
-  "type": "announce",
-  "proto": 1,
-  "peer_id": "2c2c9f88-...-uuid",
-  "fingerprint": "ab12...32-byte-hex",
-  "nick": "alice-laptop",
-  "tcp_port": 45823,
-  "ts": 1736900000
+  "type": "announce", "proto": 1, "proto_max": 2,
+  "peer_id": "…", "fingerprint": "…legacy hex…",
+  "pk": "base64(X25519 static public key)",
+  "nick": "alice", "tcp_port": 45823, "ts": 1736900000,
+  "app_version": "1.0.0", "platform": "android",
+  "caps": ["noise", "reply", "edit", "delete", "react", "thumb", "md", "queue"]
 }
 ```
 
-A `bye` packet uses the same envelope with `"type":"bye"`.
+### 7.3 TCP negotiation and upgrade
+1. The initiator sends a v1-compatible `hello` with the extra fields
+   `proto_max:2`, `pk`, `upgrade:["noise_xx"]` and `caps`.
+2. A v2 responder answers with `hello_ack` carrying `proto:2`,
+   `upgrade:"noise_xx"`, `pk` and `caps`. A 0.1.x responder answers
+   with a plain v1 `hello_ack`, and the session stays v1.
+3. After `upgrade`, both sides run a
+   `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake in frames of type
+   `0x03`.
+4. Checks after the handshake:
+   - the remote static key matches `pk` from the hello;
+   - the key matches the one bound to `peer_id`, if a binding exists.
 
-### 7.2 Transport (TCP)
-Each instance runs a `QTcpServer`. A frame is:
+   Any mismatch drops the connection and logs a `key_changed` event.
+5. From then on, all v1-format frames (`typ + payload`) travel inside
+   encrypted records of type `0x04`. A record is ≤ 65 535 bytes; an
+   inner frame is ≤ 4 MiB and is split across records when needed.
+6. With compatibility off, a 0.1.x peer contacting a v2 node gets
+   `bye{reason:"proto_unsupported"}`.
 
-```
-+--------+--------+----------------+
-| len:u32| typ:u8 |   payload      |
-+--------+--------+----------------+
-```
+### 7.4 New v2 messages
+- `text { msg_id, ts, body, format: "plain"|"md", reply_to?, queued? }`
+- `msg_edit { msg_id, body, edited_ts }`
+- `msg_delete { msg_id, scope: "all" }`
+- `reaction { msg_id, emoji, op: "add"|"remove" }`
+- `read_upto { ts }`: batched read receipt (in addition to `text_ack`)
+- `file_offer { …v1 fields…, caption?, thumb?: base64, width?, height? }`
+- `profile { nick, avatar_hint? }`: nick change without reconnecting
+- Unknown message types are ignored (forward compatibility). A feature
+  is used only when it is in both sides' `caps`.
 
-- `len`  big-endian uint32, length of `payload` in bytes.
-- `typ`  `0x01` JSON UTF-8, `0x02` BIN (binary chunk).
-- `payload` opaque body.
+## 8. Storage (SQLite)
 
-Maximum frame size is 1 MiB; chunk frames carry the binary chunk body
-directly to avoid base64 overhead.
+The 0.1.x schema (`user_version = 1`) is in
+[docs/legacy/PRD.qt.md](docs/legacy/PRD.qt.md#8-storage-design-sqlite).
+Migration to `user_version = 2`:
 
-### 7.3 Application Messages
+```sql
+ALTER TABLE peers    ADD COLUMN pubkey TEXT;              -- X25519 b64, bound key
+ALTER TABLE peers    ADD COLUMN proto_max INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE peers    ADD COLUMN caps TEXT;                -- JSON array
+ALTER TABLE peers    ADD COLUMN platform TEXT;
+ALTER TABLE peers    ADD COLUMN app_version TEXT;
+ALTER TABLE peers    ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE peers    ADD COLUMN muted  INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE peers    ADD COLUMN allow_downgrade INTEGER NOT NULL DEFAULT 0;
 
-Handshake & control:
-- `hello { peer_id, fingerprint, nick, proto, app_version }`
-- `hello_ack { peer_id, fingerprint, nick, proto, app_version }`
-- `bye {}`
+ALTER TABLE messages ADD COLUMN format INTEGER NOT NULL DEFAULT 0;   -- 0 plain, 1 md
+ALTER TABLE messages ADD COLUMN reply_to TEXT;
+ALTER TABLE messages ADD COLUMN edited_at INTEGER;
+ALTER TABLE messages ADD COLUMN deleted_at INTEGER;
+-- status: adds 5 = queued
 
-Chat:
-- `text { msg_id, ts, body }`
-- `text_ack { msg_id, status: "delivered" | "read" }`
-- `typing { active: bool }`
+ALTER TABLE transfers ADD COLUMN caption TEXT;
+ALTER TABLE transfers ADD COLUMN thumb BLOB;
+ALTER TABLE transfers ADD COLUMN width INTEGER;
+ALTER TABLE transfers ADD COLUMN height INTEGER;
 
-File transfer:
-- `file_offer { xfer_id, name, size, mime, sha256, chunk_size, chunks }`
-- `file_accept { xfer_id, resume_offset }`
-- `file_reject { xfer_id, reason }`
-- `file_chunk_req { xfer_id, index }`
-- `file_chunk_meta { xfer_id, index, size }` immediately followed by
-  one BIN frame of `size` bytes.
-- `file_pause { xfer_id }`
-- `file_resume { xfer_id }`
-- `file_complete { xfer_id, ok: bool, sha256_ok: bool }`
-
-The receiver drives flow control by issuing `file_chunk_req` for the
-next chunk it wants. This makes pause/resume trivial: the receiver
-simply stops requesting chunks. Sender state is therefore minimal and
-the protocol naturally survives disconnects: on reconnect the receiver
-reissues `file_accept` with a `resume_offset` equal to bytes already
-on disk, and the sender re-sends from the corresponding chunk.
-
-## 8. Storage Design (SQLite)
-
-```
-peers(
-  id           TEXT PRIMARY KEY,        -- peer_id (UUID)
-  fingerprint  TEXT NOT NULL,
-  nickname     TEXT NOT NULL,
-  display_name TEXT,                    -- local override
-  trust        INTEGER NOT NULL DEFAULT 0, -- 0 unknown, 1 trusted, 2 blocked
-  last_ip      TEXT,
-  last_port    INTEGER,
-  last_seen    INTEGER,                 -- unix seconds
-  created_at   INTEGER NOT NULL
+CREATE TABLE reactions(
+  msg_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  author TEXT NOT NULL,          -- peer_id or 'self'
+  emoji  TEXT NOT NULL,
+  ts     INTEGER NOT NULL,
+  PRIMARY KEY (msg_id, author, emoji)
 );
 
-messages(
-  id        TEXT PRIMARY KEY,           -- msg_id (UUID)
-  peer_id   TEXT NOT NULL REFERENCES peers(id) ON DELETE CASCADE,
-  direction INTEGER NOT NULL,           -- 0 outgoing, 1 incoming
-  body      TEXT NOT NULL,
-  ts        INTEGER NOT NULL,
-  status    INTEGER NOT NULL,           -- 0 sending,1 sent,2 delivered,3 read,4 failed
-  kind      INTEGER NOT NULL DEFAULT 0  -- 0 text, 1 file
-);
-CREATE INDEX idx_messages_peer_ts ON messages(peer_id, ts);
-CREATE INDEX idx_messages_body    ON messages(body);
-
-transfers(
-  id          TEXT PRIMARY KEY,         -- xfer_id
-  msg_id      TEXT REFERENCES messages(id) ON DELETE SET NULL,
-  peer_id     TEXT NOT NULL REFERENCES peers(id),
-  direction   INTEGER NOT NULL,
-  file_name   TEXT NOT NULL,
-  file_size   INTEGER NOT NULL,
-  mime        TEXT,
-  sha256      TEXT,
-  local_path  TEXT NOT NULL,
-  bytes_done  INTEGER NOT NULL DEFAULT 0,
-  state       INTEGER NOT NULL,         -- 0 pending,1 active,2 paused,3 done,4 failed,5 cancelled
-  started_at  INTEGER,
-  finished_at INTEGER
-);
-CREATE INDEX idx_transfers_peer ON transfers(peer_id);
-
-settings(
-  key   TEXT PRIMARY KEY,
-  value TEXT NOT NULL
+CREATE TABLE drafts(
+  peer_id TEXT PRIMARY KEY REFERENCES peers(id) ON DELETE CASCADE,
+  body TEXT NOT NULL, reply_to TEXT, updated_at INTEGER NOT NULL
 );
 
-events(
-  id      INTEGER PRIMARY KEY AUTOINCREMENT,
-  ts      INTEGER NOT NULL,
-  level   INTEGER NOT NULL,             -- 0 info, 1 warn, 2 error
-  kind    TEXT NOT NULL,                -- e.g. "peer_discovered"
-  peer_id TEXT,
-  text    TEXT
-);
-CREATE INDEX idx_events_ts ON events(ts);
+CREATE VIRTUAL TABLE messages_fts USING fts5(body, content='messages', content_rowid='rowid');
+-- + sync triggers
 ```
 
-The database file lives at:
-- Linux  : `~/.local/share/NodeTalk/nodetalk.sqlite`
-- Windows: `%APPDATA%\NodeTalk\nodetalk.sqlite`
-- macOS  : `~/Library/Application Support/NodeTalk/nodetalk.sqlite`
+0.1.x settings keys (`peer_id`, `fingerprint`, `display_name`, `net.*`,
+`downloads_dir`, `tray.*`, `notifications.enabled`, `i18n.language`) are
+kept. New keys: `ui.*`, `chat.*`, `files.*`, `compat.*`, `android.*`,
+`updates.*`. The X25519 secret key goes in a separate `identity.key`
+file, not in the DB.
 
-Schema migrations are tracked by `PRAGMA user_version`.
+Data dir is Tauri's `app_data_dir()` for identifier `org.nodetalk.app`:
+- Linux: `~/.local/share/org.nodetalk.app/`
+- Windows: `%APPDATA%\org.nodetalk.app\`
+- macOS: `~/Library/Application Support/org.nodetalk.app/`
+- Android: app internal storage.
 
 ## 9. Trust Model
+- The target is still trusted LANs, but v2 provides on-the-wire
+  confidentiality and authenticity (Noise XX, mutual authentication with
+  static keys).
+- v1 sessions are unencrypted. A chat with a v1 peer shows an "open
+  connection" marker.
+- Trust is bound to `(peer_id, pubkey)` for v2 and to
+  `(peer_id, fingerprint)` for v1.
+- Blocked peers are rejected at the `hello` stage.
+- Adding a peer manually does not bypass trust.
 
-- NodeTalk targets **trusted LANs**. Confidentiality on the wire is
-  **not** a goal of v1 (the threat model assumes a benign LAN).
-- Identity binding is achieved by storing `(peer_id, fingerprint)` once
-  the user explicitly trusts a peer. Subsequent connections that present
-  the same `peer_id` but a different `fingerprint` are flagged and
-  re-prompted, mitigating accidental impersonation when peers move IPs.
-- Blocked peers are silently rejected at the `hello` stage.
-- Manual peer addition does not bypass trust: a manually-added peer is
-  inserted with `trust = unknown` and still requires acceptance.
-- A future version may upgrade the link to TLS using a per-device
-  self-signed certificate whose fingerprint replaces the random
-  `fingerprint` field; the protocol envelope is forward-compatible.
+## 10. Packaging and Releases
 
-## 10. Packaging and Release Requirements
+| OS      | Artifacts |
+|---------|-----------|
+| Windows | `NodeTalk_<v>_x64-setup.exe` (NSIS), `NodeTalk_<v>_x64_en-US.msi`, arm64 variants, portable `.zip` |
+| macOS   | `NodeTalk_<v>_universal.dmg`, `NodeTalk.app.tar.gz` (for updater) |
+| Linux   | `NodeTalk_<v>_amd64.AppImage`, `.deb`, `.rpm`, aarch64 variants |
+| Android | `NodeTalk_<v>_universal.apk` (signed), per-ABI split APKs, `.aab` |
 
-Required artifacts per release:
+- Versions 1.0.0 and up; pre-releases are `1.0.0-alpha.N`, `-beta.N`,
+  `-rc.N`. The version comes from the git tag and is synced into
+  `tauri.conf.json`, `Cargo.toml` and `package.json`.
+- `ci.yml`: lint + Rust/TS tests on 3 OSes, Android build on Linux.
+- `release.yml`: on `v*` tags — `tauri-action` for desktop, an Android
+  job, updater and APK signing (GitHub secrets), release notes,
+  SHA-256, and the update manifests and offline packages (§5.12).
 
-- **Windows**: `NodeTalk-<version>-windows-x64.zip` (portable),
-  `NodeTalk-<version>-windows-x64-setup.exe` (Inno Setup).
-- **Linux**:   `NodeTalk-<version>-x86_64.AppImage`,
-  `NodeTalk-<version>-linux-x86_64.tar.gz`,
-  `nodetalk_<version>_amd64.deb`.
-- **macOS**:   `NodeTalk-<version>-macos.zip` (zipped `.app`),
-  `NodeTalk-<version>-macos.dmg`.
+## 11. Development Process and Testing
 
-Versioning is derived from git tags (`vX.Y.Z`), surfaced to the binary
-through a generated `Version.h` produced by CMake at configure time.
+### 11.1 Test-driven development
+- Every task follows red → green → refactor: first a failing test
+  derived from the task's acceptance criteria, then the minimal code
+  that makes it pass, then cleanup with tests green.
+- A bug fix starts with a regression test that reproduces the bug.
+- Protocol work starts with golden byte fixtures and test vectors;
+  storage work starts with migration tests on fixture databases.
+- UI work starts with component/store tests against the mock IPC;
+  visual snapshots are added once a component is stable.
+- A task is done only when its tests are in the repository, CI is
+  green and the coverage gates (NFR-12) hold.
 
-GitHub Actions workflows:
-- `ci.yml`: builds and runs tests on push / PR for Linux, Windows, macOS.
-- `release.yml`: triggered on tags `v*`, builds release artifacts on all
-  three OSes, generates release notes from the commit log between the
-  previous and current tag, and uploads artifacts to the GitHub Release.
+### 11.2 Test layers
+- **Rust (core)**: unit tests for protocol v1/v2, framing, Noise,
+  migrations, repositories, identity. Integration tests run two
+  in-process cores (chat, files, disconnect and resume, offline queue,
+  v1→v2 upgrade, downgrade rejection, key change).
+- **Interop with 0.1.x**: CI builds `legacy/qt`; a headless script
+  exchanges messages and a file in both directions (v1).
+- **Import**: 0.1.x DB fixtures → migration → data checks.
+- **UI**: Vitest + Testing Library for components and stores;
+  Playwright for the UI on Vite with mock IPC (visual snapshots of
+  themes).
+- **E2E**: `tauri-driver` (WebDriver) on Linux and Windows: launch,
+  onboarding, settings, language and theme switching.
+- **Android**: build + emulator smoke in CI (launch, loopback
+  discovery), manual checklist for the foreground service.
 
-## 11. Testing Strategy
+## 12. Risks
 
-- **Unit tests** (Qt Test) for:
-  - `Identity` generation, persistence, fingerprint stability.
-  - `Database` schema creation and migration.
-  - Repositories CRUD.
-  - `Protocol` framing/parsing round-trip and malformed-input handling.
-  - `Settings` round-trip.
-- **Integration tests**:
-  - Two `PeerManager` instances on `localhost` exchanging text and
-    completing a file transfer with intentional mid-transfer disconnect
-    and resume.
-  - `DiscoveryService` round-trip on the loopback (where the OS allows).
-- **Smoke tests**:
-  - Application starts, opens main window, opens settings, switches
-    language at runtime, exits cleanly, in headless `offscreen` mode.
-- **CI**:
-  - Tests run on every push/PR on all three OSes.
-  - `ctest --output-on-failure` is the gate.
+| Risk | Mitigation |
+|------|------------|
+| WebView differences (WebKitGTK lags Chromium/WebKit) | Test matrix, only supported CSS/JS features, visual tests on WebKitGTK. |
+| Custom titlebar: no Snap Layouts on Windows, resize/drag issues on Linux/Wayland | "System titlebar" option, own resize handles, per-OS workarounds, manual QA. |
+| Android background kills, Doze, FGS restrictions (API 34+ requires a type) | `remoteMessaging` FGS, MulticastLock, battery optimization exemption, clear status in the UI. |
+| Broadcast/multicast blocked by router or OS | Manual add by IP, diagnostics in Settings, cache of last addresses. |
+| v2 → v1 downgrade attack | Key binding, downgrade rejection by default, "v2 only" mode. |
+| Identity conflict when 0.1.x and 1.0 run in parallel | Warning in the import wizard; own `peer_id` seen from another address → event and banner. |
+| Size of the rewrite | Staged milestones, core written and tested before UI, legacy build kept as reference. |
+| Tray on GNOME/Wayland | Feature detection; without a tray, "close to tray" is unavailable. |
 
-## 12. Risks and Tradeoffs
+## 13. Milestones (overview)
+Details in [TASKS.md](TASKS.md) / [TASKS.ru.md](TASKS.ru.md).
 
-| Risk                                     | Mitigation                                   |
-|------------------------------------------|----------------------------------------------|
-| Routers blocking UDP broadcast/multicast | Fallback manual peer add by IP.              |
-| Public-key crypto not in Qt by default   | v1 uses random fingerprint trust on TPI LAN; TLS upgrade path is reserved in protocol. |
-| OS firewalls block TCP port              | App documents required ports; installer optionally adds firewall rule on Windows. |
-| Large files saturating event loop        | Chunked, receiver-driven flow control; chunk read/write done in dedicated worker `QObject`s on a `QThread`. |
-| SQLite write contention                  | Single writer thread; UI uses async signals to repository slots. |
-| Translation drift                        | `lupdate` invoked at build via CMake; missing strings fail soft. |
-| Cross-platform tray quirks               | Feature-detect `QSystemTrayIcon::isSystemTrayAvailable()`; gracefully degrade. |
+| Milestone | Scope |
+|-----------|-------|
+| M4  | Repo preparation, legacy, monorepo, CI skeleton |
+| M5  | Rust core: protocol v1, storage, discovery, transport, files |
+| M6  | Tauri shell: IPC, window, titlebar, tray, notifications |
+| M7  | UI foundation: tokens, themes, icons, UI kit, browser-default suppression, i18n |
+| M8  | Screens: chats, composer, transfers, event log, settings, onboarding |
+| M9  | Protocol v2 and new chat features |
+| M10 | Compatibility and 0.1.x import |
+| M11 | Android |
+| M12 | Packaging, update system, release CI |
+| M13 | Polish, accessibility, performance → 1.0.0 |

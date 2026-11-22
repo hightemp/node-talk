@@ -1,419 +1,434 @@
-# NodeTalk — Implementation Plan (TASKS.md)
+# NodeTalk 1.0 — Implementation Plan (TASKS)
 
-This file is the single source of truth for the implementation plan.
-Tasks are small and actionable. Each task lists its dependencies, its
-acceptance criteria and the milestone it belongs to. The order in this
-document is also the recommended execution order.
+> **Primary task list.** Russian translation: [TASKS.ru.md](TASKS.ru.md)
+> (keep it in sync). Requirements: [PRD.md](PRD.md); architecture:
+> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Legend:
-- **D:** dependencies (`-` if none)
-- **AC:** acceptance criteria
-- **M:** milestone (`M1 = MVP`, `M2 = Final release`)
-
----
-
-## Milestone M1 — MVP
-Goal: two NodeTalk instances on the same LAN can discover each other,
-trust each other, exchange text messages persisted in SQLite, and
-transfer at least one file end-to-end.
-
-### T-001 Repository scaffolding
-- D: -
-- AC:
-  - `node-talk/` contains `README.md`, `LICENSE`, `CHANGELOG.md`,
-    `.gitignore`, `PRD.md`, `TASKS.md`.
-  - `docs/` contains placeholder docs.
-- M: M1
-
-### T-002 CMake build system
-- D: T-001
-- AC:
-  - Top-level `CMakeLists.txt` finds Qt 6 (`Widgets`, `Network`, `Sql`,
-    `LinguistTools`, `Test`).
-  - Builds an empty `nodetalk` executable target.
-  - Generates `Version.h` from git tag (or `v0.0.0+dev` fallback).
-  - `cmake --build` succeeds on Linux/Windows/macOS.
-- M: M1
-
-### T-003 Resources & translations skeleton
-- D: T-002
-- AC:
-  - `resources/nodetalk.qrc` exists.
-  - `resources/i18n/nodetalk_en.ts` and `nodetalk_ru.ts` exist.
-  - CMake compiles `.ts` to `.qm` using `qt_add_translations` /
-    `qt_add_lupdate` and embeds them.
-- M: M1
-
-### T-004 Application bootstrap
-- D: T-002
-- AC:
-  - `src/main.cpp` creates `QApplication`, sets org/app names,
-    instantiates `Application`, shows `MainWindow`, returns `exec()`.
-  - `Application` wires modules in correct order and tears them down
-    cleanly on quit.
-- M: M1
-
-### T-005 Cross-platform Paths + Logger
-- D: T-004
-- AC:
-  - `Paths::dataDir()`, `downloadsDir()`, `logFile()`, `dbFile()`
-    return correct per-OS locations using `QStandardPaths`.
-  - `Logger` installs a `qInstallMessageHandler` writing to a rolling
-    log file (`nodetalk.log`, max 1 MiB, 3 backups) and stderr.
-- M: M1
-
-### T-006 SQLite database & migrations
-- D: T-005
-- AC:
-  - `Database::open()` opens the DB file, applies schema if
-    `user_version == 0`, bumps version to current.
-  - All five tables from PRD §8 exist.
-  - Unit test `tst_database` verifies schema creation and idempotency.
-- M: M1
-
-### T-007 Repositories
-- D: T-006
-- AC:
-  - `PeerRepository`, `MessageRepository`, `TransferRepository`,
-    `EventRepository`, and `Settings` all expose typed CRUD APIs.
-  - All queries use prepared statements and parameter binding.
-  - Unit tests cover insert/update/list/find for each repository.
-- M: M1
-
-### T-008 Identity service
-- D: T-007
-- AC:
-  - First run generates UUID + 32-byte random fingerprint, persisted
-    via `Settings`.
-  - Subsequent runs reload the same identity.
-  - Unit test `tst_identity` verifies persistence.
-- M: M1
-
-### T-009 Wire protocol (framing + JSON envelopes)
-- D: T-002
-- AC:
-  - `Protocol::encodeJson`, `encodeBinary`, `FrameReader::feed` round-
-    trip cleanly on multi-frame buffers and short reads.
-  - All message types from PRD §7.3 have typed C++ struct + (de)ser.
-  - Malformed inputs are rejected without crashing.
-  - Unit test `tst_protocol` exercises framing and all message types.
-- M: M1
-
-### T-010 Discovery service
-- D: T-009, T-008
-- AC:
-  - Sends UDP broadcast + multicast `announce` every 5 s and on
-    `start()`.
-  - Emits `peerAnnounced(PeerInfo)` for received valid announces
-    excluding self.
-  - Sends `bye` on `stop()`.
-- M: M1
-
-### T-011 Transport server + PeerLink
-- D: T-009
-- AC:
-  - `TransportServer` listens on `tcp_port` (auto if `0`).
-  - Accepted sockets are wrapped in `PeerLink` which performs the
-    `hello` / `hello_ack` handshake.
-  - Outgoing connections are also `PeerLink` instances created by
-    `PeerManager::connectTo(PeerInfo)`.
-  - Disconnects emit `disconnected(reason)` and free resources.
-- M: M1
-
-### T-012 Peer manager
-- D: T-010, T-011, T-007
-- AC:
-  - Reconciles discovery + DB into a unified `Peer` list.
-  - Online state derived from active `PeerLink` and last-seen window.
-  - Trust enforced before any non-`hello` traffic is delivered to UI.
-  - Public API: `sendText`, `sendTyping`, `markRead`, `connectTo`,
-    `trust`, `block`, `rename`.
-- M: M1
-
-### T-013 Main window shell + PeerList + ChatView + Input
-- D: T-012
-- AC:
-  - One `QMainWindow` with a `QSplitter` (peer list left, chat right).
-  - Peer list shows nickname, IP, online dot, offline = greyed.
-  - Chat view shows scrollable history paged from the DB.
-  - Input area sends text on Enter (Shift+Enter newline). Disabled
-    if peer offline.
-  - Typing indicator visible in chat header.
-  - Status icons: sending / sent / delivered / read.
-- M: M1
-
-### T-014 Trust dialog
-- D: T-013, T-012
-- AC:
-  - When `PeerManager` reports an unknown peer attempting `hello`,
-    a non-modal trust prompt appears with peer nick, ip, fingerprint,
-    `Trust` and `Reject` buttons. Decision is persisted.
-- M: M1
-
-### T-015 Manual add peer
-- D: T-013
-- AC:
-  - `Peers → Add by IP…` dialog accepts IP + port; on confirm, opens
-    a transient `PeerLink` to perform `hello`; result feeds normal
-    trust flow.
-- M: M1
-
-### T-016 File transfer manager (basic)
-- D: T-012, T-007
-- AC:
-  - Sender computes SHA-256, sends `file_offer`. Receiver-driven
-    `file_chunk_req` loop streams chunks. `file_complete` finalizes.
-  - Files appear as chat items in history.
-  - Unit/integration test sends a multi-MB file between two
-    in-process `PeerManager` instances.
-- M: M1
-
-### T-017 i18n bootstrap
-- D: T-003, T-004
-- AC:
-  - English and Russian `.qm` files load; default = system locale,
-    fallback English.
-  - `lupdate` invocation captures all `tr()` strings.
-- M: M1
-
-### T-018 MVP smoke test
-- D: T-013, T-016, T-017
-- AC:
-  - `tests/tst_smoke` boots the app in `offscreen` platform, opens
-    main window, opens settings, exits with code 0.
-- M: M1
+Rules:
+- `[ ]` not started, `[~]` in progress, `[x]` done.
+- Format: **T-NNN Title** _(deps: …)_ — acceptance criteria.
+- **TDD**: acceptance criteria are turned into failing tests first; a
+  task is done only when its tests are committed, CI is green and the
+  coverage gates hold (PRD §11.1).
+- Order within a milestone = recommended execution order.
+- New tasks go into the matching milestone with the next free number.
 
 ---
 
-## Milestone M2 — Final release
-Goal: full feature set per PRD, polished UX, packaging, CI/CD.
+## Archive: Qt 0.1.x (M1–M3)
 
-### T-101 Tray icon + minimize-to-tray
-- D: T-013
-- AC:
-  - `QSystemTrayIcon` with menu (Show/Hide, Quit). Close hides to tray
-    when enabled. App keeps running in background.
-- M: M2
-
-### T-102 Desktop notifications
-- D: T-101
-- AC:
-  - Tray balloon / native notification on new message and on
-    file-related events when window is not active.
-- M: M2
-
-### T-103 Event log UI
-- D: T-007
-- AC:
-  - Dockable bottom panel listing latest events with filter by kind
-    and peer; backed by `EventRepository`.
-- M: M2
-
-### T-104 Transfers panel
-- D: T-016
-- AC:
-  - Bottom-right tab listing all active and recent transfers with
-    progress, speed, ETA, Pause / Resume / Cancel buttons.
-- M: M2
-
-### T-105 File transfer: pause / resume / cancel + queue
-- D: T-016, T-104
-- AC:
-  - Receiver can pause; sender stops sending until resume.
-  - On disconnect, transfer flips to `paused`, partial file kept;
-    on reconnect with both peers online, user can resume.
-  - Per-peer queue with default `max_parallel_transfers = 3`.
-- M: M2
-
-### T-106 File transfer: integrity validation
-- D: T-016
-- AC:
-  - SHA-256 advertised in `file_offer` is verified by receiver after
-    last chunk; mismatch → transfer marked failed and event logged.
-- M: M2
-
-### T-107 History search
-- D: T-013, T-007
-- AC:
-  - Search bar above chat filters messages by substring within the
-    open conversation; global search across peers from a separate
-    dialog (`Ctrl+F`).
-- M: M2
-
-### T-108 Settings dialog
-- D: T-013, T-017
-- AC:
-  - Tabs: General (nick, language, save folder), Network (ports,
-    timeouts), Tray, Trusted Peers (rename, untrust, block).
-  - All changes persisted; language change triggers immediate
-    `retranslateUi` everywhere.
-- M: M2
-
-### T-109 Russian translation
-- D: T-017
-- AC:
-  - All user-facing strings translated; missing-string check via
-    `lupdate -no-obsolete` reports zero missing entries.
-- M: M2
-
-### T-110 Drag-and-drop file send
-- D: T-016, T-013
-- AC:
-  - Dragging files onto chat input or chat view enqueues them as
-    file offers to the active peer.
-- M: M2
-
-### T-111 Notifications + tray polish
-- D: T-101, T-102
-- AC:
-  - Notifications respect "do not notify if active" rule and a
-    Settings toggle.
-- M: M2
-
-### T-112 Logging + structured categories
-- D: T-005
-- AC:
-  - `QLoggingCategory` per module: `nt.net`, `nt.disc`, `nt.db`,
-    `nt.ui`, `nt.xfer`. `QT_LOGGING_RULES` honored.
-- M: M2
-
-### T-113 Packaging — Linux
-- D: M1 complete
-- AC:
-  - CPack produces `.tar.gz` and `.deb`.
-  - `packaging/linux/AppImage.sh` produces an AppImage from the install
-    tree. `desktop` and `png` icons included.
-- M: M2
-
-### T-114 Packaging — Windows
-- D: M1 complete
-- AC:
-  - CPack produces a `.zip` portable archive (with `windeployqt`).
-  - `packaging/windows/nodetalk.iss` Inno Setup script produces the
-    installer; CI step runs Inno Setup.
-- M: M2
-
-### T-115 Packaging — macOS
-- D: M1 complete
-- AC:
-  - CMake bundles `NodeTalk.app` with `Info.plist`.
-  - `macdeployqt` produces a self-contained bundle. CPack `.dmg` and
-    plain `.zip` of the app are produced.
-- M: M2
-
-### T-116 GitHub Actions: CI workflow
-- D: T-002, M1 complete
-- AC:
-  - `.github/workflows/ci.yml` builds & tests on
-    `ubuntu-latest`, `windows-latest`, `macos-latest` for every push
-    and PR. Uses Qt 6 from `jurplel/install-qt-action`.
-- M: M2
-
-### T-117 GitHub Actions: Release workflow
-- D: T-113, T-114, T-115, T-116
-- Status: done
-- AC:
-  - `.github/workflows/release.yml` triggers on tags `v*`.
-  - Builds release artifacts on all three OSes with OS/architecture in
-    artifact names.
-  - Windows/macOS runtime bundles include deployed Qt and compiler
-    runtime dependencies; Linux publishes AppImage/AppDir runtime
-    bundles and a native `.deb`.
-  - Generates release notes from `git log <prev-tag>..<this-tag>`.
-  - Uploads artifacts, release manifest and SHA-256 checksums to the
-    GitHub Release.
-- M: M2
-
-### T-118 Tests: integration & protocol
-- D: T-009, T-016
-- AC:
-  - `tst_protocol`, `tst_database`, `tst_identity`, `tst_filetransfer`
-    pass on all three CI runners.
-- M: M2
-
-### T-119 Documentation
-- D: M1 complete
-- AC:
-  - `README.md` (overview, screenshots placeholder, install/build
-    quick start).
-  - `docs/ARCHITECTURE.md`, `PROTOCOL.md`, `BUILD.md`, `PACKAGING.md`,
-    `RELEASE.md`, `TESTING.md`.
-- M: M2
-
-### T-120 Polish
-- D: all of M2
-- AC:
-  - No `QTBUG`/warning floods during normal use.
-  - `valgrind --leak-check=full` (Linux) reports no definite leaks
-    after a 10-minute session.
-  - All icons present, all dialogs sized reasonably, all dialogs
-    respect tab order and keyboard navigation.
-- M: M2
+The Qt plan is in [docs/legacy/TASKS.qt.md](docs/legacy/TASKS.qt.md).
+M1 and M2 are done (release 0.1.9). M3 (Qt UI polish, T-201…T-214) is
+**cancelled**: the rewrite supersedes it, and its ideas moved to M7/M8.
+T-301 is done.
 
 ---
 
-## Milestone M3 — UI Polish
+## M4 — Repository preparation
 
-Goal: lift the chat UI from "functional Qt Widgets" to a modern,
-themeable, accessible messenger experience.
+- [x] **T-401 en/ru documents** — English `PRD.md`/`TASKS.md` are
+  primary; Russian translations `PRD.ru.md`/`TASKS.ru.md`. Old Qt docs
+  moved to `docs/legacy/`. `AGENTS.md` updated.
+- [ ] **T-402 Move Qt code to legacy** _(deps: T-401)_ — `src/`,
+  `tests/`, `cmake/`, `CMakeLists.txt`, `Makefile`, `packaging/`,
+  `resources/` (except source icons) → `legacy/qt/`. Legacy builds from
+  `legacy/qt` (`cmake -S legacy/qt`); the `legacy` CI job is green.
+- [ ] **T-403 Monorepo skeleton** _(deps: T-402)_ — Cargo workspace
+  (`crates/nodetalk-core`, `src-tauri`), pnpm workspace (`ui/`),
+  `rust-toolchain.toml`, `.editorconfig`, `.nvmrc`. `pnpm tauri dev`
+  opens an empty window on Linux/Windows/macOS.
+- [ ] **T-404 Linters and formatters** _(deps: T-403)_ — `rustfmt`,
+  `clippy -D warnings`, `eslint` (svelte, strict ts), `prettier`,
+  `svelte-check`, `cargo deny`. `pnpm lint`.
+- [ ] **T-405 Task runner** _(deps: T-403)_ — root `package.json`
+  scripts: `dev`, `dev:android`, `test`, `test:watch`, `coverage`,
+  `lint`, `build`, `legacy:build`, `bindings`, `i18n:check`. Documented
+  in `docs/BUILD.md`.
+- [ ] **T-406 CI skeleton** _(deps: T-404)_ — `ci.yml`: lint + test
+  (Rust, TS) on ubuntu/windows/macos, cargo/pnpm caching, `legacy` job.
+- [ ] **T-407 Version sync** _(deps: T-403)_ — a `scripts/set-version`
+  script writes the version into `Cargo.toml`, `tauri.conf.json` and
+  `package.json`. CI checks that they match the tag.
+- [x] **T-408 README in English + Russian** _(deps: T-401)_ —
+  `README.md` (English, primary) links to `README.ru.md`; both mention
+  the 1.0 rewrite.
+- [ ] **T-409 TDD infrastructure** _(deps: T-403)_ — `cargo-llvm-cov`
+  and Vitest coverage with thresholds (NFR-12) enforced in CI; test
+  helpers (temp dirs, fixture DBs, in-process core pair) in
+  `crates/nodetalk-core/tests/support`; `pnpm test:watch`. TDD rules
+  in `docs/TESTING.md`.
+- [ ] **T-410 New app icon** _(deps: -)_ — master SVGs in
+  `assets/icon/` per PRD FR-IC5 (full color, monochrome glyph, Android
+  adaptive foreground/background, tray normal/unread/DND); a script
+  generates all platform rasters (`tauri icon` + tray). Old icons stay
+  only in `legacy/qt`.
 
-- [ ] **T-201 Bubble delegate for messages** — `ChatView` uses a custom
-  `QStyledItemDelegate` that paints message bubbles sized to their
-  content with rounded corners and a small tail. Bubbles never span
-  the full row width; long messages wrap inside the bubble at ~70%
-  of viewport width.
-- [ ] **T-202 Day separators & author grouping** _(deps: T-201)_ —
-  Messages are grouped by day with a centered separator
-  ("Today" / "Yesterday" / localized date). Consecutive messages from
-  the same author within 5 minutes share one header.
-- [ ] **T-203 Avatars / colored initials** — `PeerListWidget` and
-  `ChatView` show a circular avatar with the peer's initial(s);
-  background color is derived from a hash of `peerId`.
-- [ ] **T-204 Peer list polish** _(deps: T-203)_ — Online dot has a
-  tooltip with `last_seen` and IP. Unread message badge per peer.
-  Right-click context menu: rename alias, block, remove, copy
-  fingerprint.
-- [ ] **T-205 Status icons instead of glyph text** _(deps: T-201)_ —
-  Message status (`Sending`/`Sent`/`Delivered`/`Read`/`Failed`)
-  rendered as inline SVG icons inside the bubble; `Read` ticks
-  colored with the palette accent.
-- [ ] **T-206 Chat header bar** — Header above the chat view shows the
-  peer avatar, display name, online state and IP. Header buttons:
-  inline search (no modal), toggle Transfers dock, toggle Event log
-  dock.
-- [ ] **T-207 Clickable links in messages** _(deps: T-201)_ — URLs are
-  auto-detected and rendered as clickable links that open in the
-  default browser; text remains selectable; link color follows the
-  palette accent.
-- [ ] **T-208 Window-wide drag & drop overlay** — Dragging files
-  anywhere over the main window shows a translucent overlay
-  "Drop files to send to <peer>". Drop queues outgoing transfers; if
-  no peer is selected a hint is shown instead of silently failing.
-- [ ] **T-209 Empty states** — Empty peer list shows a centered hint
-  "Add peer by IP… (Ctrl+N)" with a button. Empty chat shows
-  "No messages yet — say hi!" with the peer avatar.
-- [ ] **T-210 Application-wide style polish** — Single QSS resource
-  (`resources/styles/nodetalk.qss`) loaded at startup; consistent
-  spacing, radius, hover states. Transfers/Event log docks hidden
-  by default, toggled via View menu.
-- [ ] **T-211 HiDPI & themed icons** — All custom icons have light +
-  dark variants picked based on the active palette; fall back to
-  `QIcon::fromTheme` where a freedesktop name exists.
-- [ ] **T-212 Smarter message input** — `MessageInput` auto-resizes
-  from 1 line up to ~5 lines, then scrolls. Character counter
-  appears near the protocol cap; over-cap input is blocked with a
-  tooltip.
-- [ ] **T-213 Tray notifications & unread badge** _(deps: T-204)_ —
-  Receiving a message in a non-active chat shows a desktop
-  notification (respecting Do-Not-Disturb). Tray icon shows a
-  dot/number badge while unread messages exist.
-- [ ] **T-214 Russian translation pass** — All M3 user-visible strings
-  are wrapped in `tr()`; `resources/i18n/nodetalk_ru.ts` updated via
-  `lupdate` and fully translated; runtime language switch still
-  works.
+## M5 — Rust core (`nodetalk-core`)
+
+- [ ] **T-501 Core skeleton and runtime** _(deps: T-403)_ — tokio,
+  `tracing` + rotating log file, `Core::start(config, paths)` /
+  `shutdown()`, event bus `broadcast::Sender<CoreEvent>`, error types
+  (`thiserror`). No Tauri dependency.
+- [ ] **T-502 Storage and migrations** _(deps: T-501)_ — `rusqlite`
+  (bundled, FTS5), single writer thread (actor), WAL. Migrations by
+  `PRAGMA user_version`: schema v1 identical to 0.1.9, then v2
+  (PRD §8). Backup before migrating. Tests: fresh DB, v1 → v2 DB,
+  idempotency.
+- [ ] **T-503 Repositories** _(deps: T-502)_ — Peers, Messages (paging,
+  FTS search with LIKE fallback), Transfers, Events, Settings (typed
+  keys compatible with 0.1.x), Reactions, Drafts. Prepared statements
+  only. CRUD tests.
+- [ ] **T-504 Identity** _(deps: T-503)_ — generate `peer_id`, legacy
+  `fingerprint`, X25519 key (`identity.key`, mode 0600), safety code
+  (BLAKE2s → 12×5 digits). Persistence tests.
+- [ ] **T-505 Protocol v1 codec** _(deps: T-501)_ —
+  `tokio_util::codec` for `u32|u8|payload` frames, 1 MiB cap, serde for
+  all v1 messages with field names as in the 0.1.9 code. Golden tests on
+  byte fixtures captured from 0.1.9. Fuzz target (`cargo fuzz`) for the
+  decoder.
+- [ ] **T-506 Discovery** _(deps: T-505, T-504)_ — `socket2`: broadcast
+  + multicast, reuse addr, interface selection, announce every 5 s, bye
+  (`subtype:"bye"`), drop own packets (peer_id and fingerprint), peer
+  timeout. The v2 announce is a superset of v1. Loopback test.
+- [ ] **T-507 Transport and sessions** _(deps: T-505)_ — TCP listener
+  (port 0 = auto), one `Session` actor per connection: hello/hello_ack
+  handshake, keepalive, clean close, limits, timeouts. Outgoing
+  connections with backoff.
+- [ ] **T-508 PeerManager** _(deps: T-506, T-507, T-503)_ — merges
+  discovery, sessions and the DB into one peer list. Trust checks before
+  any non-hello traffic, blocking, fingerprint change → trust prompt.
+  API: `send_text`, `typing`, `mark_read`, `connect_manual`, `trust`,
+  `block`, `rename`.
+- [ ] **T-509 Chat service** _(deps: T-508)_ — send/receive, states,
+  `text_ack`, debounced typing, **offline queue** (`queued`, flush on
+  session establishment, TTL, cancel).
+- [ ] **T-510 File transfer** _(deps: T-508)_ — offer/accept/reject,
+  receiver-driven chunk loop, per-peer parallelism, pause/resume/cancel,
+  resume after disconnect and restart, SHA-256 (streaming, in
+  `spawn_blocking`), pending offers to offline peers, progress
+  throttling (≤ 10 Hz). Test: multi-MB file with a mid-transfer
+  disconnect.
+- [ ] **T-511 Event log** _(deps: T-503)_ — persist every event from
+  PRD §5.9 and publish it on the bus.
+- [ ] **T-512 Public core API** _(deps: T-509, T-510, T-511)_ — the
+  `CoreHandle` facade (commands + `CoreEvent` stream), DTOs with
+  `serde` + `specta::Type`. Rustdoc.
+- [ ] **T-513 `nodetalk-cli` test peer** _(deps: T-512)_ — headless
+  binary (`crates/nodetalk-cli`): announces, auto-trust via a flag, echo
+  messages, receives files. Used by the interop and Android tests.
+- [ ] **T-514 0.1.x interop in CI** _(deps: T-513, T-402)_ — CI builds
+  legacy; scenario: text and file in both directions, pause/resume.
+  Required job.
+
+## M6 — Tauri shell (`src-tauri`)
+
+- [ ] **T-601 Core integration** _(deps: T-512)_ — start the core in
+  `setup`, `CoreHandle` in `tauri::State`, clean shutdown on exit. Core
+  events are forwarded to the frontend (`emit`); transfer progress goes
+  through `tauri::ipc::Channel`.
+- [ ] **T-602 Typed IPC** _(deps: T-601)_ — `tauri-specta`: all
+  commands and events generate `ui/src/lib/ipc/bindings.ts`.
+  `pnpm bindings`; CI checks the bindings are current.
+- [ ] **T-603 Capabilities and CSP** _(deps: T-601)_ — minimal
+  permissions per window, strict CSP, scoped FS (downloads folder and
+  data dir), no remote URLs.
+- [ ] **T-604 Window and custom titlebar (backend)** _(deps: T-601)_ —
+  Windows/Linux: `decorations:false`. macOS: `titleBarStyle:"Overlay"`,
+  `hiddenTitle`, traffic-light position. The window is shown only after
+  a `ui-ready` event, with a themed background. A command switches to
+  the system titlebar at runtime.
+- [ ] **T-605 Window state** _(deps: T-604)_ —
+  `tauri-plugin-window-state` + layout params (panel widths) in
+  settings.
+- [ ] **T-606 Tray** _(deps: T-601)_ — tray icon (normal/unread/DND),
+  menu: show/hide, DND, quit. Feature detection. Minimize/close to tray
+  per settings.
+- [ ] **T-607 Notifications and badges** _(deps: T-601)_ —
+  `tauri-plugin-notification`; clicking a notification opens the chat
+  (desktop and Android). Badges: Windows taskbar overlay, macOS Dock,
+  Linux launcher count where supported.
+- [ ] **T-608 Single instance and autostart** _(deps: T-601)_ —
+  `tauri-plugin-single-instance` (focus the existing window),
+  `tauri-plugin-autostart`, "start minimized".
+- [ ] **T-609 Other plugins** _(deps: T-603)_ — `dialog` (file/folder
+  pickers), `opener` (open file/folder/link), `clipboard-manager` (text
+  and images), `os`, window drag-drop events into the core.
+- [ ] **T-610 Browser behavior lockdown (backend)** _(deps: T-604)_ —
+  DevTools in debug only; WebView2 browser accelerator keys disabled
+  (`AreBrowserAcceleratorKeysEnabled=false`), zoom and swipe navigation
+  disabled. Dropped files never open in the WebView.
+
+## M7 — UI foundation (`ui/`)
+
+- [ ] **T-701 SvelteKit skeleton** _(deps: T-403)_ — Svelte 5 (runes),
+  SvelteKit + `adapter-static` (SPA, `ssr=false`), strict TypeScript,
+  `$lib` aliases, feature-based structure (`lib/features/*`).
+- [ ] **T-702 Design tokens** _(deps: T-701)_ — `tokens.css`: colors
+  (semantic: `--bg`, `--surface-1..3`, `--text`, `--text-muted`,
+  `--accent`, `--danger`…), spacing, radii, shadows, typography, z
+  layers, durations. Density and scale are driven by variables.
+- [ ] **T-703 Theme engine** _(deps: T-702)_ — theme store,
+  system/light/dark modes (`matchMedia` + the OS theme-change event from
+  Tauri), built-in palettes (PRD FR-T2), accent with automatic
+  contrasting text, JSON schema for user themes, import/export,
+  `prefers-reduced-motion`, high contrast.
+- [ ] **T-704 Icon system** _(deps: T-701)_ — `unplugin-icons` +
+  `@iconify-json/lucide` + `@iconify-json/tabler`, semantic name
+  registry `lib/icons/registry.ts`, `<Icon name size>` component, and a
+  test that every registry name resolves.
+- [ ] **T-705 Base UI kit** _(deps: T-702, T-704)_ — Button,
+  IconButton, Input, Textarea (auto-grow), Select/Combobox, Checkbox,
+  Radio, Switch, Slider, NumberInput, Tabs, Tooltip, Popover, Menu,
+  ContextMenu, Dialog, Sheet, Toast, Avatar, Badge, Progress, Spinner,
+  Kbd, Separator, EmptyState. Complex a11y behavior comes from headless
+  `bits-ui` (no styles). Showcase page `/dev/kit` (dev only).
+- [ ] **T-706 ScrollArea and VirtualList** _(deps: T-705)_ — custom
+  scrollbars; virtualization with variable heights and reverse order
+  (chat sticks to the bottom, loads upward while keeping position).
+  Benchmark with 100k items.
+- [ ] **T-707 Browser UI suppression (frontend)** _(deps: T-705)_ —
+  global `contextmenu` → own menus, input context menu, block
+  Ctrl+wheel/pinch/F5/Ctrl+R/Ctrl+P/browser Ctrl+F, `user-select` only
+  where needed, styled `::selection`/`caret-color`/`:focus-visible`,
+  `overscroll-behavior: none`, `autocomplete=off`, `spellcheck` per
+  setting, links via opener. Checklist in `docs/ARCHITECTURE.md`.
+- [ ] **T-708 i18n** _(deps: T-701)_ — Paraglide JS, `messages/en.json`
+  (default, fallback) and `ru.json`, runtime switching, `Intl` for dates
+  and sizes. Locale registry (code, native name, direction): adding a
+  language = one catalog + one registry entry (test proves it with a
+  fixture locale). CSS logical properties only (lint rule). A
+  `pnpm i18n:check` script (completeness, unused keys, placeholders)
+  runs in CI. Shared catalog for Rust-side strings (tray,
+  notifications, Android service).
+- [ ] **T-709 IPC layer and stores** _(deps: T-602, T-701)_ — wrappers
+  over the bindings; reactive stores (`peers`, `chats`, `transfers`,
+  `events`, `settings`) built on runes; core event subscriptions; a mock
+  IPC for Vitest/Playwright/in-browser development.
+- [ ] **T-710 Layout shell and custom titlebar** _(deps: T-705,
+  T-604)_ — `AppShell`: titlebar (drag region, double-click, window
+  menu, own buttons on Win/Linux, inset for macOS traffic lights,
+  network indicator, DND, palette trigger), rail, list, content, and a
+  right panel with resizable widths. Breakpoints per PRD FR-U2. Resize
+  handles on Linux.
+- [ ] **T-711 Shortcuts and command palette** _(deps: T-710)_ —
+  shortcut registry (platform-aware Cmd/Ctrl), Ctrl/Cmd+K palette,
+  `Ctrl+/` help sheet.
+
+## M8 — Screens and UI features
+
+- [ ] **T-801 Peer list** _(deps: T-709, T-710)_ — colored-initial
+  avatars, online dot with tooltip (last seen, IP, version, platform,
+  v1/v2), unread, pin, mute, search, filters, context menu (rename,
+  block, remove, copy safety code).
+- [ ] **T-802 Chat timeline** _(deps: T-706, T-709)_ — bubble and list
+  styles, day separators, author grouping (5 min), status icons, links,
+  text selection, message context menu (PRD FR-C13), jump to latest,
+  read receipts by visibility.
+- [ ] **T-803 Chat header** _(deps: T-802)_ — avatar, name, online/
+  typing, encryption marker (lock / "open connection"), buttons: in-chat
+  search, info, files.
+- [ ] **T-804 Composer** _(deps: T-802)_ — auto-grow up to ~8 lines,
+  configurable send key, length counter near the limit, drafts,
+  clipboard paste, attach button (native dialog), emoji picker, locked
+  without trust. For an offline peer, a hint about the queue.
+- [ ] **T-805 Files in chat** _(deps: T-802, T-510)_ — file card with
+  progress, speed, ETA, pause/resume/cancel and accept/reject buttons.
+  Open, show in folder, save as.
+- [ ] **T-806 Drag & drop overlay** _(deps: T-805, T-609)_ — covers the
+  whole window, "Drop files to send to <peer>", a hint when no peer is
+  selected. Pre-send preview with caption.
+- [ ] **T-807 Transfers screen** _(deps: T-805)_ — all active and recent
+  transfers, filters, bulk actions, clear.
+- [ ] **T-808 Event log screen** _(deps: T-709)_ — virtualized table,
+  filters by kind/peer/level, export.
+- [ ] **T-809 Trust prompt** _(deps: T-801)_ — non-modal card/banner
+  with nick, IP, safety code, "Trust"/"Reject"/"Block" buttons. A
+  separate "key changed" variant with a warning.
+- [ ] **T-810 Add peer by IP** _(deps: T-801)_ — dialog with
+  validation and attempt status; the result feeds the normal trust flow.
+- [ ] **T-811 Search** _(deps: T-802)_ — inline in-chat search
+  (highlight, ↑↓) and global (Ctrl+Shift+F), results jump to the
+  message.
+- [ ] **T-812 Settings screen** _(deps: T-709, T-703)_ — all sections
+  of PRD §5.8, settings search, live apply, network field validation,
+  theme preview.
+- [ ] **T-813 Onboarding** _(deps: T-812)_ — first-run wizard (language,
+  name, theme, update mode, 0.1.x import, firewall, Android
+  permissions).
+- [ ] **T-814 Empty and error states** _(deps: T-801, T-802)_ — no peers
+  (add-by-IP button + diagnostics), empty chat, discovery down, no
+  access to the downloads folder.
+- [ ] **T-815 Peer card (right panel)** _(deps: T-803)_ — name, safety
+  code, version/platform/protocol, shared files and images, actions.
+- [ ] **T-816 Copying text in chat** _(deps: T-802, T-609)_ — PRD
+  FR-C15: selection within and across messages (chrome excluded),
+  custom `copy` handler producing plain text or a `[HH:MM] Name: text`
+  transcript, Ctrl/Cmd+A scoped to the timeline, context menu items
+  (copy selection / message / as Markdown / link / code / file name /
+  path), code block copy button, multi-select mode, "Copied" toast,
+  Android action sheet + selectable view. Unit tests for the
+  transcript serializer and Markdown stripping come first.
+
+## M9 — Protocol v2 and new features
+
+- [ ] **T-901 v2 specification** _(deps: T-505)_ — `docs/PROTOCOL.md`:
+  fix v1 (`fingerprint`, `subtype:"bye"`, `app_version`), add the v2
+  section (PRD §7.2–7.4), handshake diagrams, and test vectors.
+- [ ] **T-902 Noise upgrade** _(deps: T-901, T-507)_ — `snow`,
+  negotiation inside hello, XX handshake in `0x03` frames, `0x04` record
+  layer with fragmentation, key check against hello and binding. Tests:
+  v2↔v2, v2↔v1 (no upgrade), key substitution.
+- [ ] **T-903 Key binding and downgrade** _(deps: T-902, T-508)_ — TOFU
+  upgrade of trusted v1 peers (auto/ask), rejecting v1 when a key is
+  known, `proto_upgraded`/`downgrade_rejected`/`key_changed` events.
+- [ ] **T-904 Capabilities** _(deps: T-902)_ — `caps` exchange, stored in
+  `peers.caps`, `peer_supports(cap)` API for the UI.
+- [ ] **T-905 Replies** _(deps: T-904, T-802)_ — `reply_to`, quote in the
+  bubble, jump to original. For v1, a text `> …` prefix.
+- [ ] **T-906 Edit and delete** _(deps: T-904)_ — `msg_edit`,
+  `msg_delete` (for me / for everyone), "edited" marker, "message
+  deleted" placeholder, ↑ to edit the last message.
+- [ ] **T-907 Reactions** _(deps: T-904)_ — `reaction`, `reactions`
+  table, chips under the message, quick reactions, picker.
+- [ ] **T-908 Markdown** _(deps: T-802)_ — `markdown-it` (html:false,
+  linkify), safe rendering in Svelte, code blocks with copy and lazy
+  highlighting, "show as text" toggle. Tests with XSS vectors.
+- [ ] **T-909 Thumbnails and viewer** _(deps: T-904, T-805)_ —
+  thumbnail generation in Rust (`image`, ≤ 320 px, ≤ 32 KiB), `thumb`
+  in the offer, inline preview, full-screen viewer (zoom, paging,
+  keyboard).
+- [ ] **T-910 Batched read and profile** _(deps: T-904)_ — `read_upto`,
+  `profile` (nick change without reconnect).
+- [ ] **T-911 v2 chunks** _(deps: T-902, T-510)_ — configurable chunk
+  size up to 1 MiB, throughput benchmark (NFR-4).
+
+## M10 — Compatibility and import
+
+- [ ] **T-1001 Detect and import 0.1.x DB** _(deps: T-502, T-504)_ —
+  probe every path from PRD FR-X4, copy, migrate, carry over identity
+  and settings, import report. 0.1.x DB fixtures in tests.
+- [ ] **T-1002 Import UI** _(deps: T-1001, T-813)_ — onboarding step and
+  a Settings entry, warning about running both versions, idempotent
+  re-import.
+- [ ] **T-1003 Compatibility toggle** _(deps: T-903)_ —
+  `compat.v1_enabled`: when off, a v1 hello is rejected
+  (`bye{reason:"proto_unsupported"}`), there are no outgoing v1
+  sessions, v1 peers get an "outdated version" badge, and their queue
+  is paused. Tested in both modes.
+- [ ] **T-1004 Feature degradation for v1 peers** _(deps: T-904)_ — the
+  UI disables unavailable actions with a tooltip, Markdown is sent as
+  plain text, replies use a prefix. "Open connection" marker.
+- [ ] **T-1005 Identity conflict detection** _(deps: T-506)_ — an
+  announce with our own `peer_id` from another address → event and a
+  "NodeTalk with your identity is running on <IP>" banner.
+
+## M11 — Android
+
+- [ ] **T-1101 Android init** _(deps: T-601)_ — `tauri android init`,
+  minSdk 26, ABI targets, adaptive icons, splash, debug APK build in CI.
+- [ ] **T-1102 `nodetalk-android` plugin (Kotlin)** _(deps: T-1101)_ —
+  Rust ↔ Kotlin bridge: MulticastLock, Wi-Fi state, permission requests
+  (POST_NOTIFICATIONS), battery optimization exemption request.
+- [ ] **T-1103 Foreground service** _(deps: T-1102)_ — `remoteMessaging`
+  service with a persistent notification (peers online, active
+  transfers); the core lives in the service and does not depend on the
+  WebView lifecycle. Toggle in Settings. Verified on Android
+  8/12/14/15.
+- [ ] **T-1104 Files on Android** _(deps: T-1102, T-510)_ — save to
+  `Download/NodeTalk` via MediaStore and to a SAF-picked folder; send
+  from `content://` URIs; open files via intent.
+- [ ] **T-1105 Share target** _(deps: T-1104)_ — handle `ACTION_SEND`/
+  `SEND_MULTIPLE` (files and text) → peer picker → send.
+- [ ] **T-1106 Mobile layout** _(deps: T-710)_ — "list → chat" stack,
+  bottom navigation, back gesture/button, safe-area insets, keyboard
+  handling (`visualViewport`), larger touch targets, long-press instead
+  of context menu, swipe to reply.
+- [ ] **T-1107 Android notifications** _(deps: T-607, T-1103)_ —
+  channels (messages, files, service), "Reply" (inline reply) and "Mark
+  read" actions, grouping by peer.
+- [ ] **T-1108 Android smoke in CI** _(deps: T-1101, T-513)_ — emulator,
+  launch, discovery against `nodetalk-cli` on the host, message
+  exchange.
+
+## M12 — Packaging, update system, releases
+
+- [ ] **T-1201 Desktop bundles** _(deps: T-601)_ — `tauri.conf.json`
+  bundle: NSIS + MSI (x64/arm64), universal DMG, AppImage/deb/rpm
+  (x86_64/aarch64), portable Windows zip. Names per PRD §10.
+- [ ] **T-1202 Windows firewall and installer** _(deps: T-1201)_ — an
+  NSIS hook adds firewall rules for UDP 45821/45822 and TCP (optional)
+  and removes them on uninstall.
+- [ ] **T-1203 Update service (core)** _(deps: T-1201)_ — PRD §5.12:
+  manifest fetch and parsing (`stable.json`/`beta.json`, extra fields),
+  semver channel logic (no downgrade on beta→stable), ed25519/minisign
+  verification with the embedded key and key rotation, check schedule
+  with jitter, skip version. Tests first: manifest fixtures, signature
+  vectors, channel/version matrix.
+- [ ] **T-1207 Desktop install paths** _(deps: T-1203)_ —
+  `tauri-plugin-updater` for NSIS/MSI/`.app`/AppImage; runtime package
+  type detection; notify-with-link for deb/rpm/portable; deferral while
+  transfers are active, install on quit, DB backup, `bye` before
+  restart.
+- [ ] **T-1208 Android in-app install** _(deps: T-1203, T-1102)_ —
+  download universal APK, verify SHA-256 + signature, `PackageInstaller`
+  session via the Kotlin plugin, `REQUEST_INSTALL_PACKAGES` /
+  "install unknown apps" flow, error states.
+- [ ] **T-1209 Offline update package** _(deps: T-1203)_ — `.ntupdate`
+  format (zip: manifest + signed artifacts), produced by release CI,
+  "Install update from file…" with the same verification.
+- [ ] **T-1210 Update UX** _(deps: T-1207, T-812)_ — titlebar
+  indicator, Settings → Updates section (mode, channel, check now, last
+  check, skipped version, install from file), release notes dialog,
+  "What's new" after update, critical banner.
+- [ ] **T-1211 Update manifests in CI** _(deps: T-1205)_ — release
+  workflow signs artifacts, builds `stable.json`/`beta.json`, uploads
+  them to the rolling `updater` release; a dry-run job validates the
+  manifests against the client parser.
+- [ ] **T-1204 Android release** _(deps: T-1101)_ — keystore signing
+  from secrets, universal + split APKs, AAB, names per PRD §10.
+- [ ] **T-1205 release.yml** _(deps: T-1201, T-1203, T-1204)_ —
+  `tauri-action` matrix, Android job, release notes from `git log`,
+  SHA-256, GitHub Release upload, pre-releases for `-alpha/-beta/-rc`.
+- [ ] **T-1206 Documentation** _(deps: T-1205)_ — update `README.md`
+  (screenshots, install for 4 platforms), `docs/BUILD.md`,
+  `docs/PACKAGING.md`, `docs/RELEASE.md`, `docs/TESTING.md`,
+  `CHANGELOG.md` (1.0.0 section, migrating from 0.1.x).
+
+## M13 — Polish → 1.0.0
+
+- [ ] **T-1301 Accessibility** _(deps: M8)_ — audit keyboard navigation,
+  ARIA and contrast (axe in Playwright); screen readers on
+  Windows/macOS.
+- [ ] **T-1302 Performance** _(deps: M8, M9)_ — measure NFR-1…4, profile
+  timeline rendering, bundle size, memory.
+- [ ] **T-1303 Visual regression** _(deps: T-703)_ — Playwright
+  snapshots of key screens in every built-in theme, light/dark, three
+  densities.
+- [ ] **T-1304 E2E** _(deps: M8)_ — `tauri-driver` on Linux/Windows:
+  onboarding, chat with `nodetalk-cli`, file, settings, theme and
+  language switching.
+- [ ] **T-1305 QA matrix** _(deps: all)_ — manual checklist:
+  - Windows 10/11;
+  - macOS 12+ (Intel and ARM);
+  - Ubuntu 22.04/24.04 (X11 and Wayland), Fedora (GNOME), KDE;
+  - Android 8/12/14/15.
+
+  Covers titlebar, tray, notifications, upgrading from 0.1.9.
+- [ ] **T-1306 Remove legacy** _(deps: 1.0.0 release)_ — delete
+  `legacy/qt`; the v1 interop test switches to frozen byte fixtures and
+  `nodetalk-cli --proto 1`.
+
+## Backlog (post-1.0)
+
+- [ ] **T-B01 LAN update distribution** — a node with an update shares
+  the signed `.ntupdate` with peers over the session protocol (new
+  `caps`: `update`); peers verify the signature before offering
+  install.
+- [ ] **T-B02 Group chats** — design on top of protocol v2.
+- [ ] **T-B03 Add peer by QR code** (Android).
+- [ ] **T-B04 OS keychain for the identity key**.
 
 ## Maintenance
 
-- [x] **T-301 Chat copy whole message action** — Add a context menu
-  action in chat message bubbles that copies the full message body,
-  independent of the current text selection.
+- [x] **T-301 Chat copy whole message action** (Qt 0.1.9) — a message
+  context menu action copies the full text regardless of selection.

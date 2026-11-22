@@ -10,8 +10,16 @@
 [![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg)](#releases)
 ![](https://asdertasd.site/counter/node-talk)
 
+**English** | [Русский](README.ru.md)
+
 A serverless cross-platform peer-to-peer LAN messenger built with Qt 6
 and C++17.
+
+> **NodeTalk 1.0 is being rewritten** on Rust + Tauri 2 + Svelte 5 with
+> Android support, themes, a custom titlebar, encrypted protocol v2 and
+> backward compatibility with 0.1.x. See [PRD.md](PRD.md),
+> [TASKS.md](TASKS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+> The description below covers the current Qt release (0.1.x).
 
 * No central server. Peers discover each other via UDP broadcast +
   multicast on the local subnet (sent on every up, non-loopback IPv4
@@ -50,7 +58,8 @@ platform are in [docs/BUILD.md](docs/BUILD.md).
 
 | Document | Subject |
 | --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | High-level module layout |
+| [PRD.md](PRD.md) · [TASKS.md](TASKS.md) | 1.0 requirements and plan ([ru](PRD.ru.md) · [ru](TASKS.ru.md)) |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Target architecture (1.0); Qt: [docs/legacy](docs/legacy/ARCHITECTURE.qt.md) |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | Wire protocol reference |
 | [docs/BUILD.md](docs/BUILD.md) | How to build on each OS |
 | [docs/PACKAGING.md](docs/PACKAGING.md) | How installers are produced |
