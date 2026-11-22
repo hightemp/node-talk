@@ -1,0 +1,61 @@
+<script lang="ts">
+	import type { HTMLButtonAttributes } from 'svelte/elements';
+	import { Icon, type IconName } from '#lib/icons/index.ts';
+
+	interface Props extends HTMLButtonAttributes {
+		icon: IconName;
+		/** Required: icon-only buttons need an accessible name. */
+		label: string;
+		size?: 'sm' | 'md';
+		pressed?: boolean;
+		tone?: 'default' | 'danger';
+	}
+
+	let {
+		icon,
+		label,
+		size = 'md',
+		pressed,
+		tone = 'default',
+		type = 'button',
+		...rest
+	}: Props = $props();
+</script>
+
+<button {type} class="icon-btn {size} {tone}" aria-label={label} aria-pressed={pressed} {...rest}>
+	<Icon name={icon} size={size === 'sm' ? 'sm' : 'md'} />
+</button>
+
+<style>
+	.icon-btn {
+		display: inline-grid;
+		place-items: center;
+		inline-size: var(--control-h);
+		block-size: var(--control-h);
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: var(--text-muted);
+		cursor: pointer;
+		transition:
+			background var(--dur-fast) var(--ease-out),
+			color var(--dur-fast) var(--ease-out);
+	}
+	.sm {
+		inline-size: calc(var(--control-h) * 0.8);
+		block-size: calc(var(--control-h) * 0.8);
+	}
+	.icon-btn:hover:not(:disabled),
+	.icon-btn[aria-pressed='true'] {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.danger:hover:not(:disabled) {
+		color: var(--danger);
+	}
+	.icon-btn:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+</style>

@@ -23,5 +23,9 @@
 	"notify.file_failed": "Не удалось передать файл",
 	"notify.new_peer": "Новый пир",
 	"notify.key_changed": "Идентичность пира изменилась",
-	"notify.wants_to_connect": "{name} хочет подключиться"
+	"notify.wants_to_connect": "{name} хочет подключиться",
+	"common.loading": "Загрузка…",
+	"common.increase": "Увеличить",
+	"common.decrease": "Уменьшить",
+	"common.dismiss": "Скрыть"
 }

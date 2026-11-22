@@ -21,5 +21,9 @@
 	"notify.file_failed": "File transfer failed",
 	"notify.new_peer": "New peer",
 	"notify.key_changed": "Peer identity changed",
-	"notify.wants_to_connect": "{name} wants to connect"
+	"notify.wants_to_connect": "{name} wants to connect",
+	"common.loading": "Loading…",
+	"common.increase": "Increase",
+	"common.decrease": "Decrease",
+	"common.dismiss": "Dismiss"
 }
