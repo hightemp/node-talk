@@ -120,7 +120,7 @@ T-301 is done.
   waiting — surface this in the UI (T-1004)._
 - [x] **T-511 Event log** _(deps: T-503)_ — persist every event from
   PRD §5.9 and publish it on the bus.
-- [ ] **T-512 Public core API** _(deps: T-509, T-510, T-511)_ — the
+- [x] **T-512 Public core API** _(deps: T-509, T-510, T-511)_ — the
   `CoreHandle` facade (commands + `CoreEvent` stream), DTOs with
   `serde` + `specta::Type`. Rustdoc.
 - [ ] **T-513 `nodetalk-cli` test peer** _(deps: T-512)_ — headless

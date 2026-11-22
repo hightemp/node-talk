@@ -1,0 +1,176 @@
+//! T-512: the public facade wires every service from a data directory.
+mod support;
+
+use nodetalk_core::api::{NodeTalk, NodeTalkConfig};
+use nodetalk_core::model::{Direction, MessageStatus, TransferState, Trust};
+use nodetalk_core::store::settings;
+use nodetalk_core::{CoreEvent, CorePaths};
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::Path;
+use std::time::Duration;
+use tokio::sync::broadcast;
+
+fn config(root: &Path) -> NodeTalkConfig {
+    NodeTalkConfig {
+        listen: Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))),
+        lan_discovery: false,
+        ..NodeTalkConfig::new(CorePaths::new(root.join("data"), root.join("downloads")))
+    }
+}
+
+async fn wait<T>(
+    rx: &mut broadcast::Receiver<CoreEvent>,
+    mut f: impl FnMut(&CoreEvent) -> Option<T>,
+) -> T {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match rx.recv().await {
+                Ok(e) => {
+                    if let Some(v) = f(&e) {
+                        return v;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(e) => panic!("{e}"),
+            }
+        }
+    })
+    .await
+    .expect("event within 5 s")
+}
+
+#[tokio::test]
+async fn two_instances_trust_each_other_chat_and_share_a_file() {
+    let (ra, rb) = (
+        support::TempDir::new("nt-api-a"),
+        support::TempDir::new("nt-api-b"),
+    );
+    let a = NodeTalk::start(config(ra.path())).await.unwrap();
+    let b = NodeTalk::start(config(rb.path())).await.unwrap();
+    let (mut ea, mut eb) = (a.subscribe(), b.subscribe());
+
+    let view = a
+        .connect_manual(SocketAddr::from((Ipv4Addr::LOCALHOST, b.tcp_port())))
+        .await
+        .unwrap();
+    let b_id = b.identity().peer_id.clone();
+    let a_id = a.identity().peer_id.clone();
+    assert_eq!(view.peer.id, b_id);
+    wait(&mut eb, |e| {
+        matches!(e, CoreEvent::TrustRequested { peer, .. } if peer.peer.id == a_id).then_some(())
+    })
+    .await;
+    a.set_trust(&b_id, Trust::Trusted).await.unwrap();
+    b.set_trust(&a_id, Trust::Trusted).await.unwrap();
+
+    let sent = a.send_text(&b_id, "hello via the facade").await.unwrap();
+    wait(&mut ea, |e| match e {
+        CoreEvent::MessageUpserted { message }
+            if message.id == sent.id && message.status == MessageStatus::Delivered =>
+        {
+            Some(())
+        }
+        _ => None,
+    })
+    .await;
+    let page = b.messages(&a_id, None, 10).await.unwrap();
+    assert_eq!(
+        page.last().map(|m| (m.direction, m.body.as_str())),
+        Some((Direction::Incoming, "hello via the facade"))
+    );
+    assert_eq!(b.search(None, "facade", 10).await.unwrap().len(), 1);
+
+    let src = ra.path().join("note.txt");
+    std::fs::write(&src, b"file body").unwrap();
+    a.send_file(&b_id, &src).await.unwrap();
+    let offer = wait(&mut eb, |e| match e {
+        CoreEvent::TransferUpdated { transfer }
+            if transfer.state == TransferState::Pending
+                && transfer.direction == Direction::Incoming =>
+        {
+            Some(transfer.clone())
+        }
+        _ => None,
+    })
+    .await;
+    b.accept_file(&offer.id, None).await.unwrap();
+    let done = wait(&mut eb, |e| match e {
+        CoreEvent::TransferUpdated { transfer }
+            if transfer.id == offer.id && transfer.state == TransferState::Done =>
+        {
+            Some(transfer.clone())
+        }
+        _ => None,
+    })
+    .await;
+    assert!(
+        done.local_path
+            .starts_with(rb.path().join("downloads").to_str().unwrap())
+    );
+    assert_eq!(std::fs::read(&done.local_path).unwrap(), b"file body");
+    assert!(!b.events(10).await.unwrap().is_empty());
+
+    a.shutdown().await;
+    b.shutdown().await;
+}
+
+#[tokio::test]
+async fn identity_and_settings_survive_a_restart() {
+    let root = support::TempDir::new("nt-api-restart");
+    let first = NodeTalk::start(config(root.path())).await.unwrap();
+    let id = first.identity().clone();
+    assert_eq!(id.safety_code.split(' ').count(), 12);
+    first.set_display_name("Desk 42").await.unwrap();
+    first
+        .set_setting(settings::PEER_TIMEOUT_SECS.name, "45")
+        .await
+        .unwrap();
+    first.shutdown().await;
+
+    let second = NodeTalk::start(config(root.path())).await.unwrap();
+    assert_eq!(second.identity().peer_id, id.peer_id);
+    assert_eq!(second.identity().safety_code, id.safety_code);
+    assert_eq!(second.identity().nick, "Desk 42");
+    assert_eq!(
+        second
+            .setting(settings::PEER_TIMEOUT_SECS.name)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("45")
+    );
+    second.shutdown().await;
+}
+
+#[tokio::test]
+async fn display_name_changes_reach_new_sessions() {
+    let (ra, rb) = (
+        support::TempDir::new("nt-api-nick-a"),
+        support::TempDir::new("nt-api-nick-b"),
+    );
+    let a = NodeTalk::start(config(ra.path())).await.unwrap();
+    let b = NodeTalk::start(config(rb.path())).await.unwrap();
+    a.set_display_name("Alice").await.unwrap();
+    b.connect_manual(SocketAddr::from((Ipv4Addr::LOCALHOST, a.tcp_port())))
+        .await
+        .unwrap();
+    let peers = b.peers().await.unwrap();
+    assert_eq!(peers[0].peer.nickname, "Alice");
+    assert!(
+        a.set_display_name("   ").await.is_err(),
+        "blank names are rejected"
+    );
+    a.shutdown().await;
+    b.shutdown().await;
+}
+
+#[tokio::test]
+async fn errors_serialize_for_the_ui() {
+    let root = support::TempDir::new("nt-api-err");
+    let n = NodeTalk::start(config(root.path())).await.unwrap();
+    let err = n.send_text("nobody", "hi").await.unwrap_err();
+    let json = serde_json::to_value(&err).unwrap();
+    assert_eq!(json["kind"], "not_trusted");
+    assert!(json["message"].as_str().unwrap().contains("nobody"));
+    n.shutdown().await;
+}

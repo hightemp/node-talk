@@ -28,11 +28,16 @@ blake2.workspace = true
 base64.workspace = true
 hex.workspace = true
 sha2.workspace = true
+specta = { workspace = true, optional = true }
 socket2.workspace = true
 if-addrs.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+# Derive specta::Type on API types for typed Tauri bindings (T-602).
+specta = ["dep:specta"]
 
 [dev-dependencies]
 proptest.workspace = true

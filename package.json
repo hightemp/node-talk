@@ -16,7 +16,7 @@
 		"test:rust": "cargo test --workspace",
 		"test:ui": "pnpm --filter ui test",
 		"test:watch": "pnpm --filter ui test:unit",
-		"lint": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo deny check && pnpm --filter ui lint && pnpm --filter ui check",
+		"lint": "cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings && cargo deny check && pnpm --filter ui lint && pnpm --filter ui check",
 		"format": "cargo fmt --all && pnpm --filter ui format",
 		"legacy:build": "cmake -S legacy/qt -B legacy/qt/build -DCMAKE_BUILD_TYPE=Release -DNODETALK_BUILD_TESTS=ON && cmake --build legacy/qt/build --parallel",
 		"icons": "bash scripts/gen-icons.sh",

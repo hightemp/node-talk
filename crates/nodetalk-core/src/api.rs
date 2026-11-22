@@ -1,0 +1,489 @@
+//! Public facade of the core (T-512): starts every service from a data
+//! directory and exposes async commands plus the event stream. The Tauri
+//! shell and `nodetalk-cli` use only this module.
+
+use crate::chat::{ChatError, ChatService};
+use crate::clock::{SharedClock, SystemClock};
+use crate::discovery::{Discovery, DiscoveryConfig};
+use crate::identity::{Identity, IdentityError};
+use crate::model::{Event, Message, Transfer, Trust};
+use crate::net::SessionConfig;
+use crate::peers::{PeerError, PeerManager, PeerManagerConfig, PeerView, route_inbound};
+use crate::proto::v1::{Announce, Hello, PROTO_VERSION};
+use crate::store::{Store, StoreError, repo, settings};
+use crate::transfers::{TransferError, TransferService};
+use crate::{Core, CoreConfig, CoreError, CoreEvent, CorePaths, VERSION};
+use serde::Serialize;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::{broadcast, mpsc, watch};
+
+/// How to start a [`NodeTalk`] instance.
+#[derive(Debug, Clone)]
+pub struct NodeTalkConfig {
+    pub paths: CorePaths,
+    /// TCP listen address; `None` = `0.0.0.0:<net.tcp_port setting>`.
+    pub listen: Option<SocketAddr>,
+    /// Broadcast/multicast discovery on the LAN (off in tests).
+    pub lan_discovery: bool,
+    pub clock: Option<SharedClock>,
+}
+
+impl NodeTalkConfig {
+    pub fn new(paths: CorePaths) -> Self {
+        Self {
+            paths,
+            listen: None,
+            lan_discovery: true,
+            clock: None,
+        }
+    }
+}
+
+/// This device as shown in Settings → Profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IdentityInfo {
+    pub peer_id: String,
+    pub fingerprint: String,
+    pub public_key: String,
+    pub safety_code: String,
+    pub nick: String,
+}
+
+/// Error returned to the UI as `{ "kind": …, "message": … }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[error("{message}")]
+pub struct ApiError {
+    pub kind: ApiErrorKind,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum ApiErrorKind {
+    NotTrusted,
+    NotFound,
+    InvalidInput,
+    InvalidState,
+    Io,
+    Storage,
+    Network,
+    Stopped,
+}
+
+impl ApiError {
+    fn new(kind: ApiErrorKind, message: impl ToString) -> Self {
+        Self {
+            kind,
+            message: message.to_string(),
+        }
+    }
+}
+
+impl From<StoreError> for ApiError {
+    fn from(e: StoreError) -> Self {
+        let kind = match e {
+            StoreError::NotFound(_) => ApiErrorKind::NotFound,
+            StoreError::Closed => ApiErrorKind::Stopped,
+            _ => ApiErrorKind::Storage,
+        };
+        Self::new(kind, e)
+    }
+}
+
+impl From<ChatError> for ApiError {
+    fn from(e: ChatError) -> Self {
+        let kind = match &e {
+            ChatError::NotTrusted(_) => ApiErrorKind::NotTrusted,
+            ChatError::Empty => ApiErrorKind::InvalidInput,
+            ChatError::NotFound(_) => ApiErrorKind::NotFound,
+            ChatError::Store(_) => ApiErrorKind::Storage,
+            ChatError::Stopped => ApiErrorKind::Stopped,
+        };
+        Self::new(kind, e)
+    }
+}
+
+impl From<TransferError> for ApiError {
+    fn from(e: TransferError) -> Self {
+        let kind = match &e {
+            TransferError::NotTrusted(_) => ApiErrorKind::NotTrusted,
+            TransferError::Source { .. } | TransferError::Destination { .. } => ApiErrorKind::Io,
+            TransferError::NotFound(_) => ApiErrorKind::NotFound,
+            TransferError::InvalidState(_) => ApiErrorKind::InvalidState,
+            TransferError::Store(_) => ApiErrorKind::Storage,
+            TransferError::Stopped => ApiErrorKind::Stopped,
+        };
+        Self::new(kind, e)
+    }
+}
+
+impl From<PeerError> for ApiError {
+    fn from(e: PeerError) -> Self {
+        let kind = match &e {
+            PeerError::Handshake(_) => ApiErrorKind::Network,
+            PeerError::Store(_) => ApiErrorKind::Storage,
+            PeerError::NotFound(_) => ApiErrorKind::NotFound,
+            PeerError::Stopped => ApiErrorKind::Stopped,
+        };
+        Self::new(kind, e)
+    }
+}
+
+impl From<IdentityError> for ApiError {
+    fn from(e: IdentityError) -> Self {
+        Self::new(ApiErrorKind::Storage, e)
+    }
+}
+
+impl From<CoreError> for ApiError {
+    fn from(e: CoreError) -> Self {
+        Self::new(ApiErrorKind::Io, e)
+    }
+}
+
+/// Settings that must not be changed through the generic setter.
+const PROTECTED_SETTINGS: [&str; 2] = [settings::PEER_ID.name, settings::FINGERPRINT.name];
+
+/// A running NodeTalk node.
+pub struct NodeTalk {
+    core: Core,
+    store: Store,
+    peers: PeerManager,
+    chat: ChatService,
+    transfers: TransferService,
+    discovery: Option<Discovery>,
+    hello: watch::Sender<Hello>,
+    announce: watch::Sender<Announce>,
+    identity: IdentityInfo,
+    tcp_port: u16,
+}
+
+impl NodeTalk {
+    pub async fn start(config: NodeTalkConfig) -> Result<Self, ApiError> {
+        let paths = config.paths.clone();
+        let core = Core::start(CoreConfig::default(), paths.clone()).await?;
+        let store = Store::open(&paths.db_file()).await?;
+        let key_file = paths.identity_key_file();
+        let identity = store
+            .call(move |c| {
+                Identity::load_or_create(c, &key_file)
+                    .map(|(id, _)| id)
+                    .map_err(|e| StoreError::NotFound(e.to_string()))
+            })
+            .await
+            .map_err(|e| ApiError::new(ApiErrorKind::Storage, e))?;
+        let (nick, tcp_port, discovery_port, group, mcast_port, timeout, downloads) = store
+            .call(|c| {
+                Ok((
+                    settings::get(c, &settings::DISPLAY_NAME)?,
+                    settings::get(c, &settings::TCP_PORT)?,
+                    settings::get(c, &settings::DISCOVERY_PORT)?,
+                    settings::get(c, &settings::MULTICAST_GROUP)?,
+                    settings::get(c, &settings::MULTICAST_PORT)?,
+                    settings::get(c, &settings::PEER_TIMEOUT_SECS)?,
+                    settings::get(c, &settings::DOWNLOADS_DIR)?,
+                ))
+            })
+            .await?;
+        let downloads = if downloads.is_empty() {
+            paths.downloads_dir().to_path_buf()
+        } else {
+            PathBuf::from(downloads)
+        };
+        let clock: SharedClock = config.clock.unwrap_or_else(|| Arc::new(SystemClock));
+
+        let (hello, hello_rx) = watch::channel(Hello {
+            proto: PROTO_VERSION,
+            peer_id: identity.peer_id().to_owned(),
+            fingerprint: identity.fingerprint().to_owned(),
+            nick: nick.clone(),
+            app_version: Some(VERSION.to_owned()),
+        });
+        let (discovery_tx, discovery_rx) = mpsc::channel(256);
+        let (inbound_tx, inbound_rx) = mpsc::channel(512);
+        let listen = config
+            .listen
+            .unwrap_or_else(|| SocketAddr::from((Ipv4Addr::UNSPECIFIED, tcp_port)));
+        let (peers, tcp_port) = PeerManager::start(
+            PeerManagerConfig {
+                listen,
+                session: SessionConfig::default(),
+                peer_timeout_secs: timeout,
+                sweep_interval: Duration::from_secs(1),
+            },
+            core.clone(),
+            store.clone(),
+            hello_rx,
+            clock.clone(),
+            discovery_rx,
+            inbound_tx,
+            core.cancellation(),
+        )
+        .await?;
+
+        let (announce, announce_rx) = watch::channel(Announce {
+            proto: PROTO_VERSION,
+            peer_id: identity.peer_id().to_owned(),
+            fingerprint: identity.fingerprint().to_owned(),
+            nick: nick.clone(),
+            tcp_port,
+            ts: 0,
+            app_version: Some(VERSION.to_owned()),
+        });
+        let discovery = if config.lan_discovery {
+            let group = group.parse().unwrap_or(Ipv4Addr::new(239, 255, 42, 99));
+            let cfg = DiscoveryConfig::lan(discovery_port, group, mcast_port);
+            match Discovery::start(cfg, announce_rx, discovery_tx, core.cancellation()).await {
+                Ok(d) => Some(d),
+                Err(e) => {
+                    tracing::warn!(error = %e, "LAN discovery unavailable; manual add still works");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
+        let (chat_rx, xfer_rx) = route_inbound(inbound_rx);
+        let chat = ChatService::start(
+            core.clone(),
+            store.clone(),
+            peers.clone(),
+            clock.clone(),
+            chat_rx,
+        )
+        .await?;
+        let transfers = TransferService::start(
+            core.clone(),
+            store.clone(),
+            peers.clone(),
+            clock,
+            downloads,
+            xfer_rx,
+        )
+        .await?;
+        let identity = IdentityInfo {
+            peer_id: identity.peer_id().to_owned(),
+            fingerprint: identity.fingerprint().to_owned(),
+            public_key: identity.public_key_b64(),
+            safety_code: identity.safety_code(),
+            nick,
+        };
+        tracing::info!(peer_id = %identity.peer_id, tcp_port, "NodeTalk started");
+        Ok(Self {
+            core,
+            store,
+            peers,
+            chat,
+            transfers,
+            discovery,
+            hello,
+            announce,
+            identity,
+            tcp_port,
+        })
+    }
+
+    pub fn identity(&self) -> &IdentityInfo {
+        &self.identity
+    }
+
+    pub fn tcp_port(&self) -> u16 {
+        self.tcp_port
+    }
+
+    pub fn paths(&self) -> &CorePaths {
+        self.core.paths()
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<CoreEvent> {
+        self.core.subscribe()
+    }
+
+    /// Stops all services (sends `bye`, closes sessions).
+    pub async fn shutdown(&self) {
+        self.core.shutdown().await;
+        if let Some(d) = &self.discovery {
+            let _ = tokio::time::timeout(Duration::from_secs(1), d.stopped()).await;
+        }
+    }
+
+    // ------------------------------------------------------------ profile
+
+    pub async fn set_display_name(&self, name: &str) -> Result<(), ApiError> {
+        let name = name.trim().to_owned();
+        if name.is_empty() {
+            return Err(ApiError::new(
+                ApiErrorKind::InvalidInput,
+                "display name is empty",
+            ));
+        }
+        let value = name.clone();
+        self.store
+            .call(move |c| settings::set(c, &settings::DISPLAY_NAME, &value))
+            .await?;
+        self.hello.send_modify(|h| h.nick.clone_from(&name));
+        self.announce.send_modify(|a| a.nick.clone_from(&name));
+        if let Some(d) = &self.discovery {
+            d.announce_now();
+        }
+        Ok(())
+    }
+
+    pub async fn setting(&self, key: &str) -> Result<Option<String>, ApiError> {
+        let key = key.to_owned();
+        Ok(self.store.call(move |c| settings::get_raw(c, &key)).await?)
+    }
+
+    pub async fn set_setting(&self, key: &str, value: &str) -> Result<(), ApiError> {
+        if PROTECTED_SETTINGS.contains(&key) {
+            return Err(ApiError::new(
+                ApiErrorKind::InvalidInput,
+                format!("{key} cannot be changed"),
+            ));
+        }
+        let (key, value) = (key.to_owned(), value.to_owned());
+        Ok(self
+            .store
+            .call(move |c| settings::set_raw(c, &key, &value))
+            .await?)
+    }
+
+    // -------------------------------------------------------------- peers
+
+    pub async fn peers(&self) -> Result<Vec<PeerView>, ApiError> {
+        Ok(self.peers.list().await?)
+    }
+
+    pub async fn set_trust(&self, peer_id: &str, trust: Trust) -> Result<(), ApiError> {
+        Ok(self.peers.set_trust(peer_id, trust).await?)
+    }
+
+    pub async fn rename_peer(&self, peer_id: &str, name: Option<String>) -> Result<(), ApiError> {
+        Ok(self.peers.rename(peer_id, name).await?)
+    }
+
+    pub async fn connect_manual(&self, addr: SocketAddr) -> Result<PeerView, ApiError> {
+        Ok(self.peers.connect_manual(addr).await?)
+    }
+
+    // --------------------------------------------------------------- chat
+
+    pub async fn messages(
+        &self,
+        peer_id: &str,
+        before: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<Message>, ApiError> {
+        let (peer_id, before) = (peer_id.to_owned(), before.map(str::to_owned));
+        Ok(self
+            .store
+            .call(move |c| repo::messages::page(c, &peer_id, before.as_deref(), limit))
+            .await?)
+    }
+
+    pub async fn search(
+        &self,
+        peer_id: Option<&str>,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<Message>, ApiError> {
+        let (peer_id, query) = (peer_id.map(str::to_owned), query.to_owned());
+        Ok(self
+            .store
+            .call(move |c| repo::messages::search(c, peer_id.as_deref(), &query, limit))
+            .await?)
+    }
+
+    pub async fn send_text(&self, peer_id: &str, body: &str) -> Result<Message, ApiError> {
+        Ok(self.chat.send_text(peer_id, body).await?)
+    }
+
+    pub async fn mark_read(&self, peer_id: &str, msg_id: &str) -> Result<(), ApiError> {
+        Ok(self.chat.mark_read(peer_id, msg_id).await?)
+    }
+
+    pub async fn set_typing(&self, peer_id: &str, active: bool) -> Result<(), ApiError> {
+        Ok(self.chat.set_typing(peer_id, active).await?)
+    }
+
+    pub async fn cancel_queued(&self, msg_id: &str) -> Result<bool, ApiError> {
+        Ok(self.chat.cancel_queued(msg_id).await?)
+    }
+
+    // ---------------------------------------------------------- transfers
+
+    pub async fn send_file(&self, peer_id: &str, path: &Path) -> Result<Transfer, ApiError> {
+        Ok(self.transfers.send_file(peer_id, path).await?)
+    }
+
+    pub async fn accept_file(&self, id: &str, dir: Option<PathBuf>) -> Result<Transfer, ApiError> {
+        Ok(self.transfers.accept(id, dir).await?)
+    }
+
+    pub async fn reject_file(&self, id: &str) -> Result<(), ApiError> {
+        Ok(self.transfers.reject(id).await?)
+    }
+
+    pub async fn pause_transfer(&self, id: &str) -> Result<(), ApiError> {
+        Ok(self.transfers.pause(id).await?)
+    }
+
+    pub async fn resume_transfer(&self, id: &str) -> Result<(), ApiError> {
+        Ok(self.transfers.resume(id).await?)
+    }
+
+    pub async fn cancel_transfer(&self, id: &str) -> Result<(), ApiError> {
+        Ok(self.transfers.cancel(id).await?)
+    }
+
+    pub async fn active_transfers(&self) -> Result<Vec<Transfer>, ApiError> {
+        Ok(self.transfers.active().await?)
+    }
+
+    // ------------------------------------------------------------- events
+
+    pub async fn events(&self, limit: u32) -> Result<Vec<Event>, ApiError> {
+        Ok(self
+            .store
+            .call(move |c| repo::events::recent(c, &repo::events::Filter::default(), limit))
+            .await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn error_kinds_map_from_service_errors() {
+        assert_eq!(
+            ApiError::from(ChatError::Empty).kind,
+            ApiErrorKind::InvalidInput
+        );
+        assert_eq!(
+            ApiError::from(TransferError::InvalidState("x".into())).kind,
+            ApiErrorKind::InvalidState
+        );
+        assert_eq!(
+            ApiError::from(PeerError::Stopped).kind,
+            ApiErrorKind::Stopped
+        );
+        assert_eq!(
+            ApiError::from(StoreError::NotFound("m".into())).kind,
+            ApiErrorKind::NotFound
+        );
+        let e = ApiError::from(TransferError::Source {
+            path: "/x".into(),
+            reason: "gone".into(),
+        });
+        assert_eq!(e.kind, ApiErrorKind::Io);
+        assert!(e.to_string().contains("gone"));
+    }
+}

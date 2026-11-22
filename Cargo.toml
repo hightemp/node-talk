@@ -31,6 +31,7 @@ blake2 = "0.11"
 base64 = "0.23"
 hex = "0.4"
 sha2 = "0.11"
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 socket2 = { version = "0.6", features = ["all"] }
 if-addrs = "0.15"
 

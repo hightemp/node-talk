@@ -8,6 +8,7 @@ macro_rules! int_enum {
     ($(#[$m:meta])* $name:ident { $($(#[$vm:meta])* $variant:ident = $code:expr),+ $(,)? }) => {
         $(#[$m])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize)]
+        #[cfg_attr(feature = "specta", derive(specta::Type))]
         #[serde(rename_all = "snake_case")]
         pub enum $name {
             #[default]
@@ -60,6 +61,7 @@ int_enum!(TransferState { Pending = 0, Active = 1, Paused = 2, Done = 3, Failed 
 int_enum!(EventLevel { Info = 0, Warn = 1, Error = 2 });
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Peer {
     pub id: String,
     pub fingerprint: String,
@@ -112,6 +114,7 @@ impl Peer {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Message {
     pub id: String,
     pub peer_id: String,
@@ -127,6 +130,7 @@ pub struct Message {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Transfer {
     pub id: String,
     pub message_id: Option<String>,
@@ -151,6 +155,7 @@ pub struct Transfer {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Event {
     pub id: i64,
     pub ts: i64,
@@ -161,6 +166,7 @@ pub struct Event {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Reaction {
     pub msg_id: String,
     /// `"self"` or the reacting peer's id.
@@ -170,6 +176,7 @@ pub struct Reaction {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Draft {
     pub peer_id: String,
     pub body: String,

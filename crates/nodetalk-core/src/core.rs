@@ -19,6 +19,7 @@ pub struct CoreConfig {}
 
 /// Events published by the core. Grows as services are added.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum CoreEvent {

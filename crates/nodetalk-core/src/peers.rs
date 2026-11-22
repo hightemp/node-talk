@@ -34,6 +34,7 @@ pub struct PeerManagerConfig {
 
 /// A peer as shown to the UI: stored data plus live state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PeerView {
     #[serde(flatten)]
     pub peer: Peer,
@@ -44,6 +45,7 @@ pub struct PeerView {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum TrustReason {
     New,

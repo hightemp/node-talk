@@ -4,6 +4,7 @@
 //! transfer. This crate has no Tauri dependency so it can be tested
 //! headless and reused by `nodetalk-cli` (see `docs/ARCHITECTURE.md`).
 
+pub mod api;
 pub mod chat;
 pub mod clock;
 mod core;
