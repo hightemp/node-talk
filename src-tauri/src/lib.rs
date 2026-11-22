@@ -2,6 +2,7 @@
 //! window, tray). No business logic lives here.
 
 mod commands;
+mod security;
 mod state;
 
 pub use state::{AppState, CoreEventPayload};

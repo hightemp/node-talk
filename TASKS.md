@@ -139,7 +139,7 @@ T-301 is done.
 - [x] **T-602 Typed IPC** _(deps: T-601)_ — `tauri-specta`: all
   commands and events generate `ui/src/lib/ipc/bindings.ts`.
   `pnpm bindings`; CI checks the bindings are current.
-- [ ] **T-603 Capabilities and CSP** _(deps: T-601)_ — minimal
+- [x] **T-603 Capabilities and CSP** _(deps: T-601)_ — minimal
   permissions per window, strict CSP, scoped FS (downloads folder and
   data dir), no remote URLs.
 - [ ] **T-604 Window and custom titlebar (backend)** _(deps: T-601)_ —

@@ -145,7 +145,7 @@ M7/M8). T-301 выполнена.
 - [x] **T-602 Типизированный IPC** _(deps: T-601)_ — `tauri-specta`:
   все команды и события генерируют `ui/src/lib/ipc/bindings.ts`.
   Команда `pnpm bindings`, CI проверяет, что bindings актуальны.
-- [ ] **T-603 Capabilities и CSP** _(deps: T-601)_ — минимальный набор
+- [x] **T-603 Capabilities и CSP** _(deps: T-601)_ — минимальный набор
   permissions для каждого окна, строгий CSP, scoped FS (папка загрузок
   и каталог данных), запрет удалённых URL.
 - [ ] **T-604 Окно и кастомный titlebar (бэкенд)** _(deps: T-601)_ —
