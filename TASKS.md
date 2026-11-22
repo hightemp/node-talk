@@ -79,9 +79,9 @@ T-301 is done.
   FTS search with LIKE fallback), Transfers, Events, Settings (typed
   keys compatible with 0.1.x), Reactions, Drafts. Prepared statements
   only. CRUD tests.
-- [ ] **T-504 Identity** _(deps: T-503)_ — generate `peer_id`, legacy
+- [x] **T-504 Identity** _(deps: T-503)_ — generate `peer_id`, legacy
   `fingerprint`, X25519 key (`identity.key`, mode 0600), safety code
-  (BLAKE2s → 12×5 digits). Persistence tests.
+  (BLAKE2b-512 → 12×5 digits). Persistence tests.
 - [x] **T-505 Protocol v1 codec** _(deps: T-501)_ —
   `tokio_util::codec` for `u32|u8|payload` frames, 1 MiB cap, serde for
   all v1 messages with field names as in the 0.1.9 code. Golden tests on

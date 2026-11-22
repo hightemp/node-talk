@@ -141,7 +141,8 @@ errors.
   (v2). The legacy `fingerprint` (32 random bytes, hex) is kept for v1
   peers. When importing from 0.1.x, `peer_id` and `fingerprint` are
   carried over unchanged.
-- FR-I2: **Safety code**: 12 groups of 5 digits from BLAKE2s(pk),
+- FR-I2: **Safety code**: 12 groups of 5 digits from BLAKE2b-512(pk)
+  (12 big-endian 5-byte chunks, each mod 100 000),
   shown on the peer card and in the trust dialog. For v1 peers, the hex
   fingerprint is shown.
 - FR-I3: Chat and files are unavailable until the user explicitly
