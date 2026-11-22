@@ -18,6 +18,7 @@
     "core:window:allow-is-focused",
     "core:window:allow-theme",
     "dialog:allow-open",
-    "clipboard-manager:allow-write-text"
+    "clipboard-manager:allow-write-text",
+    "clipboard-manager:allow-read-text"
   ]
 }

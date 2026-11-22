@@ -26,5 +26,10 @@
 	"common.increase": "Increase",
 	"common.decrease": "Decrease",
 	"common.dismiss": "Dismiss",
-	"common.close": "Close"
+	"common.close": "Close",
+	"input.cut": "Cut",
+	"input.copy": "Copy",
+	"input.paste": "Paste",
+	"input.select_all": "Select all",
+	"input.menu": "Text actions"
 }

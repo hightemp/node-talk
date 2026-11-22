@@ -28,5 +28,10 @@
 	"common.increase": "Увеличить",
 	"common.decrease": "Уменьшить",
 	"common.dismiss": "Скрыть",
-	"common.close": "Закрыть"
+	"common.close": "Закрыть",
+	"input.cut": "Вырезать",
+	"input.copy": "Копировать",
+	"input.paste": "Вставить",
+	"input.select_all": "Выделить всё",
+	"input.menu": "Действия с текстом"
 }

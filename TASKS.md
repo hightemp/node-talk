@@ -211,7 +211,7 @@ T-301 is done.
   scrollbars; virtualization with variable heights and reverse order
   (chat sticks to the bottom, loads upward while keeping position).
   Benchmark with 100k items.
-- [ ] **T-707 Browser UI suppression (frontend)** _(deps: T-705)_ —
+- [x] **T-707 Browser UI suppression (frontend)** _(deps: T-705)_ —
   global `contextmenu` → own menus, input context menu, block
   Ctrl+wheel/pinch/F5/Ctrl+R/Ctrl+P/browser Ctrl+F, `user-select` only
   where needed, styled `::selection`/`caret-color`/`:focus-visible`,

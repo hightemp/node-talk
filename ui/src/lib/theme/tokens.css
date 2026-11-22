@@ -95,6 +95,23 @@ body {
 
 body {
 	overflow: hidden;
+	overscroll-behavior: none;
+	/* App chrome is not text: only fields and .selectable content select (FR-U4). */
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable='true'],
+.selectable {
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+img,
+a {
+	-webkit-user-drag: none;
 }
 
 ::selection {

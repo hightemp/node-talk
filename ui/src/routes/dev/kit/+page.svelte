@@ -22,7 +22,6 @@
 		Switch,
 		Tabs,
 		Textarea,
-		Toaster,
 		toasts,
 		type MenuEntry
 	} from '#lib/ui/index.ts';
@@ -157,7 +156,6 @@
 			</Button>{/snippet}
 	</Dialog>
 	<Dialog bind:open={sheet} variant="sheet" title="Peer info"><p>Side panel</p></Dialog>
-	<Toaster />
 </main>
 
 <style>
