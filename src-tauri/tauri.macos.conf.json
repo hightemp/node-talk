@@ -20,7 +20,10 @@
         "trafficLightPosition": {
           "x": 16,
           "y": 20
-        }
+        },
+        "zoomHotkeysEnabled": false,
+        "dragDropEnabled": true,
+        "allowLinkPreview": false
       }
     ]
   }

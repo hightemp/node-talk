@@ -452,6 +452,10 @@ impl NodeTalk {
         Ok(self.transfers.cancel(id).await?)
     }
 
+    pub async fn transfer(&self, id: &str) -> Result<Option<Transfer>, ApiError> {
+        Ok(self.transfers.get(id).await?)
+    }
+
     pub async fn active_transfers(&self) -> Result<Vec<Transfer>, ApiError> {
         Ok(self.transfers.active().await?)
     }

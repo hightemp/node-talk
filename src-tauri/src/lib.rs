@@ -2,7 +2,9 @@
 //! window, tray). No business logic lives here.
 
 mod commands;
+mod external;
 mod notify;
+mod platform;
 mod security;
 mod state;
 mod tray;
@@ -52,6 +54,9 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::window_ready,
             commands::autostart_enabled,
             commands::set_autostart,
+            commands::open_transfer,
+            commands::reveal_transfer,
+            commands::open_url,
         ])
         .events(collect_events![CoreEventPayload])
         .error_handling(ErrorHandlingMode::Result)
@@ -102,6 +107,10 @@ pub fn run() {
             Some(vec!["--minimized"]),
         ));
     app.plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(navigation_guard())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
@@ -236,6 +245,26 @@ fn on_main_window_event(app: &tauri::AppHandle, event: &tauri::WindowEvent) {
         }
         _ => {}
     }
+}
+
+/// Keeps the main WebView on the app origin (T-610); links open through
+/// the `open_url` command instead.
+#[cfg(not(test))]
+fn navigation_guard() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    let dev = if cfg!(debug_assertions) {
+        url::Url::parse("http://localhost:5173/").ok()
+    } else {
+        None
+    };
+    tauri::plugin::Builder::new("navigation-guard")
+        .on_navigation(move |_, url| {
+            let allowed = external::navigation_allowed(url, dev.as_ref());
+            if !allowed {
+                tracing::warn!(%url, "blocked navigation");
+            }
+            allowed
+        })
+        .build()
 }
 
 /// Keeps the non-blocking log writer alive for the app's lifetime.

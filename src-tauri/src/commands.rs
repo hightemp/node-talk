@@ -333,6 +333,57 @@ pub fn set_autostart(app: tauri::AppHandle<crate::AppRuntime>, enabled: bool) ->
     }
 }
 
+// --------------------------------------------------------------- external
+
+async fn transfer_path(state: &AppState, id: &str) -> Result<PathBuf> {
+    let t =
+        state.node.transfer(id).await?.ok_or_else(|| {
+            ApiError::new(ApiErrorKind::NotFound, format!("unknown transfer {id}"))
+        })?;
+    let path = PathBuf::from(&t.local_path);
+    if !path.exists() {
+        return Err(ApiError::new(
+            ApiErrorKind::NotFound,
+            format!("file is gone: {}", path.display()),
+        ));
+    }
+    Ok(path)
+}
+
+/// Opens a transferred file with its default application. Only files of
+/// known transfers can be opened, never arbitrary paths from the UI.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_transfer(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<()> {
+    let path = transfer_path(&state, &id).await?;
+    crate::platform::open_path(&app, &path).map_err(|e| ApiError::new(ApiErrorKind::Io, e))
+}
+
+/// Shows a transferred file in the system file manager.
+#[tauri::command]
+#[specta::specta]
+pub async fn reveal_transfer(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<()> {
+    let path = transfer_path(&state, &id).await?;
+    crate::platform::reveal_path(&app, &path).map_err(|e| ApiError::new(ApiErrorKind::Io, e))
+}
+
+/// Opens an http(s)/mailto link from a message in the default handler.
+#[tauri::command]
+#[specta::specta]
+pub fn open_url(app: tauri::AppHandle<crate::AppRuntime>, url: String) -> Result<()> {
+    let url = crate::external::validate_external_url(&url)
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidInput, e))?;
+    crate::platform::open_url(&app, url.as_str()).map_err(|e| ApiError::new(ApiErrorKind::Io, e))
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{AppState, specta_builder};
@@ -484,6 +535,30 @@ mod tests {
         .unwrap_err();
         assert_eq!(err["kind"], "invalid_input");
         invoke(&w, "window_ready", serde_json::json!({})).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn external_commands_validate_before_opening() {
+        let dir = temp("nt-app-external");
+        let (_app, w) = app(&dir);
+        let err = invoke(
+            &w,
+            "open_url",
+            serde_json::json!({ "url": "file:///etc/passwd" }),
+        )
+        .unwrap_err();
+        assert_eq!(err["kind"], "invalid_input");
+        let err = invoke(&w, "open_transfer", serde_json::json!({ "id": "nope" })).unwrap_err();
+        assert_eq!(err["kind"], "not_found");
+        let err = invoke(&w, "reveal_transfer", serde_json::json!({ "id": "nope" })).unwrap_err();
+        assert_eq!(err["kind"], "not_found");
+        invoke(
+            &w,
+            "open_url",
+            serde_json::json!({ "url": "https://example.org" }),
+        )
+        .unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }
 

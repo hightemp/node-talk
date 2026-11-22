@@ -169,13 +169,26 @@ M7/M8). T-301 выполнена.
 - [x] **T-608 Single instance и автозапуск** _(deps: T-601)_ —
   `tauri-plugin-single-instance` (фокус существующего окна),
   `tauri-plugin-autostart`, «запуск свёрнутым».
-- [ ] **T-609 Прочие плагины** _(deps: T-603)_ — `dialog` (выбор
+- [x] **T-609 Прочие плагины** _(deps: T-603)_ — `dialog` (выбор
   файлов/папок), `opener` (открыть файл/папку/ссылку), `clipboard-
   manager` (текст и изображения), `os`, drag&drop-события окна в ядро.
-- [ ] **T-610 Блокировка браузерного поведения (бэкенд)**
+  _Сделано: диалог и запись в буфер через JS с явными разрешениями;
+  открытие файлов и ссылок только через `open_transfer` /
+  `reveal_transfer` / `open_url` (известные передачи, http(s)/mailto).
+  Плагин os не понадобился (`app_info` сообщает платформу)._
+- [x] **T-610 Блокировка браузерного поведения (бэкенд)**
   _(deps: T-604)_ — DevTools только в debug, отключены встроенные
   горячие клавиши WebView2 (`AreBrowserAcceleratorKeysEnabled=false`),
   zoom, swipe-навигация. Брошенные файлы не открываются в WebView.
+  _Сделано: защита навигации (origin приложения + dev-сервер в debug),
+  зум горячими клавишами выключен, drag-drop как события, без превью
+  ссылок, DevTools только в debug; закреплено тестами. Горячие клавиши
+  WebView2 — см. T-611._
+- [ ] **T-611 Горячие клавиши браузера WebView2** _(deps: T-610, Windows CI)_ —
+  выставить `AreBrowserAcceleratorKeysEnabled=false` через `with_webview`
+  (`ICoreWebView2Settings3`) как дополнительную защиту; проверить в
+  Windows CI. До тех пор их подавляет JS-слой (T-707) через
+  `preventDefault`, который WebView2 учитывает.
 
 ## M7 — UI-фундамент (`ui/`)
 

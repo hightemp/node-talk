@@ -23,7 +23,10 @@
         "center": true,
         "visible": false,
         "decorations": false,
-        "backgroundColor": "#16181c"
+        "backgroundColor": "#16181c",
+        "zoomHotkeysEnabled": false,
+        "dragDropEnabled": true,
+        "allowLinkPreview": false
       }
     ],
     "security": {

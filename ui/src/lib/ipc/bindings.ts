@@ -46,6 +46,15 @@ export const commands = {
 	/**  Whether NodeTalk starts with the OS (desktop only; `false` on mobile). */
 	autostartEnabled: (options?: InvokeOptions) => typedError<boolean, ApiError>(__TAURI_INVOKE("autostart_enabled", undefined, options)),
 	setAutostart: (enabled: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_autostart", { enabled }, options)),
+	/**
+	 *  Opens a transferred file with its default application. Only files of
+	 *  known transfers can be opened, never arbitrary paths from the UI.
+	 */
+	openTransfer: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("open_transfer", { id }, options)),
+	/**  Shows a transferred file in the system file manager. */
+	revealTransfer: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("reveal_transfer", { id }, options)),
+	/**  Opens an http(s)/mailto link from a message in the default handler. */
+	openUrl: (url: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("open_url", { url }, options)),
 };
 
 /** Events */

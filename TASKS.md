@@ -163,13 +163,25 @@ T-301 is done.
 - [x] **T-608 Single instance and autostart** _(deps: T-601)_ —
   `tauri-plugin-single-instance` (focus the existing window),
   `tauri-plugin-autostart`, "start minimized".
-- [ ] **T-609 Other plugins** _(deps: T-603)_ — `dialog` (file/folder
+- [x] **T-609 Other plugins** _(deps: T-603)_ — `dialog` (file/folder
   pickers), `opener` (open file/folder/link), `clipboard-manager` (text
   and images), `os`, window drag-drop events into the core.
-- [ ] **T-610 Browser behavior lockdown (backend)** _(deps: T-604)_ —
+  _Done: dialog + clipboard write via JS with explicit permissions;
+  opening files/links only through `open_transfer` / `reveal_transfer` /
+  `open_url` (known transfers, http(s)/mailto). The os plugin was not
+  needed (`app_info` reports the platform)._
+- [x] **T-610 Browser behavior lockdown (backend)** _(deps: T-604)_ —
   DevTools in debug only; WebView2 browser accelerator keys disabled
   (`AreBrowserAcceleratorKeysEnabled=false`), zoom and swipe navigation
   disabled. Dropped files never open in the WebView.
+  _Done: navigation guard (app origin + dev server in debug), zoom
+  hotkeys off, drag-drop as events, no link preview, devtools debug-only;
+  locked by tests. WebView2 accelerator keys: see T-611._
+- [ ] **T-611 WebView2 browser accelerator keys** _(deps: T-610, Windows CI)_ —
+  set `AreBrowserAcceleratorKeysEnabled=false` via `with_webview`
+  (`ICoreWebView2Settings3`) as defense in depth; verify on Windows CI.
+  Until then the JS layer (T-707) suppresses them with `preventDefault`,
+  which WebView2 honours.
 
 ## M7 — UI foundation (`ui/`)
 

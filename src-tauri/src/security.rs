@@ -71,4 +71,32 @@ mod tests {
         assert!(!all.contains('*'), "no wildcards");
         assert_eq!(conf["app"]["security"]["freezePrototype"], true);
     }
+
+    #[test]
+    fn browser_behaviour_is_locked_down() {
+        for file in ["tauri.conf.json", "tauri.macos.conf.json"] {
+            let w = &read(file)["app"]["windows"][0];
+            assert_eq!(
+                w["zoomHotkeysEnabled"], false,
+                "{file}: app zoom is a setting, not ctrl+wheel"
+            );
+            assert_eq!(
+                w["dragDropEnabled"], true,
+                "{file}: drops become events, never navigations"
+            );
+            assert_eq!(w["allowLinkPreview"], false, "{file}");
+            assert!(
+                w.get("devtools").is_none_or(|v| v == false),
+                "{file}: no devtools override"
+            );
+        }
+        let manifest = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"),
+        )
+        .unwrap();
+        assert!(
+            !manifest.contains("\"devtools\""),
+            "devtools feature would ship the inspector in release builds"
+        );
+    }
 }
