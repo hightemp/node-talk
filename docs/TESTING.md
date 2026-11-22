@@ -28,6 +28,18 @@ Where tests live:
 | UI components | `ui/src/**/*.svelte.spec.ts` | Vitest browser mode (Chromium) |
 | Repo scripts | `scripts/tests/*.test.mjs` | `node --test` |
 
+Interop with NodeTalk 0.1.x runs the real Qt networking stack through a
+headless peer (`legacy/qt/tools/qt_peer.cpp`):
+
+```bash
+cmake -S legacy/qt -B legacy/qt/build -DNODETALK_BUILD_TOOLS=ON
+cmake --build legacy/qt/build --target qt_peer
+NODETALK_QT_PEER=legacy/qt/build/qt_peer cargo test -p nodetalk-core --test interop_qt -- --ignored
+```
+
+Golden v1 fixtures and the 0.1.9 database fixture are regenerated with the
+`dump_v1_fixtures` / `dump_v1_db` tools from the same build.
+
 Gotcha: a `beforeEach(() => mock.mockReset())` arrow returns the mock,
 which Vitest treats as a teardown hook and calls. Use a block body.
 

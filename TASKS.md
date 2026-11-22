@@ -126,7 +126,7 @@ T-301 is done.
 - [x] **T-513 `nodetalk-cli` test peer** _(deps: T-512)_ — headless
   binary (`crates/nodetalk-cli`): announces, auto-trust via a flag, echo
   messages, receives files. Used by the interop and Android tests.
-- [ ] **T-514 0.1.x interop in CI** _(deps: T-513, T-402)_ — CI builds
+- [x] **T-514 0.1.x interop in CI** _(deps: T-513, T-402)_ — CI builds
   legacy; scenario: text and file in both directions, pause/resume.
   Required job.
 

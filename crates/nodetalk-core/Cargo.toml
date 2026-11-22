@@ -41,3 +41,4 @@ specta = ["dep:specta"]
 
 [dev-dependencies]
 proptest.workspace = true
+tokio = { workspace = true, features = ["process"] }
