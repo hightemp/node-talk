@@ -82,11 +82,15 @@ T-301 is done.
 - [ ] **T-504 Identity** _(deps: T-503)_ — generate `peer_id`, legacy
   `fingerprint`, X25519 key (`identity.key`, mode 0600), safety code
   (BLAKE2s → 12×5 digits). Persistence tests.
-- [ ] **T-505 Protocol v1 codec** _(deps: T-501)_ —
+- [x] **T-505 Protocol v1 codec** _(deps: T-501)_ —
   `tokio_util::codec` for `u32|u8|payload` frames, 1 MiB cap, serde for
   all v1 messages with field names as in the 0.1.9 code. Golden tests on
   byte fixtures captured from 0.1.9. Fuzz target (`cargo fuzz`) for the
   decoder.
+  _Done: fixtures are dumped by `legacy/qt/tools/dump_v1_fixtures.cpp`
+  (`-DNODETALK_BUILD_TOOLS=ON`) into `crates/nodetalk-core/tests/fixtures/v1`;
+  encoding is byte-identical to 0.1.9. Decoder robustness is covered by
+  proptest on stable; a nightly `cargo fuzz` target is T-B05._
 - [ ] **T-506 Discovery** _(deps: T-505, T-504)_ — `socket2`: broadcast
   + multicast, reuse addr, interface selection, announce every 5 s, bye
   (`subtype:"bye"`), drop own packets (peer_id and fingerprint), peer
@@ -273,7 +277,8 @@ T-301 is done.
 ## M9 — Protocol v2 and new features
 
 - [ ] **T-901 v2 specification** _(deps: T-505)_ — `docs/PROTOCOL.md`:
-  fix v1 (`fingerprint`, `subtype:"bye"`, `app_version`), add the v2
+  fix v1 (`fingerprint`, `subtype:"bye"`, `app_version`, the frame
+  length covers the payload only — not the kind byte), add the v2
   section (PRD §7.2–7.4), handshake diagrams, and test vectors.
 - [ ] **T-902 Noise upgrade** _(deps: T-901, T-507)_ — `snow`,
   negotiation inside hello, XX handshake in `0x03` frames, `0x04` record
@@ -428,6 +433,7 @@ T-301 is done.
 - [ ] **T-B02 Group chats** — design on top of protocol v2.
 - [ ] **T-B03 Add peer by QR code** (Android).
 - [ ] **T-B04 OS keychain for the identity key**.
+- [ ] **T-B05 `cargo fuzz` targets** for the v1/v2 decoders (nightly CI job).
 
 ## Maintenance
 

@@ -86,11 +86,15 @@ M7/M8). T-301 выполнена.
 - [ ] **T-504 Идентичность** _(deps: T-503)_ — генерация `peer_id`,
   legacy `fingerprint`, X25519-ключа (`identity.key`, права 0600),
   код безопасности (BLAKE2s → 12×5 цифр). Тесты на сохранение.
-- [ ] **T-505 Протокол v1: кодек** _(deps: T-501)_ —
+- [x] **T-505 Протокол v1: кодек** _(deps: T-501)_ —
   `tokio_util::codec` для фреймов `u32|u8|payload`, лимит 1 МиБ, serde
   для всех v1-сообщений с полями как в коде 0.1.9. Golden-тесты на
   байтовых фикстурах, снятых с 0.1.9. Fuzz-цель (`cargo fuzz`) для
   декодера.
+  _Сделано: фикстуры снимает `legacy/qt/tools/dump_v1_fixtures.cpp`
+  (`-DNODETALK_BUILD_TOOLS=ON`) в `crates/nodetalk-core/tests/fixtures/v1`;
+  кодирование побайтно совпадает с 0.1.9. Устойчивость декодера покрыта
+  proptest на stable; nightly-цель `cargo fuzz` — T-B05._
 - [ ] **T-506 Discovery** _(deps: T-505, T-504)_ — `socket2`:
   broadcast + multicast, reuse addr, выбор интерфейсов, announce каждые
   5 с, bye (`subtype:"bye"`), отбрасывание своих пакетов (peer_id и
@@ -285,7 +289,8 @@ M7/M8). T-301 выполнена.
 ## M9 — Протокол v2 и новые функции
 
 - [ ] **T-901 Спецификация v2** _(deps: T-505)_ — `docs/PROTOCOL.md`:
-  исправить v1 (`fingerprint`, `subtype:"bye"`, `app_version`),
+  исправить v1 (`fingerprint`, `subtype:"bye"`, `app_version`, длина
+  кадра считает только payload, без байта типа),
   добавить раздел v2 (PRD §7.2–7.4), диаграммы рукопожатия и
   тестовые векторы.
 - [ ] **T-902 Noise-апгрейд** _(deps: T-901, T-507)_ — `snow`,
@@ -444,6 +449,7 @@ M7/M8). T-301 выполнена.
 - [ ] **T-B02 Групповые чаты** — дизайн поверх протокола v2.
 - [ ] **T-B03 Добавление пира по QR-коду** (Android).
 - [ ] **T-B04 Хранилище ключей ОС для ключа идентичности**.
+- [ ] **T-B05 Цели `cargo fuzz`** для декодеров v1/v2 (nightly-job в CI).
 
 ## Maintenance
 

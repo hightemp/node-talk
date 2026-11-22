@@ -545,8 +545,8 @@
 ### 7.1 v1 (заморожен)
 Описание — [docs/PROTOCOL.md](docs/PROTOCOL.md) (требует исправления:
 поле там названо `fp`, а должно быть `fingerprint`, и bye должен
-описываться как `subtype:"bye"`). Фрейм: `u32 BE длина | u8 тип |
-payload`, `0x01` JSON, `0x02` BIN, максимум 1 МиБ. Сообщения: `hello`,
+описываться как `subtype:"bye"`). Фрейм: `u32 BE длина payload | u8 тип |
+payload` (длина не включает байт типа), `0x01` JSON, `0x02` BIN, максимум 1 МиБ. Сообщения: `hello`,
 `hello_ack`, `bye`, `text`, `text_ack`, `typing`, `file_offer`,
 `file_accept`, `file_reject`, `file_chunk_req`, `file_chunk_meta` +
 BIN, `file_pause`, `file_resume`, `file_complete`.

@@ -26,6 +26,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 option(NODETALK_BUILD_TESTS "Build NodeTalk test suite" ON)
+option(NODETALK_BUILD_TOOLS "Build developer tools (protocol fixture dumper)" OFF)
 
 # ---------------------------------------------------------------------------
 # Qt 6
@@ -262,3 +263,9 @@ if(NODETALK_BUILD_TESTS)
 endif()
 
 message(STATUS "NodeTalk version: ${NODETALK_VERSION_FULL}")
+
+# Developer tools: golden protocol-v1 fixtures for the Rust core (T-505).
+if(NODETALK_BUILD_TOOLS)
+    qt_add_executable(dump_v1_fixtures tools/dump_v1_fixtures.cpp)
+    target_link_libraries(dump_v1_fixtures PRIVATE nodetalk_core)
+endif()

@@ -523,8 +523,8 @@ immediately; there is no "Save" button.
 ### 7.1 v1 (frozen)
 Described in [docs/PROTOCOL.md](docs/PROTOCOL.md). That document needs
 fixing: it names the field `fp` instead of `fingerprint`, and bye
-should be described as `subtype:"bye"`. Frame: `u32 BE length | u8 type
-| payload`, `0x01` JSON, `0x02` BIN, max 1 MiB. Messages: `hello`,
+should be described as `subtype:"bye"`. Frame: `u32 BE payload length | u8 type
+| payload` (the length does not include the type byte), `0x01` JSON, `0x02` BIN, max 1 MiB. Messages: `hello`,
 `hello_ack`, `bye`, `text`, `text_ack`, `typing`, `file_offer`,
 `file_accept`, `file_reject`, `file_chunk_req`, `file_chunk_meta` + BIN,
 `file_pause`, `file_resume`, `file_complete`.

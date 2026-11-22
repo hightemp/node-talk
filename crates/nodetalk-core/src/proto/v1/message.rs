@@ -1,0 +1,288 @@
+//! JSON control messages (PRD §7.1). Field names and defaults mirror the
+//! 0.1.9 call sites in `legacy/qt/src/net/*.cpp`; missing optional fields
+//! fall back to the same defaults Qt uses (`toString()` → "", `toInt()` → 0).
+
+use super::{PROTO_VERSION, lenient, to_qt_json};
+use crate::proto::ProtoError;
+use serde::{Deserialize, Serialize};
+
+fn default_proto() -> u32 {
+    PROTO_VERSION
+}
+
+fn default_chunk_size() -> u32 {
+    65_536
+}
+
+/// `hello` / `hello_ack` payload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hello {
+    #[serde(default = "default_proto", deserialize_with = "lenient::u32")]
+    pub proto: u32,
+    pub peer_id: String,
+    #[serde(default)]
+    pub fingerprint: String,
+    #[serde(default)]
+    pub nick: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_version: Option<String>,
+}
+
+/// `file_offer` payload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileOffer {
+    pub xfer_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(deserialize_with = "lenient::u64")]
+    pub size: u64,
+    #[serde(default)]
+    pub mime: String,
+    #[serde(default)]
+    pub sha256: String,
+    #[serde(default = "default_chunk_size", deserialize_with = "lenient::u32")]
+    pub chunk_size: u32,
+    #[serde(default, deserialize_with = "lenient::u64")]
+    pub chunks: u64,
+}
+
+/// `text_ack.status`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextAckStatus {
+    Delivered,
+    Read,
+    /// Any other status string (ignored by 0.1.9).
+    #[serde(other)]
+    Unknown,
+}
+
+/// A v1 JSON control message, tagged by its `"type"` field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Message {
+    Hello(Hello),
+    HelloAck(Hello),
+    Bye {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
+    Text {
+        msg_id: String,
+        #[serde(default, deserialize_with = "lenient::i64")]
+        ts: i64,
+        #[serde(default)]
+        body: String,
+    },
+    TextAck {
+        msg_id: String,
+        status: TextAckStatus,
+    },
+    Typing {
+        #[serde(default)]
+        active: bool,
+    },
+    FileOffer(FileOffer),
+    FileAccept {
+        xfer_id: String,
+        #[serde(default, deserialize_with = "lenient::u64")]
+        resume_offset: u64,
+    },
+    FileReject {
+        xfer_id: String,
+        #[serde(default)]
+        reason: String,
+    },
+    FileChunkReq {
+        xfer_id: String,
+        #[serde(deserialize_with = "lenient::u64")]
+        index: u64,
+    },
+    FileChunkMeta {
+        xfer_id: String,
+        #[serde(deserialize_with = "lenient::u64")]
+        index: u64,
+        #[serde(deserialize_with = "lenient::u32")]
+        size: u32,
+    },
+    FilePause {
+        xfer_id: String,
+    },
+    FileResume {
+        xfer_id: String,
+    },
+    FileComplete {
+        xfer_id: String,
+        #[serde(default)]
+        ok: bool,
+        #[serde(default)]
+        sha256_ok: bool,
+    },
+    /// A message type this version does not know. Ignored, for forward
+    /// compatibility (v2 peers may send new types).
+    #[serde(other)]
+    Unknown,
+}
+
+impl Message {
+    /// Parses a JSON frame payload. Unknown fields are ignored.
+    pub fn from_json(payload: &[u8]) -> Result<Self, ProtoError> {
+        Ok(serde_json::from_slice(payload)?)
+    }
+
+    /// Serializes like 0.1.9: compact JSON with sorted keys.
+    ///
+    /// # Panics
+    /// Never for well-formed messages; `Unknown` cannot be sent.
+    pub fn to_json(&self) -> Vec<u8> {
+        assert!(
+            !matches!(self, Self::Unknown),
+            "cannot encode an unknown message"
+        );
+        to_qt_json(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(json: &str) -> Result<Message, ProtoError> {
+        Message::from_json(json.as_bytes())
+    }
+
+    #[test]
+    fn unknown_types_are_tolerated() {
+        assert_eq!(
+            parse(r#"{"type":"msg_edit","msg_id":"m","body":"x"}"#).unwrap(),
+            Message::Unknown
+        );
+    }
+
+    #[test]
+    fn missing_type_and_malformed_json_are_errors() {
+        assert!(matches!(
+            parse(r#"{"msg_id":"m"}"#),
+            Err(ProtoError::Json(_))
+        ));
+        assert!(matches!(parse("{not json"), Err(ProtoError::Json(_))));
+        assert!(matches!(parse("[]"), Err(ProtoError::Json(_))));
+    }
+
+    #[test]
+    fn required_ids_must_be_present() {
+        assert!(parse(r#"{"type":"text","body":"hi"}"#).is_err());
+        assert!(parse(r#"{"type":"file_pause"}"#).is_err());
+        assert!(parse(r#"{"type":"hello","nick":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn integral_doubles_are_accepted_for_numbers() {
+        let m = parse(r#"{"type":"file_accept","xfer_id":"x","resume_offset":1048576.0}"#).unwrap();
+        assert_eq!(
+            m,
+            Message::FileAccept {
+                xfer_id: "x".into(),
+                resume_offset: 1_048_576
+            }
+        );
+        let m = parse(r#"{"type":"text","msg_id":"m","ts":1.7369e9,"body":""}"#).unwrap();
+        assert_eq!(
+            m,
+            Message::Text {
+                msg_id: "m".into(),
+                ts: 1_736_900_000,
+                body: String::new()
+            }
+        );
+    }
+
+    #[test]
+    fn fractional_negative_or_overflowing_numbers_are_rejected() {
+        assert!(parse(r#"{"type":"file_chunk_req","xfer_id":"x","index":1.5}"#).is_err());
+        assert!(parse(r#"{"type":"file_chunk_req","xfer_id":"x","index":-1}"#).is_err());
+        assert!(
+            parse(r#"{"type":"file_chunk_meta","xfer_id":"x","index":1,"size":4294967296}"#)
+                .is_err()
+        );
+        assert!(parse(r#"{"type":"file_chunk_req","xfer_id":"x","index":"1"}"#).is_err());
+        assert!(parse(r#"{"type":"text","msg_id":"m","ts":1e30}"#).is_err());
+        assert!(parse(r#"{"type":"text","msg_id":"m","ts":18446744073709551615}"#).is_err());
+    }
+
+    #[test]
+    fn negative_timestamps_are_valid_integers() {
+        let m = parse(r#"{"type":"text","msg_id":"m","ts":-5}"#).unwrap();
+        assert_eq!(
+            m,
+            Message::Text {
+                msg_id: "m".into(),
+                ts: -5,
+                body: String::new()
+            }
+        );
+    }
+
+    #[test]
+    fn optional_fields_fall_back_to_qt_defaults() {
+        let m = parse(r#"{"type":"hello","peer_id":"p"}"#).unwrap();
+        assert_eq!(
+            m,
+            Message::Hello(Hello {
+                proto: 1,
+                peer_id: "p".into(),
+                fingerprint: String::new(),
+                nick: String::new(),
+                app_version: None,
+            })
+        );
+        let m = parse(r#"{"type":"file_offer","xfer_id":"x","size":10}"#).unwrap();
+        let Message::FileOffer(offer) = m else {
+            panic!("expected offer")
+        };
+        assert_eq!((offer.chunk_size, offer.chunks), (65_536, 0));
+        assert_eq!(
+            parse(r#"{"type":"typing"}"#).unwrap(),
+            Message::Typing { active: false }
+        );
+    }
+
+    #[test]
+    fn extra_fields_from_newer_peers_are_ignored() {
+        let m = parse(
+            r#"{"type":"hello","peer_id":"p","proto":1,"proto_max":2,"pk":"abc","caps":["noise"]}"#,
+        )
+        .unwrap();
+        assert!(matches!(m, Message::Hello(h) if h.peer_id == "p"));
+    }
+
+    #[test]
+    fn unknown_ack_status_is_tolerated() {
+        let m = parse(r#"{"type":"text_ack","msg_id":"m","status":"seen"}"#).unwrap();
+        assert_eq!(
+            m,
+            Message::TextAck {
+                msg_id: "m".into(),
+                status: TextAckStatus::Unknown
+            }
+        );
+    }
+
+    #[test]
+    fn bye_with_reason_round_trips() {
+        let m = Message::Bye {
+            reason: Some("proto_unsupported".into()),
+        };
+        assert_eq!(
+            m.to_json(),
+            br#"{"reason":"proto_unsupported","type":"bye"}"#
+        );
+        assert_eq!(Message::from_json(&m.to_json()).unwrap(), m);
+    }
+
+    #[test]
+    #[should_panic(expected = "cannot encode an unknown message")]
+    fn unknown_cannot_be_encoded() {
+        let _ = Message::Unknown.to_json();
+    }
+}
