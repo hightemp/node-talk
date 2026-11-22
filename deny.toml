@@ -10,6 +10,10 @@ ignore = [
     { id = "RUSTSEC-2024-0370", reason = "proc-macro-error via gtk-rs 0.18 (tauri)" },
     # Compile-time macro crate pulled in by specta; unmaintained, no vulnerability.
     { id = "RUSTSEC-2024-0436", reason = "paste via specta (build-time only)" },
+    # Linux D-Bus stack of tauri-plugin-single-instance (zbus 5); unmaintained notices, no vulnerability.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant via zbus (single-instance)" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names via zbus (single-instance)" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via zbus (single-instance)" },
 ]
 
 [licenses]
