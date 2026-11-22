@@ -132,11 +132,11 @@ T-301 is done.
 
 ## M6 — Tauri shell (`src-tauri`)
 
-- [ ] **T-601 Core integration** _(deps: T-512)_ — start the core in
+- [x] **T-601 Core integration** _(deps: T-512)_ — start the core in
   `setup`, `CoreHandle` in `tauri::State`, clean shutdown on exit. Core
   events are forwarded to the frontend (`emit`); transfer progress goes
   through `tauri::ipc::Channel`.
-- [ ] **T-602 Typed IPC** _(deps: T-601)_ — `tauri-specta`: all
+- [x] **T-602 Typed IPC** _(deps: T-601)_ — `tauri-specta`: all
   commands and events generate `ui/src/lib/ipc/bindings.ts`.
   `pnpm bindings`; CI checks the bindings are current.
 - [ ] **T-603 Capabilities and CSP** _(deps: T-601)_ — minimal

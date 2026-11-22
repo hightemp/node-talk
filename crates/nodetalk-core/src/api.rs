@@ -77,7 +77,7 @@ pub enum ApiErrorKind {
 }
 
 impl ApiError {
-    fn new(kind: ApiErrorKind, message: impl ToString) -> Self {
+    pub fn new(kind: ApiErrorKind, message: impl ToString) -> Self {
         Self {
             kind,
             message: message.to_string(),

@@ -748,5 +748,11 @@ over. Commands and scripts: [docs/BUILD.md](docs/BUILD.md); TDD rules:
   protocol v1. Its CI and release workflows are `ci-legacy.yml` and
   `release-legacy.yml` (tags `v0.*`). Build it with `pnpm legacy:build`
   (needs Qt 6.4+).
+- **`NODETALK_NO_LAN=1`** disables UDP discovery for a local run, so a
+  dev build never shows up on colleagues' NodeTalk clients. Combine with
+  `XDG_DATA_HOME=/tmp/x` (Linux) to keep test data out of your real
+  profile.
+- **IPC bindings are generated.** After changing a Tauri command or a
+  type it returns, run `pnpm bindings`; CI fails on stale bindings.
 - **Docs language:** English is primary; keep the Russian `*.ru.md`
   translations in sync in the same commit.

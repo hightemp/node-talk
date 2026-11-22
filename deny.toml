@@ -8,6 +8,8 @@ yanked = "deny"
 ignore = [
     # Transitive via tauri -> gtk-rs 0.18 (Linux); not actionable until Tauri moves to gtk4.
     { id = "RUSTSEC-2024-0370", reason = "proc-macro-error via gtk-rs 0.18 (tauri)" },
+    # Compile-time macro crate pulled in by specta; unmaintained, no vulnerability.
+    { id = "RUSTSEC-2024-0436", reason = "paste via specta (build-time only)" },
 ]
 
 [licenses]

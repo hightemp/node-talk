@@ -22,10 +22,18 @@ path = "src/main.rs"
 tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
-nodetalk-core.workspace = true
+nodetalk-core = { workspace = true, features = ["specta"] }
+specta.workspace = true
+tauri-specta.workspace = true
+specta-typescript.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2.12.7", features = [] }
+
+[dev-dependencies]
+tauri = { version = "2.12.7", features = ["test"] }
 
 [lints]
 workspace = true

@@ -19,7 +19,7 @@ export default defineConfig({
 		coverage: {
 			provider: 'v8',
 			include: ['src/lib/**/*.{ts,svelte}'],
-			exclude: ['src/lib/**/*.{test,spec}.ts', 'src/lib/index.ts'],
+			exclude: ['src/lib/**/*.{test,spec}.ts', 'src/lib/index.ts', 'src/lib/ipc/bindings.ts'],
 			// PRD NFR-12: ui/src/lib >= 80 % lines.
 			thresholds: { lines: 80 }
 		},

@@ -1,38 +1,339 @@
-//! Tauri commands: thin typed adapters over `nodetalk-core`.
+//! Tauri commands: thin typed adapters over `nodetalk_core::api::NodeTalk`.
+//! No business logic lives here (docs/ARCHITECTURE.md §4).
 
+use crate::state::AppState;
+use nodetalk_core::api::{ApiError, ApiErrorKind, IdentityInfo};
+use nodetalk_core::model::{Event, Message, Transfer, Trust};
+use nodetalk_core::peers::PeerView;
 use serde::Serialize;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use tauri::State;
+
+type Result<T> = std::result::Result<T, ApiError>;
 
 /// Basic information about the running application.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
-    pub version: &'static str,
-    pub platform: &'static str,
+    pub version: String,
+    pub platform: String,
 }
 
 #[tauri::command]
+#[specta::specta]
 pub fn app_info() -> AppInfo {
     AppInfo {
-        version: nodetalk_core::VERSION,
-        platform: std::env::consts::OS,
+        version: nodetalk_core::VERSION.to_owned(),
+        platform: std::env::consts::OS.to_owned(),
     }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn identity(state: State<'_, AppState>) -> IdentityInfo {
+    state.node.identity().clone()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_display_name(state: State<'_, AppState>, name: String) -> Result<()> {
+    state.node.set_display_name(&name).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_setting(state: State<'_, AppState>, key: String) -> Result<Option<String>> {
+    state.node.setting(&key).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Result<()> {
+    state.node.set_setting(&key, &value).await
+}
+
+// ------------------------------------------------------------------ peers
+
+#[tauri::command]
+#[specta::specta]
+pub async fn peers(state: State<'_, AppState>) -> Result<Vec<PeerView>> {
+    state.node.peers().await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_trust(state: State<'_, AppState>, peer_id: String, trust: Trust) -> Result<()> {
+    state.node.set_trust(&peer_id, trust).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn rename_peer(
+    state: State<'_, AppState>,
+    peer_id: String,
+    name: Option<String>,
+) -> Result<()> {
+    state.node.rename_peer(&peer_id, name).await
+}
+
+/// Manual add by address, e.g. `192.168.1.20:45823` (FR-D6).
+#[tauri::command]
+#[specta::specta]
+pub async fn connect_manual(state: State<'_, AppState>, address: String) -> Result<PeerView> {
+    let addr: SocketAddr = address.trim().parse().map_err(|_| {
+        ApiError::new(
+            ApiErrorKind::InvalidInput,
+            format!("not an address: {address}"),
+        )
+    })?;
+    state.node.connect_manual(addr).await
+}
+
+// ------------------------------------------------------------------- chat
+
+#[tauri::command]
+#[specta::specta]
+pub async fn messages(
+    state: State<'_, AppState>,
+    peer_id: String,
+    before: Option<String>,
+    limit: u32,
+) -> Result<Vec<Message>> {
+    state
+        .node
+        .messages(&peer_id, before.as_deref(), limit)
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn search(
+    state: State<'_, AppState>,
+    peer_id: Option<String>,
+    query: String,
+    limit: u32,
+) -> Result<Vec<Message>> {
+    state.node.search(peer_id.as_deref(), &query, limit).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn send_text(
+    state: State<'_, AppState>,
+    peer_id: String,
+    body: String,
+) -> Result<Message> {
+    state.node.send_text(&peer_id, &body).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn mark_read(state: State<'_, AppState>, peer_id: String, msg_id: String) -> Result<()> {
+    state.node.mark_read(&peer_id, &msg_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_typing(state: State<'_, AppState>, peer_id: String, active: bool) -> Result<()> {
+    state.node.set_typing(&peer_id, active).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cancel_queued(state: State<'_, AppState>, msg_id: String) -> Result<bool> {
+    state.node.cancel_queued(&msg_id).await
+}
+
+// -------------------------------------------------------------- transfers
+
+#[tauri::command]
+#[specta::specta]
+pub async fn send_file(
+    state: State<'_, AppState>,
+    peer_id: String,
+    path: String,
+) -> Result<Transfer> {
+    state.node.send_file(&peer_id, &PathBuf::from(path)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn accept_file(
+    state: State<'_, AppState>,
+    id: String,
+    dir: Option<String>,
+) -> Result<Transfer> {
+    state.node.accept_file(&id, dir.map(PathBuf::from)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn reject_file(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.node.reject_file(&id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn pause_transfer(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.node.pause_transfer(&id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn resume_transfer(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.node.resume_transfer(&id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cancel_transfer(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.node.cancel_transfer(&id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn active_transfers(state: State<'_, AppState>) -> Result<Vec<Transfer>> {
+    state.node.active_transfers().await
+}
+
+// ----------------------------------------------------------------- events
+
+#[tauri::command]
+#[specta::specta]
+pub async fn events(state: State<'_, AppState>, limit: u32) -> Result<Vec<Event>> {
+    state.node.events(limit).await
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::{AppState, specta_builder};
+    use tauri::Manager;
+    use tauri::test::{
+        INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
+    };
+    use tauri::webview::InvokeRequest;
 
-    #[test]
-    fn app_info_reports_core_version_and_platform() {
-        let info = app_info();
-        assert_eq!(info.version, nodetalk_core::VERSION);
-        assert_eq!(info.platform, std::env::consts::OS);
+    fn app(dir: &std::path::Path) -> (tauri::App<MockRuntime>, tauri::WebviewWindow<MockRuntime>) {
+        let app = mock_builder()
+            .invoke_handler(specta_builder::<MockRuntime>().invoke_handler())
+            .build(mock_context(noop_assets()))
+            .expect("mock app");
+        let state = tauri::async_runtime::block_on(AppState::start(
+            &dir.join("data"),
+            dir.join("dl"),
+            false,
+        ))
+        .expect("core starts");
+        app.manage(state);
+        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .expect("window");
+        (app, window)
+    }
+
+    fn invoke(
+        window: &tauri::WebviewWindow<MockRuntime>,
+        cmd: &str,
+        body: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value> {
+        get_ipc_response(
+            window,
+            InvokeRequest {
+                cmd: cmd.into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: window.url().expect("webview url"),
+                body: tauri::ipc::InvokeBody::Json(body),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.to_owned(),
+            },
+        )
+        .map(|b| b.deserialize::<serde_json::Value>().unwrap())
+    }
+
+    fn temp(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
     }
 
     #[test]
-    fn app_info_serializes_with_camel_case_keys() {
-        let json = serde_json::to_value(app_info()).unwrap();
-        assert!(json.get("version").is_some());
-        assert!(json.get("platform").is_some());
+    fn commands_reach_the_core_through_ipc() {
+        let dir = temp("nt-app-ipc");
+        let (_app, w) = app(&dir);
+        let info = invoke(&w, "app_info", serde_json::json!({})).unwrap();
+        assert_eq!(info["version"], nodetalk_core::VERSION);
+        let id = invoke(&w, "identity", serde_json::json!({})).unwrap();
+        assert_eq!(id["safety_code"].as_str().unwrap().split(' ').count(), 12);
+        invoke(
+            &w,
+            "set_display_name",
+            serde_json::json!({ "name": "Desk" }),
+        )
+        .unwrap();
+        assert_eq!(
+            invoke(
+                &w,
+                "get_setting",
+                serde_json::json!({ "key": "display_name" })
+            )
+            .unwrap(),
+            "Desk"
+        );
+        assert_eq!(
+            invoke(&w, "peers", serde_json::json!({})).unwrap(),
+            serde_json::json!([])
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn errors_arrive_as_api_errors() {
+        let dir = temp("nt-app-err");
+        let (_app, w) = app(&dir);
+        let err = invoke(
+            &w,
+            "send_text",
+            serde_json::json!({ "peerId": "nobody", "body": "hi" }),
+        )
+        .unwrap_err();
+        assert_eq!(err["kind"], "not_trusted");
+        let err = invoke(
+            &w,
+            "connect_manual",
+            serde_json::json!({ "address": "not-an-address" }),
+        )
+        .unwrap_err();
+        assert_eq!(err["kind"], "invalid_input");
+        let err = invoke(
+            &w,
+            "set_trust",
+            serde_json::json!({ "peerId": "x", "trust": "trusted" }),
+        )
+        .unwrap_err();
+        assert_eq!(err["kind"], "not_found");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// CI fails when the committed bindings differ from the Rust API.
+    /// Regenerate with `pnpm bindings` (UPDATE_BINDINGS=1).
+    #[test]
+    fn typescript_bindings_are_up_to_date() {
+        let committed = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(crate::BINDINGS_PATH);
+        if std::env::var_os("UPDATE_BINDINGS").is_some() {
+            crate::export_bindings(&committed);
+            return;
+        }
+        let fresh = temp("nt-bindings").join("bindings.ts");
+        crate::export_bindings(&fresh);
+        let (a, b) = (
+            std::fs::read_to_string(&fresh).unwrap(),
+            std::fs::read_to_string(&committed).unwrap_or_default(),
+        );
+        assert!(
+            a == b,
+            "ui/src/lib/ipc/bindings.ts is stale: run `pnpm bindings`"
+        );
     }
 }

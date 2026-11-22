@@ -111,12 +111,16 @@ Full spec: [PROTOCOL.md](PROTOCOL.md) (v2 section — T-901).
 
 - **Commands** (`src-tauri/src/commands/*`): thin, typed adapters to
   `CoreHandle`. No business logic.
-- **Events**: one bridge task subscribes to `CoreEvent` and emits typed
-  events (`peer-updated`, `message-upserted`, `trust-requested`, …).
-  High-frequency data (transfer progress) goes through
-  `tauri::ipc::Channel` opened by the UI, throttled at ≤ 10 Hz.
-- **Bindings**: `tauri-specta` generates `ui/src/lib/ipc/bindings.ts`;
-  CI fails if it is stale.
+- **Events**: one bridge task subscribes to `CoreEvent` and emits a single
+  typed event `core-event-payload` (`CoreEventPayload`, a tagged union of
+  every core event). Transfer progress is already throttled to ≤ 10 Hz by
+  the core, so no separate `Channel` is needed.
+- **Errors**: commands return `Result<T, ApiError>`; with tauri-specta's
+  `ErrorHandlingMode::Result` the UI receives `{ status, data | error }`
+  and `call()` in `ui/src/lib/ipc` turns errors into `ApiErrorException`.
+- **Bindings**: `tauri-specta` generates `ui/src/lib/ipc/bindings.ts`
+  (`pnpm bindings`); the `typescript_bindings_are_up_to_date` test fails in
+  CI if it is stale.
 - **Capabilities**: minimal per-window permissions; FS scope = data dir +
   downloads dir; CSP `default-src 'self'; img-src 'self' data: blob:
   asset:; connect-src ipc: http://ipc.localhost; style-src 'self'

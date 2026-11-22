@@ -5,6 +5,9 @@ use crate::CoreError;
 use std::path::Path;
 use tracing::Subscriber;
 use tracing_appender::non_blocking::WorkerGuard;
+
+/// Guard that flushes the log writer when dropped.
+pub type LogGuard = WorkerGuard;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 

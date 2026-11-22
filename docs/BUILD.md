@@ -25,6 +25,7 @@ pnpm build          # release bundles for the host OS
 | `pnpm lint` | rustfmt, clippy `-D warnings`, cargo-deny, Prettier, ESLint, svelte-check |
 | `pnpm format` | apply rustfmt + Prettier |
 | `pnpm icons` | regenerate all icons from `assets/icon/*.svg` |
+| `pnpm bindings` | regenerate `ui/src/lib/ipc/bindings.ts` from the Rust commands |
 | `pnpm version:set vX.Y.Z` / `version:check` | sync / verify versions in all manifests |
 | `pnpm legacy:build` | build the Qt 0.1.x app and its tests |
 
