@@ -27,5 +27,6 @@
 	"common.loading": "Загрузка…",
 	"common.increase": "Увеличить",
 	"common.decrease": "Уменьшить",
-	"common.dismiss": "Скрыть"
+	"common.dismiss": "Скрыть",
+	"common.close": "Закрыть"
 }

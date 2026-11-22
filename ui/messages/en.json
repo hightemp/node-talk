@@ -25,5 +25,6 @@
 	"common.loading": "Loading…",
 	"common.increase": "Increase",
 	"common.decrease": "Decrease",
-	"common.dismiss": "Dismiss"
+	"common.dismiss": "Dismiss",
+	"common.close": "Close"
 }

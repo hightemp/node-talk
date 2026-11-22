@@ -201,7 +201,7 @@ T-301 is done.
   `@iconify-json/lucide` + `@iconify-json/tabler`, semantic name
   registry `lib/icons/registry.ts`, `<Icon name size>` component, and a
   test that every registry name resolves.
-- [ ] **T-705 Base UI kit** _(deps: T-702, T-704)_ — Button,
+- [x] **T-705 Base UI kit** _(deps: T-702, T-704)_ — Button,
   IconButton, Input, Textarea (auto-grow), Select/Combobox, Checkbox,
   Radio, Switch, Slider, NumberInput, Tabs, Tooltip, Popover, Menu,
   ContextMenu, Dialog, Sheet, Toast, Avatar, Badge, Progress, Spinner,

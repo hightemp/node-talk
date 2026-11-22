@@ -1,14 +1,17 @@
 <script lang="ts">
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import { Icon, type IconName } from '#lib/icons/index.ts';
+	import Tooltip from './Tooltip.svelte';
 
 	interface Props extends HTMLButtonAttributes {
 		icon: IconName;
-		/** Required: icon-only buttons need an accessible name. */
+		/** Required: icon-only buttons need an accessible name (also the tooltip). */
 		label: string;
 		size?: 'sm' | 'md';
 		pressed?: boolean;
 		tone?: 'default' | 'danger';
+		/** Show the label as a tooltip on hover/focus. */
+		tooltip?: boolean;
 	}
 
 	let {
@@ -17,14 +20,32 @@
 		size = 'md',
 		pressed,
 		tone = 'default',
+		tooltip = true,
 		type = 'button',
 		...rest
 	}: Props = $props();
 </script>
 
-<button {type} class="icon-btn {size} {tone}" aria-label={label} aria-pressed={pressed} {...rest}>
-	<Icon name={icon} size={size === 'sm' ? 'sm' : 'md'} />
-</button>
+{#snippet button(props: Record<string, unknown>)}
+	<button
+		{...props}
+		{type}
+		class="icon-btn {size} {tone}"
+		aria-label={label}
+		aria-pressed={pressed}
+		{...rest}
+	>
+		<Icon name={icon} size={size === 'sm' ? 'sm' : 'md'} />
+	</button>
+{/snippet}
+
+{#if tooltip}
+	<Tooltip text={label}>
+		{#snippet children(props: Record<string, unknown>)}{@render button(props)}{/snippet}
+	</Tooltip>
+{:else}
+	{@render button({})}
+{/if}
 
 <style>
 	.icon-btn {

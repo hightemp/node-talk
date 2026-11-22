@@ -208,7 +208,7 @@ M7/M8). T-301 выполнена.
   `@iconify-json/lucide` + `@iconify-json/tabler`, реестр семантических
   имён `lib/icons/registry.ts`, компонент `<Icon name size>`, тест,
   проверяющий, что все имена из реестра существуют.
-- [ ] **T-705 Базовый UI-кит** _(deps: T-702, T-704)_ — Button,
+- [x] **T-705 Базовый UI-кит** _(deps: T-702, T-704)_ — Button,
   IconButton, Input, Textarea (auto-grow), Select/Combobox, Checkbox,
   Radio, Switch, Slider, NumberInput, Tabs, Tooltip, Popover, Menu,
   ContextMenu, Dialog, Sheet (выезжающая панель), Toast, Avatar, Badge,

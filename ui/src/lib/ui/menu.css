@@ -1,0 +1,52 @@
+/* Shared look of floating surfaces (menus, select, popover). */
+.floating {
+	min-inline-size: 180px;
+	max-block-size: min(60vh, 420px);
+	overflow: auto;
+	padding: var(--space-1);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--surface-1);
+	color: var(--text);
+	box-shadow: 0 12px 32px var(--shadow);
+	z-index: var(--z-popover);
+	outline: none;
+	animation: floating-in var(--dur-fast) var(--ease-out);
+}
+.floating-item {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding-block: var(--space-2);
+	padding-inline: var(--space-2) var(--space-3);
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	user-select: none;
+	outline: none;
+	font-size: var(--text-md);
+}
+.floating-item[data-highlighted] {
+	background: var(--surface-2);
+}
+.floating-item[data-disabled] {
+	opacity: 0.5;
+	cursor: default;
+}
+.floating-item.danger {
+	color: var(--danger);
+}
+.floating-item .shortcut {
+	margin-inline-start: auto;
+	padding-inline-start: var(--space-4);
+}
+.floating-separator {
+	block-size: 1px;
+	margin-block: var(--space-1);
+	background: var(--border);
+}
+@keyframes floating-in {
+	from {
+		opacity: 0;
+		transform: scale(0.98);
+	}
+}
