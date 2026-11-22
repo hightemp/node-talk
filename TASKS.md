@@ -197,7 +197,7 @@ T-301 is done.
   Tauri), built-in palettes (PRD FR-T2), accent with automatic
   contrasting text, JSON schema for user themes, import/export,
   `prefers-reduced-motion`, high contrast.
-- [ ] **T-704 Icon system** _(deps: T-701)_ — `unplugin-icons` +
+- [x] **T-704 Icon system** _(deps: T-701)_ — `unplugin-icons` +
   `@iconify-json/lucide` + `@iconify-json/tabler`, semantic name
   registry `lib/icons/registry.ts`, `<Icon name size>` component, and a
   test that every registry name resolves.
