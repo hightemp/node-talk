@@ -1,0 +1,27 @@
+{
+	"app.name": "NodeTalk",
+	"theme.light": "Светлая",
+	"theme.sepia": "Сепия",
+	"theme.high_contrast_light": "Высокий контраст (светлая)",
+	"theme.dark": "Тёмная",
+	"theme.graphite": "Графит",
+	"theme.midnight": "Полночь",
+	"theme.high_contrast_dark": "Высокий контраст (тёмная)",
+	"tray.toggle": "Показать / скрыть NodeTalk",
+	"tray.dnd": "Не беспокоить",
+	"tray.quit": "Выход",
+	"tray.tooltip_unread": {
+		"one": "NodeTalk — {count} непрочитанное",
+		"few": "NodeTalk — {count} непрочитанных",
+		"many": "NodeTalk — {count} непрочитанных",
+		"other": "NodeTalk — {count} непрочитанного"
+	},
+	"tray.tooltip_dnd": "NodeTalk — не беспокоить",
+	"notify.new_message": "Новое сообщение",
+	"notify.file_offer": "Хочет отправить вам {name}",
+	"notify.file_received": "Файл получен",
+	"notify.file_failed": "Не удалось передать файл",
+	"notify.new_peer": "Новый пир",
+	"notify.key_changed": "Идентичность пира изменилась",
+	"notify.wants_to_connect": "{name} хочет подключиться"
+}

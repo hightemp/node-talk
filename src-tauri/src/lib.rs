@@ -3,6 +3,7 @@
 
 mod commands;
 mod external;
+mod i18n;
 mod notify;
 mod platform;
 mod security;
@@ -57,6 +58,7 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::open_transfer,
             commands::reveal_transfer,
             commands::open_url,
+            commands::set_language,
         ])
         .events(collect_events![CoreEventPayload])
         .error_handling(ErrorHandlingMode::Result)

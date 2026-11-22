@@ -226,7 +226,7 @@ M7/M8). T-301 выполнена.
   `:focus-visible`, `overscroll-behavior: none`, `autocomplete=off`,
   `spellcheck` по настройке, ссылки через opener. Чек-лист в
   `docs/ARCHITECTURE.md`.
-- [ ] **T-708 i18n** _(deps: T-701)_ — Paraglide JS, `messages/en.json`
+- [x] **T-708 i18n** _(deps: T-701)_ — собственный типизированный i18n (было: Paraglide JS), `messages/en.json`
   (по умолчанию, фоллбэк) и `ru.json`, переключение на лету, `Intl` для
   дат и размеров. Реестр локалей (код, название на языке,
   направление): новый язык = один каталог + одна запись в реестре

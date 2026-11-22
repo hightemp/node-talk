@@ -422,7 +422,10 @@ immediately; there is no "Save" button.
   any missing key. Russian ships in 1.0. "Follow system" is available
   as an option.
 - FR-L2: All UI strings come from message catalogs
-  (`ui/messages/<locale>.json`) via Paraglide JS with typed keys.
+  (`ui/messages/<locale>.json`) through a small in-house typed layer
+  (keys typed from `en.json`, CLDR plurals via `Intl.PluralRules`, locale
+  in Svelte `$state`). Paraglide JS was dropped: its locale switch reloads
+  the page by default, which conflicts with FR-L5.
   Plurals follow ICU rules. No user-visible string is hard-coded.
 - FR-L3: **Adding a language = one catalog file + one registry entry**
   (code, native name, direction). No code changes elsewhere. The

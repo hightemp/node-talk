@@ -55,6 +55,11 @@ export const commands = {
 	revealTransfer: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("reveal_transfer", { id }, options)),
 	/**  Opens an http(s)/mailto link from a message in the default handler. */
 	openUrl: (url: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("open_url", { url }, options)),
+	/**
+	 *  Saves the UI language (`en`, `ru`, `system`) and relocalizes the
+	 *  native parts (tray menu, tooltip) immediately.
+	 */
+	setLanguage: (preference: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_language", { preference }, options)),
 };
 
 /** Events */

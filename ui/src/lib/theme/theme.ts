@@ -67,7 +67,7 @@ export type Tokens = Record<TokenName, string>;
 
 export interface Palette {
 	id: string;
-	/** Message catalog key for the display name. */
+	/** Message catalog key (built-ins) or the user theme's own name. */
 	label: string;
 	kind: 'light' | 'dark';
 	colors: Record<PaletteColor, string>;
@@ -76,7 +76,7 @@ export interface Palette {
 export const BUILTIN_PALETTES: Palette[] = [
 	{
 		id: 'light',
-		label: 'theme_light',
+		label: 'theme.light',
 		kind: 'light',
 		colors: {
 			bg: '#f6f7f9',
@@ -98,7 +98,7 @@ export const BUILTIN_PALETTES: Palette[] = [
 	},
 	{
 		id: 'sepia',
-		label: 'theme_sepia',
+		label: 'theme.sepia',
 		kind: 'light',
 		colors: {
 			bg: '#f4ecd8',
@@ -120,7 +120,7 @@ export const BUILTIN_PALETTES: Palette[] = [
 	},
 	{
 		id: 'high-contrast-light',
-		label: 'theme_high_contrast_light',
+		label: 'theme.high_contrast_light',
 		kind: 'light',
 		colors: {
 			bg: '#ffffff',
@@ -142,7 +142,7 @@ export const BUILTIN_PALETTES: Palette[] = [
 	},
 	{
 		id: 'dark',
-		label: 'theme_dark',
+		label: 'theme.dark',
 		kind: 'dark',
 		colors: {
 			bg: '#16181c',
@@ -164,7 +164,7 @@ export const BUILTIN_PALETTES: Palette[] = [
 	},
 	{
 		id: 'graphite',
-		label: 'theme_graphite',
+		label: 'theme.graphite',
 		kind: 'dark',
 		colors: {
 			bg: '#1f1f1f',
@@ -186,7 +186,7 @@ export const BUILTIN_PALETTES: Palette[] = [
 	},
 	{
 		id: 'midnight',
-		label: 'theme_midnight',
+		label: 'theme.midnight',
 		kind: 'dark',
 		colors: {
 			bg: '#0d1321',
@@ -208,7 +208,7 @@ export const BUILTIN_PALETTES: Palette[] = [
 	},
 	{
 		id: 'high-contrast-dark',
-		label: 'theme_high_contrast_dark',
+		label: 'theme.high_contrast_dark',
 		kind: 'dark',
 		colors: {
 			bg: '#000000',

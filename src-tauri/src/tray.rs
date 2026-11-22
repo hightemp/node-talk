@@ -30,11 +30,12 @@ pub fn start_hidden(args: &[String], start_in_tray: bool, tray_available: bool) 
     tray_available && (start_in_tray || args.iter().any(|a| a == "--minimized"))
 }
 
-pub fn tooltip(unread: u32, dnd: bool) -> String {
+pub fn tooltip(locale: &str, unread: u32, dnd: bool) -> String {
+    use crate::i18n::tr;
     match (unread, dnd) {
-        (_, true) => "NodeTalk — do not disturb".to_owned(),
-        (0, _) => "NodeTalk".to_owned(),
-        (n, _) => format!("NodeTalk — {n} unread"),
+        (_, true) => tr(locale, "tray.tooltip_dnd", &[]),
+        (0, _) => tr(locale, "app.name", &[]),
+        (n, _) => tr(locale, "tray.tooltip_unread", &[("count", n.to_string())]),
     }
 }
 
@@ -51,6 +52,39 @@ mod imp {
     use tauri::menu::{CheckMenuItem, Menu, MenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
     use tauri::{AppHandle, Manager, Wry};
+
+    /// UI locale from the saved preference (`i18n.language`).
+    pub async fn locale(state: &AppState) -> &'static str {
+        let pref = state.node.setting("i18n.language").await.ok().flatten();
+        crate::i18n::resolve(pref.as_deref(), crate::i18n::system_locale().as_deref())
+    }
+
+    fn menu(app: &AppHandle, locale: &str, dnd_on: bool) -> tauri::Result<Menu<Wry>> {
+        use crate::i18n::tr;
+        let toggle = MenuItem::with_id(
+            app,
+            "toggle",
+            tr(locale, "tray.toggle", &[]),
+            true,
+            None::<&str>,
+        )?;
+        let dnd = CheckMenuItem::with_id(
+            app,
+            "dnd",
+            tr(locale, "tray.dnd", &[]),
+            true,
+            dnd_on,
+            None::<&str>,
+        )?;
+        let quit = MenuItem::with_id(
+            app,
+            "quit",
+            tr(locale, "tray.quit", &[]),
+            true,
+            None::<&str>,
+        )?;
+        Menu::with_items(app, &[&toggle, &dnd, &quit])
+    }
 
     fn image(state: TrayIconState) -> Option<Image<'static>> {
         let bytes: &'static [u8] = if cfg!(target_os = "macos") {
@@ -85,17 +119,13 @@ mod imp {
                 .ok()
                 .flatten()
                 .is_some_and(|v| v == "1");
+        let loc = tauri::async_runtime::block_on(locale(state));
         let build = || -> tauri::Result<TrayIcon> {
-            let toggle =
-                MenuItem::with_id(app, "toggle", "Show / hide NodeTalk", true, None::<&str>)?;
-            let dnd =
-                CheckMenuItem::with_id(app, "dnd", "Do not disturb", true, dnd_on, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&toggle, &dnd, &quit])?;
+            let menu = menu(app, loc, dnd_on)?;
             let mut builder = TrayIconBuilder::with_id("main")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
-                .tooltip(tooltip(0, dnd_on))
+                .tooltip(tooltip(loc, 0, dnd_on))
                 .icon_as_template(cfg!(target_os = "macos"))
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "toggle" => toggle_window(app),
@@ -169,7 +199,11 @@ mod imp {
             let _ = tray.set_icon(Some(img));
             let _ = tray.set_icon_as_template(cfg!(target_os = "macos"));
         }
-        let _ = tray.set_tooltip(Some(tooltip(unread, dnd)));
+        let loc = locale(state).await;
+        let _ = tray.set_tooltip(Some(tooltip(loc, unread, dnd)));
+        if let Ok(m) = menu(app, loc, dnd) {
+            let _ = tray.set_menu(Some(m));
+        }
         if let Some(w) = app.get_webview_window("main") {
             set_badge(&w, unread);
         }
@@ -217,9 +251,10 @@ mod tests {
         assert_eq!(icon_state(0, false), TrayIconState::Normal);
         assert_eq!(icon_state(3, false), TrayIconState::Unread);
         assert_eq!(icon_state(3, true), TrayIconState::Dnd);
-        assert_eq!(tooltip(0, false), "NodeTalk");
-        assert_eq!(tooltip(2, false), "NodeTalk — 2 unread");
-        assert_eq!(tooltip(2, true), "NodeTalk — do not disturb");
+        assert_eq!(tooltip("en", 0, false), "NodeTalk");
+        assert_eq!(tooltip("en", 2, false), "NodeTalk — 2 unread");
+        assert_eq!(tooltip("en", 2, true), "NodeTalk — do not disturb");
+        assert_eq!(tooltip("ru", 5, false), "NodeTalk — 5 непрочитанных");
     }
 
     #[test]

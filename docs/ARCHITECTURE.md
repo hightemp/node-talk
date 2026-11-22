@@ -157,14 +157,15 @@ Full spec: [PROTOCOL.md](PROTOCOL.md) (v2 section — T-901).
   `~icons/tabler/*` into Svelte components at build time.
   `lib/icons/registry.ts` maps semantic names → components;
   `<Icon name="send" />` is the only API features use.
-- **i18n**: Paraglide JS (compile-time, typed message functions);
-  English is the base locale and fallback. `lib/i18n/locales.ts` is the
-  locale registry (code, native name, `dir`); adding a language = a
-  catalog in `ui/messages/` + one registry entry. Locale switch
-  re-renders without reload and sets `<html lang dir>`. Styles use CSS
-  logical properties only (stylelint rule). Rust-side strings (tray,
-  notifications, Android service) are generated from the same catalogs
-  at build time and switched via a `set_locale` command.
+- **i18n**: in-house typed layer (`lib/i18n`): catalogs in `ui/messages/`,
+  `MessageKey` typed from `en.json`, `{placeholders}`, CLDR plurals via
+  `Intl.PluralRules`, English fallback, locale in `$state` so every `t()`
+  call re-renders on a switch (no reload) and `<html lang dir>` follows.
+  `lib/i18n/locales.ts` is the registry (code, native name, `dir`). The
+  Rust shell embeds the same catalogs (`src-tauri/src/i18n.rs`) for the
+  tray and notifications; `set_language` relocalizes them live.
+  `pnpm i18n:check` (completeness, placeholders, plural forms, unused
+  keys) and `pnpm css:check` (logical properties only) run in CI.
 - **Virtualization**: custom reverse virtual list for the chat
   (variable heights, anchor preservation on prepend, stick-to-bottom);
   `@tanstack/svelte-virtual` for plain lists (event log, transfers).

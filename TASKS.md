@@ -217,7 +217,7 @@ T-301 is done.
   where needed, styled `::selection`/`caret-color`/`:focus-visible`,
   `overscroll-behavior: none`, `autocomplete=off`, `spellcheck` per
   setting, links via opener. Checklist in `docs/ARCHITECTURE.md`.
-- [ ] **T-708 i18n** _(deps: T-701)_ — Paraglide JS, `messages/en.json`
+- [x] **T-708 i18n** _(deps: T-701)_ — in-house typed i18n (was: Paraglide JS), `messages/en.json`
   (default, fallback) and `ru.json`, runtime switching, `Intl` for dates
   and sizes. Locale registry (code, native name, direction): adding a
   language = one catalog + one registry entry (test proves it with a

@@ -1,6 +1,7 @@
 //! Desktop notifications (T-607, FR-N3): which core events notify, with
 //! what text. `notice_for` is pure and unit-tested; delivery is thin.
 
+use crate::i18n::tr;
 use nodetalk_core::CoreEvent;
 use nodetalk_core::model::{Direction, MessageKind, MessageStatus, TransferState};
 use nodetalk_core::peers::TrustReason;
@@ -39,6 +40,7 @@ fn preview(text: &str) -> String {
 pub fn notice_for(
     event: &CoreEvent,
     ctx: &NoticeContext,
+    locale: &str,
     peer_name: impl Fn(&str) -> String,
     muted: impl Fn(&str) -> bool,
 ) -> Option<Notice> {
@@ -57,7 +59,7 @@ pub fn notice_for(
                 body: if ctx.preview {
                     preview(&message.body)
                 } else {
-                    "New message".to_owned()
+                    tr(locale, "notify.new_message", &[])
                 },
                 peer_id: Some(message.peer_id.clone()),
             }
@@ -66,16 +68,20 @@ pub fn notice_for(
             match transfer.state {
                 TransferState::Pending => Notice {
                     title: peer_name(&transfer.peer_id),
-                    body: format!("Wants to send you {}", transfer.file_name),
+                    body: tr(
+                        locale,
+                        "notify.file_offer",
+                        &[("name", transfer.file_name.clone())],
+                    ),
                     peer_id: Some(transfer.peer_id.clone()),
                 },
                 TransferState::Done => Notice {
-                    title: "File received".to_owned(),
+                    title: tr(locale, "notify.file_received", &[]),
                     body: transfer.file_name.clone(),
                     peer_id: Some(transfer.peer_id.clone()),
                 },
                 TransferState::Failed => Notice {
-                    title: "File transfer failed".to_owned(),
+                    title: tr(locale, "notify.file_failed", &[]),
                     body: transfer.file_name.clone(),
                     peer_id: Some(transfer.peer_id.clone()),
                 },
@@ -87,17 +93,21 @@ pub fn notice_for(
                 && transfer.state == TransferState::Failed =>
         {
             Notice {
-                title: "File transfer failed".to_owned(),
+                title: tr(locale, "notify.file_failed", &[]),
                 body: transfer.file_name.clone(),
                 peer_id: Some(transfer.peer_id.clone()),
             }
         }
         CoreEvent::TrustRequested { peer, reason } => Notice {
             title: match reason {
-                TrustReason::New => "New peer".to_owned(),
-                TrustReason::KeyChanged => "Peer identity changed".to_owned(),
+                TrustReason::New => tr(locale, "notify.new_peer", &[]),
+                TrustReason::KeyChanged => tr(locale, "notify.key_changed", &[]),
             },
-            body: format!("{} wants to connect", peer.peer.shown_name()),
+            body: tr(
+                locale,
+                "notify.wants_to_connect",
+                &[("name", peer.peer.shown_name().to_owned())],
+            ),
             // Trust prompts are never muted: they are security relevant.
             peer_id: None,
         },
@@ -163,7 +173,8 @@ pub fn spawn(app: tauri::AppHandle, state: &crate::state::AppState) {
                     .map_or_else(|| "NodeTalk".to_owned(), |p| p.peer.shown_name().to_owned())
             };
             let muted = |id: &str| peers.iter().any(|p| p.peer.id == id && p.peer.muted);
-            if let Some(notice) = notice_for(&event, &ctx, name, muted)
+            let loc = crate::tray::locale(&state).await;
+            if let Some(notice) = notice_for(&event, &ctx, loc, name, muted)
                 && let Err(e) = app
                     .notification()
                     .builder()
@@ -204,7 +215,7 @@ mod tests {
     }
 
     fn notice(event: &CoreEvent, ctx: &NoticeContext) -> Option<Notice> {
-        notice_for(event, ctx, |_| "Alice".to_owned(), |id| id == "muted")
+        notice_for(event, ctx, "en", |_| "Alice".to_owned(), |id| id == "muted")
     }
 
     #[test]

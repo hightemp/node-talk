@@ -1,0 +1,25 @@
+{
+	"app.name": "NodeTalk",
+	"theme.light": "Light",
+	"theme.sepia": "Sepia",
+	"theme.high_contrast_light": "High contrast (light)",
+	"theme.dark": "Dark",
+	"theme.graphite": "Graphite",
+	"theme.midnight": "Midnight",
+	"theme.high_contrast_dark": "High contrast (dark)",
+	"tray.toggle": "Show / hide NodeTalk",
+	"tray.dnd": "Do not disturb",
+	"tray.quit": "Quit",
+	"tray.tooltip_unread": {
+		"one": "NodeTalk — {count} unread",
+		"other": "NodeTalk — {count} unread"
+	},
+	"tray.tooltip_dnd": "NodeTalk — do not disturb",
+	"notify.new_message": "New message",
+	"notify.file_offer": "Wants to send you {name}",
+	"notify.file_received": "File received",
+	"notify.file_failed": "File transfer failed",
+	"notify.new_peer": "New peer",
+	"notify.key_changed": "Peer identity changed",
+	"notify.wants_to_connect": "{name} wants to connect"
+}

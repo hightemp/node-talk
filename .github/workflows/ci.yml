@@ -27,6 +27,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:scripts
       - run: pnpm version:check
+      - run: pnpm i18n:check
+      - run: pnpm css:check
       - run: pnpm --filter ui lint
       - run: pnpm --filter ui check
       - run: pnpm --filter ui exec playwright install --with-deps chromium

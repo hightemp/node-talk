@@ -384,6 +384,32 @@ pub fn open_url(app: tauri::AppHandle<crate::AppRuntime>, url: String) -> Result
     crate::platform::open_url(&app, url.as_str()).map_err(|e| ApiError::new(ApiErrorKind::Io, e))
 }
 
+// ----------------------------------------------------------------- locale
+
+/// Saves the UI language (`en`, `ru`, `system`) and relocalizes the
+/// native parts (tray menu, tooltip) immediately.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_language(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+    preference: String,
+) -> Result<()> {
+    let known = preference == "system" || crate::i18n::supported().contains(&preference.as_str());
+    if !known {
+        return Err(ApiError::new(
+            ApiErrorKind::InvalidInput,
+            format!("unsupported language {preference}"),
+        ));
+    }
+    state.node.set_setting("i18n.language", &preference).await?;
+    #[cfg(all(desktop, not(test)))]
+    crate::tray::refresh(&app, &state).await;
+    #[cfg(any(not(desktop), test))]
+    let _ = app;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{AppState, specta_builder};
@@ -559,6 +585,35 @@ mod tests {
             serde_json::json!({ "url": "https://example.org" }),
         )
         .unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn language_is_validated_and_saved() {
+        let dir = temp("nt-app-lang");
+        let (_app, w) = app(&dir);
+        invoke(
+            &w,
+            "set_language",
+            serde_json::json!({ "preference": "ru" }),
+        )
+        .unwrap();
+        assert_eq!(
+            invoke(
+                &w,
+                "get_setting",
+                serde_json::json!({ "key": "i18n.language" })
+            )
+            .unwrap(),
+            "ru"
+        );
+        let err = invoke(
+            &w,
+            "set_language",
+            serde_json::json!({ "preference": "klingon" }),
+        )
+        .unwrap_err();
+        assert_eq!(err["kind"], "invalid_input");
         let _ = std::fs::remove_dir_all(dir);
     }
 
