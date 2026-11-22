@@ -91,7 +91,7 @@ T-301 is done.
   (`-DNODETALK_BUILD_TOOLS=ON`) into `crates/nodetalk-core/tests/fixtures/v1`;
   encoding is byte-identical to 0.1.9. Decoder robustness is covered by
   proptest on stable; a nightly `cargo fuzz` target is T-B05._
-- [ ] **T-506 Discovery** _(deps: T-505, T-504)_ — `socket2`: broadcast
+- [x] **T-506 Discovery** _(deps: T-505, T-504)_ — `socket2`: broadcast
   + multicast, reuse addr, interface selection, announce every 5 s, bye
   (`subtype:"bye"`), drop own packets (peer_id and fingerprint), peer
   timeout. The v2 announce is a superset of v1. Loopback test.

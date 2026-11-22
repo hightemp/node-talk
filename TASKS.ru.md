@@ -95,7 +95,7 @@ M7/M8). T-301 выполнена.
   (`-DNODETALK_BUILD_TOOLS=ON`) в `crates/nodetalk-core/tests/fixtures/v1`;
   кодирование побайтно совпадает с 0.1.9. Устойчивость декодера покрыта
   proptest на stable; nightly-цель `cargo fuzz` — T-B05._
-- [ ] **T-506 Discovery** _(deps: T-505, T-504)_ — `socket2`:
+- [x] **T-506 Discovery** _(deps: T-505, T-504)_ — `socket2`:
   broadcast + multicast, reuse addr, выбор интерфейсов, announce каждые
   5 с, bye (`subtype:"bye"`), отбрасывание своих пакетов (peer_id и
   fingerprint), таймаут пиров. Announce v2 — надмножество v1. Тест на

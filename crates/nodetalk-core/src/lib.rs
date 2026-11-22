@@ -6,6 +6,7 @@
 
 pub mod clock;
 mod core;
+pub mod discovery;
 mod error;
 pub mod identity;
 pub mod logging;
