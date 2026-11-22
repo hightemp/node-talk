@@ -99,7 +99,7 @@ T-301 is done.
   (port 0 = auto), one `Session` actor per connection: hello/hello_ack
   handshake, keepalive, clean close, limits, timeouts. Outgoing
   connections with backoff.
-- [ ] **T-508 PeerManager** _(deps: T-506, T-507, T-503)_ — merges
+- [x] **T-508 PeerManager** _(deps: T-506, T-507, T-503)_ — merges
   discovery, sessions and the DB into one peer list. Trust checks before
   any non-hello traffic, blocking, fingerprint change → trust prompt.
   API: `send_text`, `typing`, `mark_read`, `connect_manual`, `trust`,

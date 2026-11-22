@@ -1,0 +1,724 @@
+//! PeerManager (T-508): reconciles discovery, TCP sessions and storage
+//! into one peer list and enforces trust before any traffic reaches the
+//! chat / transfer services. Connection rules mirror 0.1.9: the side with
+//! the smaller `peer_id` initiates; a new session replaces an old one; a
+//! changed fingerprint demotes a trusted peer; blocked peers are rejected.
+
+use crate::clock::SharedClock;
+use crate::discovery::{DiscoveryEvent, Presence};
+use crate::model::{Event, EventLevel, Peer, Trust};
+use crate::net::{
+    Backoff, CloseReason, HandshakeError, Listener, PendingSession, Session, SessionConfig,
+    SessionEvent, SessionSender,
+};
+use crate::proto::v1::{Announce, Hello, Message};
+use crate::store::{Store, StoreError, repo};
+use crate::{Core, CoreEvent};
+use bytes::Bytes;
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+use std::net::{IpAddr, SocketAddr};
+use std::time::Duration;
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio_util::sync::CancellationToken;
+
+#[derive(Debug, Clone)]
+pub struct PeerManagerConfig {
+    pub listen: SocketAddr,
+    pub session: SessionConfig,
+    pub peer_timeout_secs: u32,
+    pub sweep_interval: Duration,
+}
+
+/// A peer as shown to the UI: stored data plus live state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PeerView {
+    #[serde(flatten)]
+    pub peer: Peer,
+    /// Announcing recently or connected (FR-D3).
+    pub online: bool,
+    /// Has a live TCP session.
+    pub connected: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrustReason {
+    New,
+    KeyChanged,
+}
+
+/// Traffic from trusted peers for the chat / transfer services.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inbound {
+    pub peer_id: String,
+    pub event: InboundEvent,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InboundEvent {
+    /// A trusted session is ready (flush queues, resume transfers).
+    SessionUp,
+    SessionDown,
+    Message(Message),
+    Binary(Bytes),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PeerError {
+    #[error(transparent)]
+    Handshake(#[from] HandshakeError),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error("unknown peer {0}")]
+    NotFound(String),
+    #[error("peer manager stopped")]
+    Stopped,
+}
+
+type Reply<T> = oneshot::Sender<T>;
+
+enum Cmd {
+    List(Reply<Vec<PeerView>>),
+    Get(String, Reply<Option<PeerView>>),
+    SetTrust(String, Trust, Reply<Result<(), PeerError>>),
+    Rename(String, Option<String>, Reply<Result<(), PeerError>>),
+    Sender(String, Reply<Option<SessionSender>>),
+    ConnectManual(SocketAddr, Reply<Result<PeerView, PeerError>>),
+}
+
+enum Internal {
+    Pending(PendingSession),
+    Connected {
+        session: Session,
+        reply: Option<Reply<Result<PeerView, PeerError>>>,
+    },
+    ConnectFailed {
+        peer_id: String,
+    },
+    Session {
+        peer_id: String,
+        sid: u64,
+        event: SessionEvent,
+    },
+}
+
+/// Handle to the peer manager actor.
+#[derive(Debug, Clone)]
+pub struct PeerManager {
+    cmd: mpsc::Sender<Cmd>,
+}
+
+impl PeerManager {
+    /// Binds the TCP listener and starts the actor. Returns the handle
+    /// and the bound TCP port (to announce).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start(
+        config: PeerManagerConfig,
+        core: Core,
+        store: Store,
+        local: watch::Receiver<Hello>,
+        clock: SharedClock,
+        discovery: mpsc::Receiver<DiscoveryEvent>,
+        inbound: mpsc::Sender<Inbound>,
+        cancel: CancellationToken,
+    ) -> Result<(Self, u16), PeerError> {
+        let listener = Listener::bind(config.listen, config.session.clone())
+            .await
+            .map_err(HandshakeError::Io)?;
+        let port = listener.local_port();
+        let peers = store
+            .call(|c| repo::peers::list(c))
+            .await?
+            .into_iter()
+            .map(|p| (p.id.clone(), p))
+            .collect();
+        let (cmd, cmd_rx) = mpsc::channel(64);
+        let (internal, internal_rx) = mpsc::channel(256);
+        tokio::spawn(accept_loop(
+            listener,
+            config.session.clone(),
+            internal.clone(),
+            cancel.clone(),
+        ));
+        let actor = Actor {
+            presence: Presence::new(config.peer_timeout_secs),
+            config,
+            core,
+            store,
+            local,
+            clock,
+            inbound,
+            internal,
+            peers,
+            sessions: HashMap::new(),
+            connecting: HashSet::new(),
+            backoff: HashMap::new(),
+            next_sid: 0,
+        };
+        tokio::spawn(actor.run(cmd_rx, internal_rx, discovery, cancel));
+        Ok((Self { cmd }, port))
+    }
+
+    async fn ask<T>(&self, make: impl FnOnce(Reply<T>) -> Cmd) -> Result<T, PeerError> {
+        let (tx, rx) = oneshot::channel();
+        self.cmd
+            .send(make(tx))
+            .await
+            .map_err(|_| PeerError::Stopped)?;
+        rx.await.map_err(|_| PeerError::Stopped)
+    }
+
+    pub async fn list(&self) -> Result<Vec<PeerView>, PeerError> {
+        self.ask(Cmd::List).await
+    }
+
+    pub async fn get(&self, id: &str) -> Result<Option<PeerView>, PeerError> {
+        self.ask(|r| Cmd::Get(id.to_owned(), r)).await
+    }
+
+    pub async fn set_trust(&self, id: &str, trust: Trust) -> Result<(), PeerError> {
+        self.ask(|r| Cmd::SetTrust(id.to_owned(), trust, r)).await?
+    }
+
+    pub async fn rename(&self, id: &str, name: Option<String>) -> Result<(), PeerError> {
+        self.ask(|r| Cmd::Rename(id.to_owned(), name, r)).await?
+    }
+
+    /// Sender of the live session with a peer, if any.
+    pub async fn sender(&self, id: &str) -> Result<Option<SessionSender>, PeerError> {
+        self.ask(|r| Cmd::Sender(id.to_owned(), r)).await
+    }
+
+    /// Connects to `addr` (manual add, FR-D6). Trust is still required.
+    pub async fn connect_manual(&self, addr: SocketAddr) -> Result<PeerView, PeerError> {
+        self.ask(|r| Cmd::ConnectManual(addr, r)).await?
+    }
+}
+
+async fn accept_loop(
+    listener: Listener,
+    config: SessionConfig,
+    internal: mpsc::Sender<Internal>,
+    cancel: CancellationToken,
+) {
+    loop {
+        let accepted = tokio::select! {
+            () = cancel.cancelled() => return,
+            r = listener.accept_raw() => r,
+        };
+        let Ok((stream, addr)) = accepted else {
+            continue;
+        };
+        let (config, internal) = (config.clone(), internal.clone());
+        tokio::spawn(async move {
+            match PendingSession::from_stream(stream, addr, config).await {
+                Ok(pending) => {
+                    let _ = internal.send(Internal::Pending(pending)).await;
+                }
+                Err(e) => tracing::debug!(%addr, error = %e, "incoming handshake failed"),
+            }
+        });
+    }
+}
+
+struct Live {
+    sid: u64,
+    sender: SessionSender,
+    /// SessionUp was delivered to the services.
+    up: bool,
+}
+
+struct Actor {
+    config: PeerManagerConfig,
+    core: Core,
+    store: Store,
+    local: watch::Receiver<Hello>,
+    clock: SharedClock,
+    inbound: mpsc::Sender<Inbound>,
+    internal: mpsc::Sender<Internal>,
+    peers: HashMap<String, Peer>,
+    presence: Presence,
+    sessions: HashMap<String, Live>,
+    connecting: HashSet<String>,
+    backoff: HashMap<String, (Backoff, i64)>,
+    next_sid: u64,
+}
+
+impl Actor {
+    async fn run(
+        mut self,
+        mut cmd_rx: mpsc::Receiver<Cmd>,
+        mut internal_rx: mpsc::Receiver<Internal>,
+        mut discovery: mpsc::Receiver<DiscoveryEvent>,
+        cancel: CancellationToken,
+    ) {
+        let mut sweep = tokio::time::interval(self.config.sweep_interval);
+        loop {
+            tokio::select! {
+                () = cancel.cancelled() => break,
+                Some(cmd) = cmd_rx.recv() => self.command(cmd).await,
+                Some(msg) = internal_rx.recv() => self.internal(msg).await,
+                Some(ev) = discovery.recv() => self.discovery(ev).await,
+                _ = sweep.tick() => self.sweep().await,
+            }
+        }
+        let senders: Vec<SessionSender> = self.sessions.drain().map(|(_, l)| l.sender).collect();
+        for s in senders {
+            let _ = tokio::time::timeout(Duration::from_secs(1), s.close(Some("shutdown".into())))
+                .await;
+        }
+    }
+
+    fn own_id(&self) -> String {
+        self.local.borrow().peer_id.clone()
+    }
+
+    fn view(&self, id: &str) -> Option<PeerView> {
+        self.peers.get(id).map(|p| {
+            let connected = self.sessions.contains_key(id);
+            PeerView {
+                peer: p.clone(),
+                online: connected || self.presence.is_online(id),
+                connected,
+            }
+        })
+    }
+
+    fn publish(&self, id: &str) {
+        if let Some(peer) = self.view(id) {
+            self.core.emit(CoreEvent::PeerUpdated { peer });
+        }
+    }
+
+    async fn persist(&self, id: &str) {
+        if let Some(p) = self.peers.get(id).cloned()
+            && let Err(e) = self.store.call(move |c| repo::peers::upsert(c, &p)).await
+        {
+            tracing::warn!(error = %e, "failed to persist peer");
+        }
+    }
+
+    async fn log(&self, level: EventLevel, kind: &str, peer_id: &str, text: Option<String>) {
+        let event = Event {
+            id: 0,
+            ts: self.clock.now_secs(),
+            level,
+            kind: kind.to_owned(),
+            peer_id: Some(peer_id.to_owned()),
+            text,
+        };
+        if let Err(e) = self
+            .store
+            .call(move |c| repo::events::insert(c, &event))
+            .await
+        {
+            tracing::warn!(error = %e, "failed to log event");
+        }
+    }
+
+    async fn deliver(&self, peer_id: &str, event: InboundEvent) {
+        let _ = self
+            .inbound
+            .send(Inbound {
+                peer_id: peer_id.to_owned(),
+                event,
+            })
+            .await;
+    }
+
+    // ---------------------------------------------------------- commands
+
+    async fn command(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::List(r) => {
+                let mut ids: Vec<&String> = self.peers.keys().collect();
+                ids.sort();
+                let _ = r.send(ids.into_iter().filter_map(|id| self.view(id)).collect());
+            }
+            Cmd::Get(id, r) => {
+                let _ = r.send(self.view(&id));
+            }
+            Cmd::SetTrust(id, trust, r) => {
+                let _ = r.send(self.set_trust(&id, trust).await);
+            }
+            Cmd::Rename(id, name, r) => {
+                let result = match self.peers.get_mut(&id) {
+                    Some(p) => {
+                        p.display_name = name.filter(|n| !n.is_empty());
+                        self.persist(&id).await;
+                        self.publish(&id);
+                        Ok(())
+                    }
+                    None => Err(PeerError::NotFound(id)),
+                };
+                let _ = r.send(result);
+            }
+            Cmd::Sender(id, r) => {
+                let _ = r.send(self.sessions.get(&id).map(|l| l.sender.clone()));
+            }
+            Cmd::ConnectManual(addr, r) => self.spawn_connect(addr, None, Some(r)),
+        }
+    }
+
+    async fn set_trust(&mut self, id: &str, trust: Trust) -> Result<(), PeerError> {
+        let peer = self
+            .peers
+            .get_mut(id)
+            .ok_or_else(|| PeerError::NotFound(id.to_owned()))?;
+        let previous = peer.trust;
+        peer.trust = trust;
+        self.persist(id).await;
+        match trust {
+            Trust::Trusted => {
+                if previous != Trust::Trusted {
+                    self.log(EventLevel::Info, "trust_accepted", id, None).await;
+                }
+                if let Some(live) = self.sessions.get_mut(id).filter(|l| !l.up) {
+                    live.up = true;
+                    self.deliver(id, InboundEvent::SessionUp).await;
+                }
+            }
+            Trust::Unknown => {
+                if let Some(live) = self.sessions.get_mut(id).filter(|l| l.up) {
+                    live.up = false;
+                    self.deliver(id, InboundEvent::SessionDown).await;
+                }
+            }
+            Trust::Blocked => {
+                if let Some(live) = self.sessions.get(id) {
+                    let sender = live.sender.clone();
+                    tokio::spawn(async move { sender.close(Some("blocked".into())).await });
+                }
+            }
+        }
+        self.publish(id);
+        Ok(())
+    }
+
+    fn spawn_connect(
+        &mut self,
+        addr: SocketAddr,
+        expected: Option<String>,
+        reply: Option<Reply<Result<PeerView, PeerError>>>,
+    ) {
+        if let Some(id) = &expected {
+            self.connecting.insert(id.clone());
+        }
+        let local = self.local.borrow().clone();
+        let config = self.config.session.clone();
+        let internal = self.internal.clone();
+        tokio::spawn(async move {
+            match Session::connect(addr, local, config).await {
+                Ok(session) => {
+                    let _ = internal.send(Internal::Connected { session, reply }).await;
+                }
+                Err(e) => {
+                    tracing::debug!(%addr, error = %e, "connect failed");
+                    if let Some(peer_id) = expected {
+                        let _ = internal.send(Internal::ConnectFailed { peer_id }).await;
+                    }
+                    if let Some(r) = reply {
+                        let _ = r.send(Err(e.into()));
+                    }
+                }
+            }
+        });
+    }
+
+    // ---------------------------------------------------------- sessions
+
+    async fn internal(&mut self, msg: Internal) {
+        match msg {
+            Internal::Pending(pending) => {
+                let remote = pending.remote().clone();
+                if remote.peer_id.is_empty() || remote.peer_id == self.own_id() {
+                    pending.reject("self").await;
+                    return;
+                }
+                if self
+                    .peers
+                    .get(&remote.peer_id)
+                    .is_some_and(|p| p.trust == Trust::Blocked)
+                {
+                    pending.reject("blocked").await;
+                    return;
+                }
+                let local = self.local.borrow().clone();
+                match pending.accept(local).await {
+                    Ok(session) => {
+                        let _ = self.on_session(session, false).await;
+                    }
+                    Err(e) => tracing::debug!(error = %e, "accept failed"),
+                }
+            }
+            Internal::Connected { session, reply } => {
+                let result = self.on_session(session, true).await;
+                if let Some(r) = reply {
+                    let _ = r.send(result);
+                }
+            }
+            Internal::ConnectFailed { peer_id } => {
+                self.connecting.remove(&peer_id);
+                let now = self.clock.now_secs();
+                let entry = self
+                    .backoff
+                    .entry(peer_id)
+                    .or_insert_with(|| (Backoff::default(), now));
+                let delay = entry.0.next_delay().as_secs();
+                entry.1 = now + i64::try_from(delay).unwrap_or(i64::MAX);
+            }
+            Internal::Session {
+                peer_id,
+                sid,
+                event,
+            } => self.session_event(peer_id, sid, event).await,
+        }
+    }
+
+    /// Registers an established session (either direction).
+    async fn on_session(
+        &mut self,
+        session: Session,
+        outgoing: bool,
+    ) -> Result<PeerView, PeerError> {
+        let remote = session.remote().clone();
+        let addr = session.peer_addr();
+        let rid = remote.peer_id.clone();
+        if rid.is_empty() || rid == self.own_id() {
+            session.sender().close(Some("self".into())).await;
+            return Err(PeerError::Handshake(HandshakeError::Protocol(
+                "connected to self".into(),
+            )));
+        }
+        self.connecting.remove(&rid);
+        if let Some(b) = self.backoff.get_mut(&rid) {
+            b.0.reset();
+        }
+        let now = self.clock.now_secs();
+        let mut trust_request = None;
+        match self.peers.get_mut(&rid) {
+            None => {
+                self.peers.insert(
+                    rid.clone(),
+                    Peer {
+                        id: rid.clone(),
+                        fingerprint: remote.fingerprint.clone(),
+                        nickname: remote.nick.clone(),
+                        last_ip: Some(addr.ip().to_string()),
+                        last_port: outgoing.then_some(addr.port()),
+                        last_seen: Some(now),
+                        created_at: now,
+                        app_version: remote.app_version.clone(),
+                        ..Peer::default()
+                    },
+                );
+                self.log(
+                    EventLevel::Info,
+                    "peer_discovered",
+                    &rid,
+                    Some(remote.nick.clone()),
+                )
+                .await;
+                trust_request = Some(TrustReason::New);
+            }
+            Some(p) => {
+                if p.fingerprint != remote.fingerprint && p.trust == Trust::Trusted {
+                    p.trust = Trust::Unknown;
+                    trust_request = Some(TrustReason::KeyChanged);
+                } else if p.trust == Trust::Unknown {
+                    trust_request = Some(TrustReason::New);
+                }
+                p.fingerprint.clone_from(&remote.fingerprint);
+                if !remote.nick.is_empty() {
+                    p.nickname.clone_from(&remote.nick);
+                }
+                p.last_ip = Some(addr.ip().to_string());
+                if outgoing {
+                    // Incoming connections come from ephemeral ports.
+                    p.last_port = Some(addr.port());
+                }
+                p.last_seen = Some(now);
+                if remote.app_version.is_some() {
+                    p.app_version.clone_from(&remote.app_version);
+                }
+            }
+        }
+        if trust_request == Some(TrustReason::KeyChanged) {
+            self.log(EventLevel::Warn, "key_changed", &rid, None).await;
+        }
+        self.persist(&rid).await;
+
+        let trust = self.peers[&rid].trust;
+        if trust == Trust::Blocked {
+            session.sender().close(Some("blocked".into())).await;
+            self.publish(&rid);
+            return Err(PeerError::Handshake(HandshakeError::Rejected(Some(
+                "blocked".into(),
+            ))));
+        }
+
+        if let Some(old) = self.sessions.remove(&rid) {
+            if old.up {
+                self.deliver(&rid, InboundEvent::SessionDown).await;
+            }
+            tokio::spawn(async move { old.sender.close(Some("replaced".into())).await });
+        }
+        self.next_sid += 1;
+        let sid = self.next_sid;
+        let (_, _, sender, mut events) = session.into_parts();
+        let internal = self.internal.clone();
+        let peer_id = rid.clone();
+        tokio::spawn(async move {
+            while let Some(event) = events.recv().await {
+                let _ = internal
+                    .send(Internal::Session {
+                        peer_id: peer_id.clone(),
+                        sid,
+                        event,
+                    })
+                    .await;
+            }
+        });
+        let up = trust == Trust::Trusted;
+        self.sessions.insert(rid.clone(), Live { sid, sender, up });
+        if up {
+            self.deliver(&rid, InboundEvent::SessionUp).await;
+        }
+        let view = self.view(&rid).expect("peer just inserted");
+        self.core
+            .emit(CoreEvent::PeerUpdated { peer: view.clone() });
+        if let Some(reason) = trust_request {
+            self.core.emit(CoreEvent::TrustRequested {
+                peer: view.clone(),
+                reason,
+            });
+        }
+        Ok(view)
+    }
+
+    async fn session_event(&mut self, peer_id: String, sid: u64, event: SessionEvent) {
+        let Some(live) = self.sessions.get(&peer_id).filter(|l| l.sid == sid) else {
+            return;
+        };
+        match event {
+            SessionEvent::Closed(reason) => {
+                let up = live.up;
+                self.sessions.remove(&peer_id);
+                if up {
+                    self.deliver(&peer_id, InboundEvent::SessionDown).await;
+                }
+                if !matches!(reason, CloseReason::Local) {
+                    tracing::debug!(peer = %peer_id, ?reason, "session closed");
+                }
+                self.publish(&peer_id);
+            }
+            SessionEvent::Message(msg) if live.up => {
+                self.deliver(&peer_id, InboundEvent::Message(msg)).await
+            }
+            SessionEvent::Binary(data) if live.up => {
+                self.deliver(&peer_id, InboundEvent::Binary(data)).await
+            }
+            // Untrusted peers: nothing beyond the handshake (FR-I3).
+            SessionEvent::Message(_) | SessionEvent::Binary(_) => {}
+        }
+    }
+
+    // --------------------------------------------------------- discovery
+
+    async fn discovery(&mut self, event: DiscoveryEvent) {
+        match event {
+            DiscoveryEvent::Announced { announce, from } => self.announced(announce, from).await,
+            DiscoveryEvent::Bye { peer_id, .. } => {
+                if self.presence.bye(&peer_id) {
+                    self.publish(&peer_id);
+                }
+            }
+        }
+    }
+
+    async fn announced(&mut self, a: Announce, from: IpAddr) {
+        let now = self.clock.now_secs();
+        let id = a.peer_id.clone();
+        let mut changed = self.presence.seen(&id, now);
+        match self.peers.get_mut(&id) {
+            None => {
+                self.peers.insert(
+                    id.clone(),
+                    Peer {
+                        id: id.clone(),
+                        fingerprint: a.fingerprint.clone(),
+                        nickname: a.nick.clone(),
+                        last_ip: Some(from.to_string()),
+                        last_port: Some(a.tcp_port),
+                        last_seen: Some(now),
+                        created_at: now,
+                        app_version: a.app_version.clone(),
+                        ..Peer::default()
+                    },
+                );
+                self.log(
+                    EventLevel::Info,
+                    "peer_discovered",
+                    &id,
+                    Some(a.nick.clone()),
+                )
+                .await;
+                self.persist(&id).await;
+                changed = true;
+            }
+            Some(p) => {
+                let ip = from.to_string();
+                let moved = p.last_ip.as_deref() != Some(&ip) || p.last_port != Some(a.tcp_port);
+                let renamed = !a.nick.is_empty() && p.nickname != a.nick;
+                p.last_ip = Some(ip);
+                p.last_port = Some(a.tcp_port);
+                p.last_seen = Some(now);
+                if renamed {
+                    p.nickname.clone_from(&a.nick);
+                }
+                if moved || renamed {
+                    self.persist(&id).await;
+                    changed = true;
+                } else {
+                    let ip = from.to_string();
+                    let (id2, port) = (id.clone(), a.tcp_port);
+                    let _ = self
+                        .store
+                        .call(move |c| repo::peers::touch(c, &id2, &ip, port, now))
+                        .await;
+                }
+            }
+        }
+        if changed {
+            self.publish(&id);
+        }
+        self.maybe_connect(&id, SocketAddr::new(from, a.tcp_port), now);
+    }
+
+    fn maybe_connect(&mut self, id: &str, addr: SocketAddr, now: i64) {
+        let blocked = self
+            .peers
+            .get(id)
+            .is_some_and(|p| p.trust == Trust::Blocked);
+        let waiting = self.backoff.get(id).is_some_and(|(_, next)| now < *next);
+        if blocked
+            || waiting
+            || self.sessions.contains_key(id)
+            || self.connecting.contains(id)
+            || self.own_id().as_str() >= id
+        {
+            return;
+        }
+        self.spawn_connect(addr, Some(id.to_owned()), None);
+    }
+
+    async fn sweep(&mut self) {
+        for id in self.presence.expire(self.clock.now_secs()) {
+            if !self.sessions.contains_key(&id) {
+                self.log(EventLevel::Info, "peer_lost", &id, None).await;
+            }
+            self.publish(&id);
+        }
+    }
+}

@@ -104,7 +104,7 @@ M7/M8). T-301 выполнена.
   (порт 0 = авто), актор `Session` на соединение: рукопожатие
   hello/hello_ack, keepalive, корректное закрытие, лимиты, таймауты.
   Исходящие соединения с backoff.
-- [ ] **T-508 PeerManager** _(deps: T-506, T-507, T-503)_ — сводит
+- [x] **T-508 PeerManager** _(deps: T-506, T-507, T-503)_ — сводит
   discovery, сессии и БД в единый список пиров. Проверки доверия до
   любого не-hello трафика, блокировка, смена fingerprint → запрос
   доверия. API: `send_text`, `typing`, `mark_read`, `connect_manual`,

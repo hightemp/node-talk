@@ -26,6 +26,13 @@ pub enum CoreEvent {
     Stopping,
     /// Free-form diagnostic message.
     Log { message: String },
+    /// A peer was added or its state/online status changed.
+    PeerUpdated { peer: crate::peers::PeerView },
+    /// The user must decide whether to trust a peer (FR-I3, FR-I5).
+    TrustRequested {
+        peer: crate::peers::PeerView,
+        reason: crate::peers::TrustReason,
+    },
 }
 
 #[derive(Debug)]

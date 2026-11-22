@@ -13,6 +13,7 @@ pub mod logging;
 pub mod model;
 pub mod net;
 mod paths;
+pub mod peers;
 pub mod proto;
 pub mod store;
 
