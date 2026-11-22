@@ -22,6 +22,8 @@
 		Switch,
 		Tabs,
 		Textarea,
+		VirtualList,
+		ScrollArea,
 		toasts,
 		type MenuEntry
 	} from '#lib/ui/index.ts';
@@ -29,6 +31,10 @@
 	import { t } from '#lib/i18n/index.ts';
 
 	const theme = useTheme();
+	const rows = Array.from({ length: 100_000 }, (_, i) => ({
+		id: i,
+		text: `Message ${i + 1}`.repeat(1 + (i % 5))
+	}));
 	let dialog = $state(false);
 	let sheet = $state(false);
 	const items: MenuEntry[] = [
@@ -147,6 +153,23 @@
 		{#snippet panel(v)}<p>Panel {v}</p>{/snippet}
 	</Tabs>
 	<EmptyState icon="chats" title="No messages yet" description="Say hi!" />
+	<section class="row">
+		<div class="virtual-demo">
+			<VirtualList
+				items={rows}
+				key={(r: { id: number; text: string }) => String(r.id)}
+				stickToBottom
+				label="100k messages"
+			>
+				{#snippet row(r: { id: number; text: string })}<p class="vrow">
+						{r.text}
+					</p>{/snippet}
+			</VirtualList>
+		</div>
+		<ScrollArea label="Scroll area" style="block-size: 240px; inline-size: 240px">
+			{#each rows.slice(0, 40) as r (r.id)}<p class="vrow">{r.text}</p>{/each}
+		</ScrollArea>
+	</section>
 	<Dialog bind:open={dialog} title="Dialog" description="A focused task">
 		<Input label="Address" placeholder="192.168.1.20:45823" />
 		{#snippet footer()}<Button onclick={() => (dialog = false)}>Cancel</Button><Button
@@ -159,6 +182,18 @@
 </main>
 
 <style>
+	.virtual-demo {
+		display: flex;
+		flex-direction: column;
+		block-size: 240px;
+		inline-size: 360px;
+		border: 1px solid var(--border);
+	}
+	.vrow {
+		margin: 0;
+		padding: var(--space-2);
+		overflow-wrap: anywhere;
+	}
 	.kit {
 		display: grid;
 		gap: var(--space-6);

@@ -1,0 +1,111 @@
+// Virtualization math (T-706): a Fenwick tree over row heights gives
+// O(log n) offsets and lookups, so 100k+ messages stay cheap.
+
+export class HeightIndex {
+	private heights: Float64Array;
+	private tree: Float64Array;
+
+	constructor(heights: ArrayLike<number>) {
+		const n = heights.length;
+		this.heights = Float64Array.from(heights);
+		this.tree = new Float64Array(n + 1);
+		// O(n) build.
+		for (let i = 1; i <= n; i++) {
+			this.tree[i] += this.heights[i - 1];
+			const parent = i + (i & -i);
+			if (parent <= n) this.tree[parent] += this.tree[i];
+		}
+	}
+
+	get size(): number {
+		return this.heights.length;
+	}
+
+	get total(): number {
+		return this.offset(this.size);
+	}
+
+	height(i: number): number {
+		return this.heights[i];
+	}
+
+	/** Sets row `i` to `h`; returns the change in total height. */
+	set(i: number, h: number): number {
+		const delta = h - this.heights[i];
+		if (delta === 0) return 0;
+		this.heights[i] = h;
+		for (let j = i + 1; j <= this.size; j += j & -j) this.tree[j] += delta;
+		return delta;
+	}
+
+	/** Sum of heights of rows `[0, i)`. */
+	offset(i: number): number {
+		let s = 0;
+		for (let j = Math.min(i, this.size); j > 0; j -= j & -j) s += this.tree[j];
+		return s;
+	}
+
+	/** Row containing vertical position `y` (clamped to valid rows). */
+	indexAt(y: number): number {
+		const n = this.size;
+		if (n === 0 || y <= 0) return 0;
+		let pos = 0;
+		let rest = y;
+		for (let step = 1 << Math.floor(Math.log2(n)); step > 0; step >>= 1) {
+			const next = pos + step;
+			if (next <= n && this.tree[next] <= rest) {
+				pos = next;
+				rest -= this.tree[next];
+			}
+		}
+		return Math.min(pos, n - 1);
+	}
+}
+
+export interface Range {
+	start: number;
+	/** Exclusive. */
+	end: number;
+}
+
+/** Rows to render for a viewport at `scrollTop`, plus `overscan` each side. */
+export function visibleRange(
+	ix: HeightIndex,
+	scrollTop: number,
+	viewport: number,
+	overscan: number
+): Range {
+	if (ix.size === 0) return { start: 0, end: 0 };
+	const first = ix.indexAt(scrollTop);
+	const last = ix.indexAt(scrollTop + viewport - 0.5);
+	return {
+		start: Math.max(0, first - overscan),
+		end: Math.min(ix.size, last + 1 + overscan)
+	};
+}
+
+export interface Anchor {
+	index: number;
+	/** Distance from the row top to the scroll position. */
+	delta: number;
+}
+
+/** The row at the top of the viewport and how far into it we are. */
+export function anchorAt(ix: HeightIndex, scrollTop: number): Anchor {
+	const index = ix.indexAt(scrollTop);
+	return { index, delta: scrollTop - ix.offset(index) };
+}
+
+/** How many keys were added in front of the previous list (0 if not a prepend). */
+export function prependedCount(prev: readonly string[], next: readonly string[]): number {
+	if (!prev.length) return 0;
+	const at = next.indexOf(prev[0]);
+	return at > 0 ? at : 0;
+}
+
+/** Imperative handle of `<VirtualList bind:this>`. */
+export interface VirtualListApi {
+	scrollToIndex(index: number, align?: 'start' | 'center' | 'end'): void;
+	scrollToBottom(): void;
+	atBottom(): boolean;
+}
