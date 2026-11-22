@@ -188,11 +188,11 @@ T-301 is done.
 - [~] **T-701 SvelteKit skeleton** _(deps: T-403)_ — Svelte 5 (runes),
   SvelteKit + `adapter-static` (SPA, `ssr=false`), strict TypeScript,
   `#lib/*` subpath imports, feature-based structure (`lib/features/*`).
-- [ ] **T-702 Design tokens** _(deps: T-701)_ — `tokens.css`: colors
+- [x] **T-702 Design tokens** _(deps: T-701)_ — `tokens.css`: colors
   (semantic: `--bg`, `--surface-1..3`, `--text`, `--text-muted`,
   `--accent`, `--danger`…), spacing, radii, shadows, typography, z
   layers, durations. Density and scale are driven by variables.
-- [ ] **T-703 Theme engine** _(deps: T-702)_ — theme store,
+- [x] **T-703 Theme engine** _(deps: T-702)_ — theme store,
   system/light/dark modes (`matchMedia` + the OS theme-change event from
   Tauri), built-in palettes (PRD FR-T2), accent with automatic
   contrasting text, JSON schema for user themes, import/export,

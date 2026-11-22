@@ -195,11 +195,11 @@ M7/M8). T-301 выполнена.
 - [~] **T-701 Каркас SvelteKit** _(deps: T-403)_ — Svelte 5 (runes),
   SvelteKit + `adapter-static` (SPA, `ssr=false`), TypeScript strict,
   импорты `#lib/*` (subpath imports), структура по фичам (`lib/features/*`).
-- [ ] **T-702 Дизайн-токены** _(deps: T-701)_ — `tokens.css`: цвета
+- [x] **T-702 Дизайн-токены** _(deps: T-701)_ — `tokens.css`: цвета
   (семантические: `--bg`, `--surface-1..3`, `--text`, `--text-muted`,
   `--accent`, `--danger`…), отступы, радиусы, тени, типографика, z-слои,
   длительности. Плотность и масштаб — через переменные.
-- [ ] **T-703 Движок тем** _(deps: T-702)_ — стор темы, режимы system/
+- [x] **T-703 Движок тем** _(deps: T-702)_ — стор темы, режимы system/
   light/dark (`matchMedia` + событие смены темы ОС от Tauri), встроенные
   палитры (PRD FR-T2), акцент с автоподбором контрастного текста, JSON-
   схема пользовательской темы, импорт/экспорт, `prefers-reduced-motion`,

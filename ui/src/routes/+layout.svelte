@@ -1,14 +1,17 @@
 <script lang="ts">
+	import '#lib/theme/tokens.css';
 	import { onMount } from 'svelte';
+	import { initTheme } from '#lib/theme/index.ts';
 	import { signalReady } from '#lib/shell/ready.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	onMount(() => {
-		// Not requestAnimationFrame: WebKitGTK does not run rAF callbacks for
-		// a hidden window, and the window stays hidden until this call.
-		setTimeout(() => void signalReady(), 0);
+		// Theme first so the first visible frame is already themed. Not
+		// requestAnimationFrame: WebKitGTK does not run rAF callbacks for a
+		// hidden window, and the window stays hidden until signalReady().
+		void initTheme().finally(() => setTimeout(() => void signalReady(), 0));
 	});
 </script>
 
