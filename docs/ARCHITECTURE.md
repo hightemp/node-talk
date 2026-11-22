@@ -166,9 +166,19 @@ Full spec: [PROTOCOL.md](PROTOCOL.md) (v2 section — T-901).
   tray and notifications; `set_language` relocalizes them live.
   `pnpm i18n:check` (completeness, placeholders, plural forms, unused
   keys) and `pnpm css:check` (logical properties only) run in CI.
-- **Virtualization**: custom reverse virtual list for the chat
-  (variable heights, anchor preservation on prepend, stick-to-bottom);
-  `@tanstack/svelte-virtual` for plain lists (event log, transfers).
+- **Virtualization**: one own `VirtualList` (`lib/ui`) for the chat and
+  plain lists: a Fenwick tree over row heights (`virtual.ts`), heights
+  measured with `ResizeObserver` and cached by row key, scroll anchoring
+  on prepends and on resizes above the viewport, optional
+  stick-to-bottom.
+- **Folders**: infrastructure in `lib/{ipc,stores,theme,i18n,icons,ui,
+  shell}`; screens in `lib/features/<feature>/`. Features import the kit
+  only from `#lib/ui/index.ts`.
+- **Commands and shortcuts**: `lib/features/palette/commands.ts` is the
+  single list of app commands; it feeds the command palette, the shortcut
+  registry (`lib/shell/shortcuts.ts`, `Mod` = Cmd/Ctrl, physical-key
+  fallback for non-Latin layouts) and the `Ctrl+/` help sheet. Features
+  add scoped shortcuts with `shortcuts.register()` (latest wins).
 - **Markdown**: `markdown-it` with `html: false`, linkify, no images;
   tokens rendered to Svelte nodes (no `{@html}` of untrusted strings).
 

@@ -761,5 +761,11 @@ over. Commands and scripts: [docs/BUILD.md](docs/BUILD.md); TDD rules:
   hidden windows.
 - **IPC bindings are generated.** After changing a Tauri command or a
   type it returns, run `pnpm bindings`; CI fails on stale bindings.
+- **i18n keys must appear literally in the source.** `pnpm i18n:check`
+  flags keys built with template strings as unused; map them through a
+  typed `Record<…, MessageKey>` instead.
+- **`:global(...)` class names leak app-wide.** Prefix them with the
+  component (e.g. `.cmdk-*`); a global `.palette` once covered the
+  titlebar button.
 - **Docs language:** English is primary; keep the Russian `*.ru.md`
   translations in sync in the same commit.

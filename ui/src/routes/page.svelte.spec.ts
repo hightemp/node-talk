@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import Page from './+page.svelte';
 import { app } from '#lib/stores/app.ts';
 import { nav } from '#lib/shell/nav.svelte.ts';
@@ -32,6 +32,32 @@ describe('app shell', () => {
 		expect(page.getByRole('complementary').query()).toBeNull();
 		await page.getByRole('button', { name: 'Back' }).click();
 		await expect.element(page.getByRole('complementary')).toBeVisible();
+		app.stop();
+	});
+
+	it('opens the palette and the shortcuts sheet from the keyboard', async () => {
+		await page.viewport(1280, 800);
+		nav.go('chats');
+		nav.peerId = null;
+		await app.start();
+		await render(Page);
+		await expect.element(page.getByRole('button', { name: /Alice/ })).toBeVisible();
+		await userEvent.keyboard('{Control>}k{/Control}');
+		const input = page.getByRole('combobox');
+		await expect.element(input).toHaveFocus();
+		await userEvent.keyboard('Дмит');
+		await userEvent.keyboard('{Enter}');
+		await vi.waitFor(() => expect(nav.peerId).toBe('dmitry'));
+		await userEvent.keyboard('{Control>}/{/Control}');
+		await expect
+			.element(page.getByRole('dialog', { name: 'Keyboard shortcuts' }))
+			.toBeVisible();
+		await userEvent.keyboard('{Escape}');
+		await page.getByRole('button', { name: /Search or run a command/ }).click();
+		await expect.element(page.getByRole('combobox')).toHaveFocus();
+		await userEvent.keyboard('{Escape}');
+		await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+		expect(nav.peerId).not.toBe('dmitry');
 		app.stop();
 	});
 });

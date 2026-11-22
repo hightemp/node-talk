@@ -36,6 +36,11 @@ export async function initTheme(
 	return instance;
 }
 
+/** The active theme, or null before {@link initTheme} (tests, early boot). */
+export function currentTheme(): ThemeController | null {
+	return instance;
+}
+
 /** The active theme (after {@link initTheme}). */
 export function useTheme(): ThemeController {
 	if (!instance) throw new Error('initTheme() has not run');

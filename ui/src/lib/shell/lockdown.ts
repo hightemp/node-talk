@@ -2,9 +2,11 @@
 // (navigation guard, zoom hotkeys off, drag-drop events) lives in
 // src-tauri; see docs/ARCHITECTURE.md §5.1.
 import type { Platform } from '#lib/ui/util.ts';
+import { latinKey } from './shortcuts.ts';
 
 export interface KeyLike {
 	key: string;
+	code?: string;
 	ctrlKey: boolean;
 	metaKey: boolean;
 	shiftKey: boolean;
@@ -21,7 +23,7 @@ const MOD_BLOCKED = new Set(['r', 'p', 'f', 'g', 's', 'u', 'j', 'o', 'n', 't', '
 /** What to do with a keydown that the WebView would otherwise handle. */
 export function keyAction(e: KeyLike, platform: Platform, dev: boolean): KeyAction {
 	const mod = isMac(platform) ? e.metaKey : e.ctrlKey;
-	const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+	const key = latinKey(e);
 	if (mod && (key === '=' || key === '+')) return 'zoom-in';
 	if (mod && (key === '-' || key === '_')) return 'zoom-out';
 	if (mod && key === '0') return 'zoom-reset';

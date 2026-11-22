@@ -61,3 +61,13 @@ describe('keyAction', () => {
 		}
 	});
 });
+
+describe('keyAction on non-Latin layouts', () => {
+	it('uses the physical key when the layout produces another letter', () => {
+		// Ctrl+R on a Russian layout reports key "к", code "KeyR".
+		expect(keyAction({ ...k('к', { ctrlKey: true }), code: 'KeyR' }, 'linux', false)).toBe(
+			'block'
+		);
+		expect(keyAction({ ...k('к'), code: 'KeyR' }, 'linux', false)).toBeNull();
+	});
+});

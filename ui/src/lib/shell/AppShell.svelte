@@ -16,6 +16,12 @@
 	import Splitter from './Splitter.svelte';
 	import ResizeHandles from './ResizeHandles.svelte';
 	import { nav } from './nav.svelte.ts';
+	import { shortcuts } from './shortcuts.ts';
+	import { applyZoom } from './index.ts';
+	import { currentTheme } from '#lib/theme/index.ts';
+	import Palette from '#lib/features/palette/Palette.svelte';
+	import ShortcutsHelp from '#lib/features/palette/ShortcutsHelp.svelte';
+	import { bindShortcuts, buildCommands } from '#lib/features/palette/commands.ts';
 	import { LIST_WIDTH, clampWidth, layoutMode } from './layout.ts';
 
 	const LIST_KEY = 'ui.list_width';
@@ -29,12 +35,45 @@
 	let listWidth = $state(LIST_WIDTH.initial);
 	let me = $state({ id: 'me', name: '' });
 
+	let paletteOpen = $state(false);
+	let helpOpen = $state(false);
+
+	const commandList = buildCommands({
+		nav,
+		chatIds: () => app.peers.sorted.map((p) => p.id),
+		openPalette: () => {
+			helpOpen = false;
+			paletteOpen = true;
+		},
+		openHelp: () => {
+			paletteOpen = false;
+			helpOpen = true;
+		},
+		dnd: () => dnd,
+		setDnd: (on) => setDnd(on),
+		dark: () => currentTheme()?.dark ?? true,
+		setDark: (dark) => void currentTheme()?.update({ mode: dark ? 'dark' : 'light' }),
+		zoom: (action) => {
+			const theme = currentTheme();
+			if (theme) applyZoom(theme, action);
+		}
+	});
+	const palettePeers = $derived(
+		app.peers.sorted.map((p) => ({
+			id: p.id,
+			name: p.display_name || p.nickname,
+			online: p.online
+		}))
+	);
+
 	const mode = $derived(layoutMode(width));
 	const online = $derived(app.peers.sorted.filter((p) => p.online).length);
 	const showList = $derived(mode !== 'narrow' || (nav.section === 'chats' && !nav.peerId));
 	const showContent = $derived(mode !== 'narrow' || nav.section !== 'chats' || !!nav.peerId);
 
 	onMount(() => {
+		const offKeys = shortcuts.install(window);
+		const offBind = bindShortcuts(shortcuts, commandList);
 		void call(commands.titlebarInfo())
 			.then(
 				(info) => (titlebar = { custom: info.custom, platform: info.platform as Platform })
@@ -50,6 +89,10 @@
 			.identity()
 			.then((id) => (me = { id: id.peer_id, name: id.nick }))
 			.catch(() => {});
+		return () => {
+			offBind();
+			offKeys();
+		};
 	});
 
 	function setDnd(on: boolean) {
@@ -71,7 +114,7 @@
 		{online}
 		{dnd}
 		ondnd={setDnd}
-		onpalette={() => {}}
+		onpalette={() => (paletteOpen = true)}
 		windowControls={isTauri()}
 	/>
 	<div class="body">
@@ -144,6 +187,14 @@
 	{#if mode === 'narrow'}
 		<Rail {nav} unread={app.peers.totalUnread} {me} bottom />
 	{/if}
+	<Palette
+		bind:open={paletteOpen}
+		commands={commandList}
+		peers={palettePeers}
+		onopenchat={(id: string) => nav.openChat(id)}
+		platform={titlebar.platform}
+	/>
+	<ShortcutsHelp bind:open={helpOpen} commands={commandList} platform={titlebar.platform} />
 	{#if isTauri() && titlebar.custom && titlebar.platform === 'linux'}
 		<ResizeHandles />
 	{/if}

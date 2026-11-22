@@ -185,9 +185,11 @@ T-301 is done.
 
 ## M7 — UI foundation (`ui/`)
 
-- [~] **T-701 SvelteKit skeleton** _(deps: T-403)_ — Svelte 5 (runes),
+- [x] **T-701 SvelteKit skeleton** _(deps: T-403)_ — Svelte 5 (runes),
   SvelteKit + `adapter-static` (SPA, `ssr=false`), strict TypeScript,
   `#lib/*` subpath imports, feature-based structure (`lib/features/*`).
+  _Infrastructure lives in `lib/{ipc,stores,theme,i18n,icons,ui,shell}`;
+  screens go to `lib/features/<feature>/` (first: `palette`)._
 - [x] **T-702 Design tokens** _(deps: T-701)_ — `tokens.css`: colors
   (semantic: `--bg`, `--surface-1..3`, `--text`, `--text-muted`,
   `--accent`, `--danger`…), spacing, radii, shadows, typography, z
@@ -207,10 +209,16 @@ T-301 is done.
   ContextMenu, Dialog, Sheet, Toast, Avatar, Badge, Progress, Spinner,
   Kbd, Separator, EmptyState. Complex a11y behavior comes from headless
   `bits-ui` (no styles). Showcase page `/dev/kit` (dev only).
-- [ ] **T-706 ScrollArea and VirtualList** _(deps: T-705)_ — custom
+- [x] **T-706 ScrollArea and VirtualList** _(deps: T-705)_ — custom
   scrollbars; virtualization with variable heights and reverse order
   (chat sticks to the bottom, loads upward while keeping position).
   Benchmark with 100k items.
+  _Fenwick tree over row heights (O(log n) offset/lookup), heights
+  measured by ResizeObserver and cached by key, anchoring on prepend and
+  on resizes above the viewport, `onreachstart/end`, ARIA list with
+  `aria-setsize/posinset`. Benchmarks in tests: 100k model build + 20k
+  queries < 250 ms; 100k-row render keeps < 60 rows in the DOM. One
+  component for chat and plain lists (no `@tanstack/svelte-virtual`)._
 - [x] **T-707 Browser UI suppression (frontend)** _(deps: T-705)_ —
   global `contextmenu` → own menus, input context menu, block
   Ctrl+wheel/pinch/F5/Ctrl+R/Ctrl+P/browser Ctrl+F, `user-select` only
@@ -237,9 +245,15 @@ T-301 is done.
   handles on Linux.
   _Done. Not yet: the window menu on titlebar right-click (Tauri exposes
   no system menu API) and the palette action itself (T-711)._
-- [ ] **T-711 Shortcuts and command palette** _(deps: T-710)_ —
+- [x] **T-711 Shortcuts and command palette** _(deps: T-710)_ —
   shortcut registry (platform-aware Cmd/Ctrl), Ctrl/Cmd+K palette,
   `Ctrl+/` help sheet.
+  _One command list feeds the palette, the registry and the help sheet.
+  Shortcuts match the physical key on non-Latin layouts (Ctrl+K on a
+  Russian layout). Bound now: Mod+K, Mod+/, Mod+1..3, Mod+, (settings),
+  Ctrl+Tab / Alt+↑↓ (next/prev chat), Mod+Shift+D (DND), Mod+Shift+L
+  (theme); zoom keys stay in the lockdown. Ctrl+N, Ctrl+F and
+  Ctrl+Shift+F arrive with their screens (T-801, T-805)._
 
 ## M8 — Screens and UI features
 
