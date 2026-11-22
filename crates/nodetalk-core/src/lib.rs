@@ -10,6 +10,7 @@ mod error;
 pub mod logging;
 mod paths;
 pub mod proto;
+pub mod store;
 
 pub use crate::core::{Core, CoreConfig, CoreEvent};
 pub use error::CoreError;

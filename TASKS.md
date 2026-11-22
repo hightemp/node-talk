@@ -70,7 +70,7 @@ T-301 is done.
   `tracing` + rotating log file, `Core::start(config, paths)` /
   `shutdown()`, event bus `broadcast::Sender<CoreEvent>`, error types
   (`thiserror`). No Tauri dependency.
-- [ ] **T-502 Storage and migrations** _(deps: T-501)_ — `rusqlite`
+- [x] **T-502 Storage and migrations** _(deps: T-501)_ — `rusqlite`
   (bundled, FTS5), single writer thread (actor), WAL. Migrations by
   `PRAGMA user_version`: schema v1 identical to 0.1.9, then v2
   (PRD §8). Backup before migrating. Tests: fresh DB, v1 → v2 DB,

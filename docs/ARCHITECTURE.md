@@ -66,8 +66,9 @@ Rules:
 - **Actors over shared locks.** Each long-lived component is a tokio task
   that owns its state and is driven through an `mpsc` command channel.
   Fan-out goes through `broadcast<CoreEvent>`.
-- **One writer** for SQLite (store actor). Reads use a small pool of
-  read-only connections.
+- **One connection** for SQLite, owned by the store thread; all reads
+  and writes run there in order (`Store::call`). A read-only connection
+  pool is added only if profiling shows a need (T-1302).
 - **Blocking work** (SHA-256, thumbnail encoding, file I/O on large
   chunks) runs in `spawn_blocking`.
 - **The UI is a projection.** Stores hold view state only; the core is

@@ -74,7 +74,7 @@ M7/M8). T-301 выполнена.
   `tracing` + ротация файла логов, `Core::start(config, paths)` /
   `shutdown()`, шина событий `broadcast::Sender<CoreEvent>`, типы
   ошибок (`thiserror`). Ядро не зависит от Tauri.
-- [ ] **T-502 Хранилище и миграции** _(deps: T-501)_ — `rusqlite`
+- [x] **T-502 Хранилище и миграции** _(deps: T-501)_ — `rusqlite`
   (bundled, FTS5), отдельный поток-писатель (actor), WAL. Миграции по
   `PRAGMA user_version`: схема v1 побайтно как в 0.1.9, затем v2
   (PRD §8). Бэкап перед миграцией. Тесты: чистая БД, БД v1 → v2,
