@@ -148,11 +148,9 @@ mod imp {
         }
     }
 
-    /// Updates icon and tooltip from the unread count and DND setting.
+    /// Updates tray icon, tooltip and window badge from the unread count
+    /// and the DND setting (the badge also works without a tray).
     pub async fn refresh(app: &AppHandle<Wry>, state: &AppState) {
-        let Some(tray) = app.tray_by_id("main") else {
-            return;
-        };
         let unread = state.node.unread_count(None).await.unwrap_or(0);
         let dnd = state
             .node
@@ -161,11 +159,34 @@ mod imp {
             .ok()
             .flatten()
             .is_some_and(|v| v == "1");
+        let Some(tray) = app.tray_by_id("main") else {
+            if let Some(w) = app.get_webview_window("main") {
+                set_badge(&w, unread);
+            }
+            return;
+        };
         if let Some(img) = image(icon_state(unread, dnd)) {
             let _ = tray.set_icon(Some(img));
             let _ = tray.set_icon_as_template(cfg!(target_os = "macos"));
         }
         let _ = tray.set_tooltip(Some(tooltip(unread, dnd)));
+        if let Some(w) = app.get_webview_window("main") {
+            set_badge(&w, unread);
+        }
+    }
+
+    /// Unread badge (FR-N4): Dock/launcher count on macOS and Linux, taskbar
+    /// overlay icon on Windows. Unsupported desktops ignore it.
+    fn set_badge(window: &tauri::WebviewWindow, unread: u32) {
+        #[cfg(target_os = "windows")]
+        {
+            let overlay = (unread > 0).then(|| image(TrayIconState::Unread)).flatten();
+            let _ = window.set_overlay_icon(overlay);
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = window.set_badge_count((unread > 0).then(|| i64::from(unread)));
+        }
     }
 
     /// Keeps the tray in sync with incoming messages and settings.

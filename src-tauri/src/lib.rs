@@ -2,6 +2,7 @@
 //! window, tray). No business logic lives here.
 
 mod commands;
+mod notify;
 mod security;
 mod state;
 mod tray;
@@ -100,7 +101,8 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
         ));
-    app.invoke_handler(builder.invoke_handler())
+    app.plugin(tauri_plugin_notification::init())
+        .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
             let data_dir = app.path().app_data_dir()?;
@@ -118,6 +120,7 @@ pub fn run() {
             let tray_available = {
                 let tray = tray::create(app.handle(), &state);
                 tray::spawn_updater(app.handle().clone(), &state);
+                notify::spawn(app.handle().clone(), &state);
                 tray.is_some()
             };
             #[cfg(not(desktop))]

@@ -153,10 +153,13 @@ T-301 is done.
 - [x] **T-606 Tray** _(deps: T-601)_ — tray icon (normal/unread/DND),
   menu: show/hide, DND, quit. Feature detection. Minimize/close to tray
   per settings.
-- [ ] **T-607 Notifications and badges** _(deps: T-601)_ —
+- [x] **T-607 Notifications and badges** _(deps: T-601)_ —
   `tauri-plugin-notification`; clicking a notification opens the chat
   (desktop and Android). Badges: Windows taskbar overlay, macOS Dock,
   Linux launcher count where supported.
+  _Done, except click-to-open on desktop: tauri-plugin-notification 2.x
+  does not report clicks on desktop. Revisit with a native backend or
+  plugin update (Android actions come with T-1107)._
 - [x] **T-608 Single instance and autostart** _(deps: T-601)_ —
   `tauri-plugin-single-instance` (focus the existing window),
   `tauri-plugin-autostart`, "start minimized".

@@ -85,6 +85,10 @@ keys! {
     NOTIFICATIONS_ENABLED: bool = "notifications.enabled", true;
     /// Do not disturb: no notifications, DND tray icon (1.0).
     NOTIFICATIONS_DND: bool = "notifications.dnd", false;
+    /// Show message text in notifications (privacy switch).
+    NOTIFICATIONS_PREVIEW: bool = "notifications.preview", true;
+    /// Notify even while the window is focused.
+    NOTIFICATIONS_WHEN_FOCUSED: bool = "notifications.when_focused", false;
     /// `"en"` (default, FR-L1), `"ru"` or `"system"`.
     LANGUAGE: String = "i18n.language", "en".to_owned();
     // Files (1.0, PRD §5.4)
