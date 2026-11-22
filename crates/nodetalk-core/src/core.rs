@@ -33,6 +33,10 @@ pub enum CoreEvent {
         peer: crate::peers::PeerView,
         reason: crate::peers::TrustReason,
     },
+    /// A chat message was created, received or changed state.
+    MessageUpserted { message: crate::model::Message },
+    /// Typing indicator from a peer (FR-C4).
+    Typing { peer_id: String, active: bool },
 }
 
 #[derive(Debug)]

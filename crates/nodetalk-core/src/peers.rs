@@ -18,6 +18,7 @@ use bytes::Bytes;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
@@ -103,10 +104,34 @@ enum Internal {
     },
 }
 
+/// Senders of trusted, ready sessions, readable without a round trip to
+/// the actor (services must never wait on the actor while it may be
+/// waiting on them).
+#[derive(Debug, Clone, Default)]
+pub struct SessionRegistry(Arc<RwLock<HashMap<String, SessionSender>>>);
+
+impl SessionRegistry {
+    pub fn get(&self, peer_id: &str) -> Option<SessionSender> {
+        self.0.read().expect("registry lock").get(peer_id).cloned()
+    }
+
+    fn insert(&self, peer_id: &str, sender: SessionSender) {
+        self.0
+            .write()
+            .expect("registry lock")
+            .insert(peer_id.to_owned(), sender);
+    }
+
+    fn remove(&self, peer_id: &str) {
+        self.0.write().expect("registry lock").remove(peer_id);
+    }
+}
+
 /// Handle to the peer manager actor.
 #[derive(Debug, Clone)]
 pub struct PeerManager {
     cmd: mpsc::Sender<Cmd>,
+    registry: SessionRegistry,
 }
 
 impl PeerManager {
@@ -135,6 +160,7 @@ impl PeerManager {
             .collect();
         let (cmd, cmd_rx) = mpsc::channel(64);
         let (internal, internal_rx) = mpsc::channel(256);
+        let registry = SessionRegistry::default();
         tokio::spawn(accept_loop(
             listener,
             config.session.clone(),
@@ -155,9 +181,15 @@ impl PeerManager {
             connecting: HashSet::new(),
             backoff: HashMap::new(),
             next_sid: 0,
+            registry: registry.clone(),
         };
         tokio::spawn(actor.run(cmd_rx, internal_rx, discovery, cancel));
-        Ok((Self { cmd }, port))
+        Ok((Self { cmd, registry }, port))
+    }
+
+    /// Trusted, ready sessions (for the chat / transfer services).
+    pub fn registry(&self) -> SessionRegistry {
+        self.registry.clone()
     }
 
     async fn ask<T>(&self, make: impl FnOnce(Reply<T>) -> Cmd) -> Result<T, PeerError> {
@@ -243,6 +275,7 @@ struct Actor {
     connecting: HashSet<String>,
     backoff: HashMap<String, (Backoff, i64)>,
     next_sid: u64,
+    registry: SessionRegistry,
 }
 
 impl Actor {
@@ -376,16 +409,19 @@ impl Actor {
                 }
                 if let Some(live) = self.sessions.get_mut(id).filter(|l| !l.up) {
                     live.up = true;
+                    self.registry.insert(id, live.sender.clone());
                     self.deliver(id, InboundEvent::SessionUp).await;
                 }
             }
             Trust::Unknown => {
                 if let Some(live) = self.sessions.get_mut(id).filter(|l| l.up) {
                     live.up = false;
+                    self.registry.remove(id);
                     self.deliver(id, InboundEvent::SessionDown).await;
                 }
             }
             Trust::Blocked => {
+                self.registry.remove(id);
                 if let Some(live) = self.sessions.get(id) {
                     let sender = live.sender.clone();
                     tokio::spawn(async move { sender.close(Some("blocked".into())).await });
@@ -560,6 +596,7 @@ impl Actor {
 
         if let Some(old) = self.sessions.remove(&rid) {
             if old.up {
+                self.registry.remove(&rid);
                 self.deliver(&rid, InboundEvent::SessionDown).await;
             }
             tokio::spawn(async move { old.sender.close(Some("replaced".into())).await });
@@ -581,6 +618,9 @@ impl Actor {
             }
         });
         let up = trust == Trust::Trusted;
+        if up {
+            self.registry.insert(&rid, sender.clone());
+        }
         self.sessions.insert(rid.clone(), Live { sid, sender, up });
         if up {
             self.deliver(&rid, InboundEvent::SessionUp).await;
@@ -606,6 +646,7 @@ impl Actor {
                 let up = live.up;
                 self.sessions.remove(&peer_id);
                 if up {
+                    self.registry.remove(&peer_id);
                     self.deliver(&peer_id, InboundEvent::SessionDown).await;
                 }
                 if !matches!(reason, CloseReason::Local) {

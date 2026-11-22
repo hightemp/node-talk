@@ -104,7 +104,7 @@ T-301 is done.
   any non-hello traffic, blocking, fingerprint change → trust prompt.
   API: `send_text`, `typing`, `mark_read`, `connect_manual`, `trust`,
   `block`, `rename`.
-- [ ] **T-509 Chat service** _(deps: T-508)_ — send/receive, states,
+- [x] **T-509 Chat service** _(deps: T-508)_ — send/receive, states,
   `text_ack`, debounced typing, **offline queue** (`queued`, flush on
   session establishment, TTL, cancel).
 - [ ] **T-510 File transfer** _(deps: T-508)_ — offer/accept/reject,

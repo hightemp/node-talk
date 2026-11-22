@@ -109,7 +109,7 @@ M7/M8). T-301 выполнена.
   любого не-hello трафика, блокировка, смена fingerprint → запрос
   доверия. API: `send_text`, `typing`, `mark_read`, `connect_manual`,
   `trust`, `block`, `rename`.
-- [ ] **T-509 Чат-сервис** _(deps: T-508)_ — отправка/приём, статусы,
+- [x] **T-509 Чат-сервис** _(deps: T-508)_ — отправка/приём, статусы,
   `text_ack`, typing с debounce, **офлайн-очередь** (`queued`, отправка
   при установке сессии, TTL, отмена).
 - [ ] **T-510 Передача файлов** _(deps: T-508)_ — offer/accept/reject,

@@ -1,0 +1,176 @@
+//! Full in-process node (store + peer manager + chat) for integration tests.
+#![allow(dead_code)]
+
+use super::TempDir;
+use nodetalk_core::chat::ChatService;
+use nodetalk_core::clock::ManualClock;
+use nodetalk_core::discovery::DiscoveryEvent;
+use nodetalk_core::model::{Peer, Trust};
+use nodetalk_core::net::SessionConfig;
+use nodetalk_core::peers::{PeerManager, PeerManagerConfig, PeerView};
+use nodetalk_core::proto::v1::{Announce, Hello};
+use nodetalk_core::store::{Store, repo};
+use nodetalk_core::{Core, CoreConfig, CoreEvent, CorePaths};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::{broadcast, mpsc, watch};
+
+pub const LOCALHOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+pub const START_TS: i64 = 1_736_900_000;
+
+pub struct TestNode {
+    pub id: String,
+    pub fingerprint: String,
+    pub core: Core,
+    pub store: Store,
+    pub peers: PeerManager,
+    pub chat: ChatService,
+    pub port: u16,
+    pub discovery: mpsc::Sender<DiscoveryEvent>,
+    pub events: broadcast::Receiver<CoreEvent>,
+    pub clock: Arc<ManualClock>,
+    _local: watch::Sender<Hello>,
+    _dir: TempDir,
+}
+
+/// Starts a node; `trusted` peers are pre-seeded as trusted in its DB.
+pub async fn start(id: &str, trusted: &[&str]) -> TestNode {
+    let dir = TempDir::new(&format!("nt-node-{id}"));
+    let core = Core::start(
+        CoreConfig::default(),
+        CorePaths::new(dir.path().join("d"), dir.path().join("dl")),
+    )
+    .await
+    .unwrap();
+    let store = Store::open(&dir.path().join("db.sqlite")).await.unwrap();
+    for peer in trusted {
+        let p = Peer {
+            id: (*peer).into(),
+            fingerprint: format!("fp-{peer}"),
+            nickname: format!("nick-{peer}"),
+            trust: Trust::Trusted,
+            created_at: START_TS,
+            ..Peer::default()
+        };
+        store
+            .call(move |c| repo::peers::upsert(c, &p))
+            .await
+            .unwrap();
+    }
+    let fingerprint = format!("fp-{id}");
+    let (local, local_rx) = watch::channel(Hello {
+        proto: 1,
+        peer_id: id.into(),
+        fingerprint: fingerprint.clone(),
+        nick: format!("nick-{id}"),
+        app_version: Some("1.0.0".into()),
+    });
+    let (discovery, discovery_rx) = mpsc::channel(64);
+    let (inbound_tx, inbound_rx) = mpsc::channel(256);
+    let clock = Arc::new(ManualClock::new(START_TS));
+    let events = core.subscribe();
+    let config = PeerManagerConfig {
+        listen: SocketAddr::new(LOCALHOST, 0),
+        session: SessionConfig {
+            handshake_timeout: Duration::from_secs(2),
+            ..SessionConfig::default()
+        },
+        peer_timeout_secs: 20,
+        sweep_interval: Duration::from_millis(50),
+    };
+    let (peers, port) = PeerManager::start(
+        config,
+        core.clone(),
+        store.clone(),
+        local_rx,
+        clock.clone(),
+        discovery_rx,
+        inbound_tx,
+        core.cancellation(),
+    )
+    .await
+    .unwrap();
+    let chat = ChatService::start(
+        core.clone(),
+        store.clone(),
+        peers.clone(),
+        clock.clone(),
+        inbound_rx,
+    )
+    .await
+    .unwrap();
+    TestNode {
+        id: id.into(),
+        fingerprint,
+        core,
+        store,
+        peers,
+        chat,
+        port,
+        discovery,
+        events,
+        clock,
+        _local: local,
+        _dir: dir,
+    }
+}
+
+impl TestNode {
+    pub fn announce(&self) -> DiscoveryEvent {
+        DiscoveryEvent::Announced {
+            announce: Announce {
+                proto: 1,
+                peer_id: self.id.clone(),
+                fingerprint: self.fingerprint.clone(),
+                nick: format!("nick-{}", self.id),
+                tcp_port: self.port,
+                ts: START_TS,
+                app_version: None,
+            },
+            from: LOCALHOST,
+        }
+    }
+
+    pub async fn wait_for<T>(&mut self, mut f: impl FnMut(&CoreEvent) -> Option<T>) -> T {
+        tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                match self.events.recv().await {
+                    Ok(e) => {
+                        if let Some(v) = f(&e) {
+                            return v;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(e) => panic!("bus: {e}"),
+                }
+            }
+        })
+        .await
+        .expect("expected event within 3 s")
+    }
+
+    pub async fn wait_peer(&mut self, id: &str, pred: impl Fn(&PeerView) -> bool) -> PeerView {
+        self.wait_for(|e| match e {
+            CoreEvent::PeerUpdated { peer } if peer.peer.id == id && pred(peer) => {
+                Some(peer.clone())
+            }
+            _ => None,
+        })
+        .await
+    }
+
+    pub async fn shutdown(&self) {
+        self.core.shutdown().await;
+    }
+}
+
+/// Two nodes that trust each other, connected (a initiates).
+pub async fn connected_pair() -> (TestNode, TestNode) {
+    let mut a = start("a", &["b"]).await;
+    let mut b = start("b", &["a"]).await;
+    a.discovery.send(b.announce()).await.unwrap();
+    a.wait_peer("b", |p| p.connected).await;
+    b.wait_peer("a", |p| p.connected).await;
+    (a, b)
+}

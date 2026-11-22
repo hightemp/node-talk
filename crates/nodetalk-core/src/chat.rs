@@ -1,0 +1,471 @@
+//! Chat service (T-509, PRD §5.3): text messages, delivery and read
+//! states, typing indicator and the offline queue. Wire format is v1
+//! (`text`, `text_ack`, `typing`), so it works with 0.1.x peers.
+
+use crate::clock::SharedClock;
+use crate::model::{Direction, Message, MessageKind, MessageStatus, Trust};
+use crate::peers::{Inbound, InboundEvent, PeerManager, SessionRegistry};
+use crate::proto::v1::{Message as Wire, TextAckStatus};
+use crate::store::{Store, StoreError, repo, settings};
+use crate::{Core, CoreEvent};
+use std::collections::HashMap;
+use tokio::sync::{mpsc, oneshot};
+
+/// Re-send `typing:true` at most this often while the user keeps typing.
+pub const TYPING_RESEND_SECS: i64 = 3;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ChatError {
+    #[error("peer {0} is not trusted")]
+    NotTrusted(String),
+    #[error("message is empty")]
+    Empty,
+    #[error("not found: {0}")]
+    NotFound(String),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error("chat service stopped")]
+    Stopped,
+}
+
+/// Applies an acknowledgement; states only move forward.
+pub fn advance_status(current: MessageStatus, ack: TextAckStatus) -> Option<MessageStatus> {
+    let next = match ack {
+        TextAckStatus::Delivered => MessageStatus::Delivered,
+        TextAckStatus::Read => MessageStatus::Read,
+        TextAckStatus::Unknown => return None,
+    };
+    let rank = |s: MessageStatus| match s {
+        MessageStatus::Failed => -1,
+        MessageStatus::Queued | MessageStatus::Sending => 0,
+        MessageStatus::Sent => 1,
+        MessageStatus::Delivered => 2,
+        MessageStatus::Read => 3,
+    };
+    (rank(next) > rank(current)).then_some(next)
+}
+
+/// Decides which typing updates go on the wire.
+#[derive(Debug, Default)]
+pub struct TypingDebouncer {
+    last: HashMap<String, (bool, i64)>,
+}
+
+impl TypingDebouncer {
+    pub fn should_send(&mut self, peer_id: &str, active: bool, now: i64) -> bool {
+        let send = match self.last.get(peer_id) {
+            None => active,
+            Some(&(was, at)) => {
+                if active {
+                    !was || now - at >= TYPING_RESEND_SECS
+                } else {
+                    was
+                }
+            }
+        };
+        if send {
+            self.last.insert(peer_id.to_owned(), (active, now));
+        }
+        send
+    }
+}
+
+type Reply<T> = oneshot::Sender<Result<T, ChatError>>;
+
+enum Cmd {
+    SendText {
+        peer_id: String,
+        body: String,
+        reply: Reply<Message>,
+    },
+    MarkRead {
+        peer_id: String,
+        msg_id: String,
+        reply: Reply<()>,
+    },
+    Typing {
+        peer_id: String,
+        active: bool,
+        reply: Reply<()>,
+    },
+    CancelQueued {
+        msg_id: String,
+        reply: Reply<bool>,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct ChatService {
+    cmd: mpsc::Sender<Cmd>,
+}
+
+impl ChatService {
+    /// Starts the service. Outgoing messages left in `Sending` by a crash
+    /// are moved back to the queue.
+    pub async fn start(
+        core: Core,
+        store: Store,
+        peers: PeerManager,
+        clock: SharedClock,
+        inbound: mpsc::Receiver<Inbound>,
+    ) -> Result<Self, ChatError> {
+        store
+            .call(|c| {
+                c.execute(
+                    "UPDATE messages SET status=?1 WHERE status=?2 AND direction=?3 AND kind=?4",
+                    rusqlite::params![
+                        MessageStatus::Queued,
+                        MessageStatus::Sending,
+                        Direction::Outgoing,
+                        MessageKind::Text
+                    ],
+                )?;
+                Ok(())
+            })
+            .await?;
+        let (cmd, cmd_rx) = mpsc::channel(64);
+        let actor = Actor {
+            sessions: peers.registry(),
+            cancel: core.cancellation(),
+            core,
+            store,
+            clock,
+            typing: TypingDebouncer::default(),
+        };
+        tokio::spawn(actor.run(cmd_rx, inbound));
+        Ok(Self { cmd })
+    }
+
+    async fn ask<T>(&self, make: impl FnOnce(Reply<T>) -> Cmd) -> Result<T, ChatError> {
+        let (tx, rx) = oneshot::channel();
+        self.cmd
+            .send(make(tx))
+            .await
+            .map_err(|_| ChatError::Stopped)?;
+        rx.await.map_err(|_| ChatError::Stopped)?
+    }
+
+    /// Sends now if the peer is connected, otherwise queues (FR-C5).
+    pub async fn send_text(&self, peer_id: &str, body: &str) -> Result<Message, ChatError> {
+        self.ask(|reply| Cmd::SendText {
+            peer_id: peer_id.to_owned(),
+            body: body.to_owned(),
+            reply,
+        })
+        .await
+    }
+
+    /// Marks an incoming message read and, if enabled, tells the sender.
+    pub async fn mark_read(&self, peer_id: &str, msg_id: &str) -> Result<(), ChatError> {
+        self.ask(|reply| Cmd::MarkRead {
+            peer_id: peer_id.to_owned(),
+            msg_id: msg_id.to_owned(),
+            reply,
+        })
+        .await
+    }
+
+    pub async fn set_typing(&self, peer_id: &str, active: bool) -> Result<(), ChatError> {
+        self.ask(|reply| Cmd::Typing {
+            peer_id: peer_id.to_owned(),
+            active,
+            reply,
+        })
+        .await
+    }
+
+    /// Removes a still-queued message. Returns whether it was removed.
+    pub async fn cancel_queued(&self, msg_id: &str) -> Result<bool, ChatError> {
+        self.ask(|reply| Cmd::CancelQueued {
+            msg_id: msg_id.to_owned(),
+            reply,
+        })
+        .await
+    }
+}
+
+struct Actor {
+    core: Core,
+    store: Store,
+    sessions: SessionRegistry,
+    clock: SharedClock,
+    typing: TypingDebouncer,
+    cancel: tokio_util::sync::CancellationToken,
+}
+
+impl Actor {
+    async fn run(mut self, mut cmd_rx: mpsc::Receiver<Cmd>, mut inbound: mpsc::Receiver<Inbound>) {
+        loop {
+            tokio::select! {
+                () = self.cancel.cancelled() => break,
+                Some(cmd) = cmd_rx.recv() => self.command(cmd).await,
+                Some(msg) = inbound.recv() => {
+                    if let Err(e) = self.inbound(msg).await {
+                        tracing::warn!(error = %e, "chat: failed to handle inbound traffic");
+                    }
+                }
+                else => break,
+            }
+        }
+    }
+
+    fn emit(&self, message: &Message) {
+        self.core.emit(CoreEvent::MessageUpserted {
+            message: message.clone(),
+        });
+    }
+
+    async fn set_status(&self, m: &mut Message, status: MessageStatus) -> Result<(), ChatError> {
+        m.status = status;
+        let id = m.id.clone();
+        self.store
+            .call(move |c| repo::messages::set_status(c, &id, status))
+            .await?;
+        self.emit(m);
+        Ok(())
+    }
+
+    async fn command(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::SendText {
+                peer_id,
+                body,
+                reply,
+            } => {
+                let _ = reply.send(self.send_text(peer_id, body).await);
+            }
+            Cmd::MarkRead {
+                peer_id,
+                msg_id,
+                reply,
+            } => {
+                let _ = reply.send(self.mark_read(peer_id, msg_id).await);
+            }
+            Cmd::Typing {
+                peer_id,
+                active,
+                reply,
+            } => {
+                if self
+                    .typing
+                    .should_send(&peer_id, active, self.clock.now_secs())
+                    && let Some(s) = self.sessions.get(&peer_id)
+                {
+                    let _ = s.send(Wire::Typing { active }).await;
+                }
+                let _ = reply.send(Ok(()));
+            }
+            Cmd::CancelQueued { msg_id, reply } => {
+                let result = self
+                    .store
+                    .call(move |c| {
+                        Ok(c.execute(
+                            "DELETE FROM messages WHERE id=?1 AND status=?2",
+                            rusqlite::params![msg_id, MessageStatus::Queued],
+                        )? > 0)
+                    })
+                    .await
+                    .map_err(ChatError::from);
+                let _ = reply.send(result);
+            }
+        }
+    }
+
+    async fn send_text(&mut self, peer_id: String, body: String) -> Result<Message, ChatError> {
+        if body.trim().is_empty() {
+            return Err(ChatError::Empty);
+        }
+        let pid = peer_id.clone();
+        let peer = self.store.call(move |c| repo::peers::get(c, &pid)).await?;
+        if peer.is_none_or(|p| p.trust != Trust::Trusted) {
+            return Err(ChatError::NotTrusted(peer_id));
+        }
+        let mut message = Message {
+            id: uuid::Uuid::new_v4().hyphenated().to_string(),
+            peer_id: peer_id.clone(),
+            direction: Direction::Outgoing,
+            body,
+            ts: self.clock.now_secs(),
+            status: MessageStatus::Queued,
+            ..Message::default()
+        };
+        let session = self.sessions.get(&peer_id);
+        if session.is_some() {
+            message.status = MessageStatus::Sending;
+        }
+        let row = message.clone();
+        self.store
+            .call(move |c| repo::messages::insert(c, &row))
+            .await?;
+        if let Some(s) = session {
+            let wire = Wire::Text {
+                msg_id: message.id.clone(),
+                ts: message.ts,
+                body: message.body.clone(),
+            };
+            let next = if s.send(wire).await.is_ok() {
+                MessageStatus::Sent
+            } else {
+                MessageStatus::Queued
+            };
+            self.set_status(&mut message, next).await?;
+        } else {
+            self.emit(&message);
+        }
+        Ok(message)
+    }
+
+    async fn mark_read(&mut self, peer_id: String, msg_id: String) -> Result<(), ChatError> {
+        let id = msg_id.clone();
+        let found = self
+            .store
+            .call(move |c| repo::messages::get(c, &id))
+            .await?;
+        let mut message = found
+            .filter(|m| m.peer_id == peer_id && m.direction == Direction::Incoming)
+            .ok_or_else(|| ChatError::NotFound(msg_id.clone()))?;
+        if message.status != MessageStatus::Read {
+            self.set_status(&mut message, MessageStatus::Read).await?;
+        }
+        let receipts = self
+            .store
+            .call(|c| settings::get(c, &settings::CHAT_READ_RECEIPTS))
+            .await?;
+        if receipts && let Some(s) = self.sessions.get(&peer_id) {
+            let _ = s
+                .send(Wire::TextAck {
+                    msg_id,
+                    status: TextAckStatus::Read,
+                })
+                .await;
+        }
+        Ok(())
+    }
+
+    async fn inbound(&mut self, Inbound { peer_id, event }: Inbound) -> Result<(), ChatError> {
+        match event {
+            InboundEvent::SessionUp => self.flush(&peer_id).await,
+            InboundEvent::Message(Wire::Text { msg_id, ts, body }) => {
+                let message = Message {
+                    id: msg_id.clone(),
+                    peer_id: peer_id.clone(),
+                    direction: Direction::Incoming,
+                    body,
+                    ts,
+                    status: MessageStatus::Delivered,
+                    ..Message::default()
+                };
+                let row = message.clone();
+                if self
+                    .store
+                    .call(move |c| repo::messages::insert_if_absent(c, &row))
+                    .await?
+                {
+                    self.emit(&message);
+                }
+                if let Some(s) = self.sessions.get(&peer_id) {
+                    let _ = s
+                        .send(Wire::TextAck {
+                            msg_id,
+                            status: TextAckStatus::Delivered,
+                        })
+                        .await;
+                }
+                Ok(())
+            }
+            InboundEvent::Message(Wire::TextAck { msg_id, status }) => {
+                let found = self
+                    .store
+                    .call(move |c| repo::messages::get(c, &msg_id))
+                    .await?;
+                if let Some(mut m) =
+                    found.filter(|m| m.peer_id == peer_id && m.direction == Direction::Outgoing)
+                    && let Some(next) = advance_status(m.status, status)
+                {
+                    self.set_status(&mut m, next).await?;
+                }
+                Ok(())
+            }
+            InboundEvent::Message(Wire::Typing { active }) => {
+                self.core.emit(CoreEvent::Typing { peer_id, active });
+                Ok(())
+            }
+            InboundEvent::SessionDown | InboundEvent::Message(_) | InboundEvent::Binary(_) => {
+                Ok(())
+            }
+        }
+    }
+
+    /// Sends queued messages oldest first; expired ones fail (TTL).
+    async fn flush(&mut self, peer_id: &str) -> Result<(), ChatError> {
+        let pid = peer_id.to_owned();
+        let queued = self
+            .store
+            .call(move |c| repo::messages::queued(c, &pid))
+            .await?;
+        if queued.is_empty() {
+            return Ok(());
+        }
+        let ttl = i64::from(
+            self.store
+                .call(|c| settings::get(c, &settings::CHAT_QUEUE_TTL_SECS))
+                .await?,
+        );
+        let now = self.clock.now_secs();
+        for mut m in queued {
+            if ttl > 0 && now - m.ts > ttl {
+                self.set_status(&mut m, MessageStatus::Failed).await?;
+                continue;
+            }
+            let Some(s) = self.sessions.get(peer_id) else {
+                break;
+            };
+            let wire = Wire::Text {
+                msg_id: m.id.clone(),
+                ts: m.ts,
+                body: m.body.clone(),
+            };
+            if s.send(wire).await.is_err() {
+                break;
+            }
+            self.set_status(&mut m, MessageStatus::Sent).await?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_only_moves_forward() {
+        use MessageStatus as S;
+        use TextAckStatus as A;
+        assert_eq!(advance_status(S::Sent, A::Delivered), Some(S::Delivered));
+        assert_eq!(advance_status(S::Sending, A::Read), Some(S::Read));
+        assert_eq!(
+            advance_status(S::Read, A::Delivered),
+            None,
+            "late delivered never downgrades"
+        );
+        assert_eq!(advance_status(S::Delivered, A::Delivered), None);
+        assert_eq!(advance_status(S::Failed, A::Delivered), Some(S::Delivered));
+        assert_eq!(advance_status(S::Sent, A::Unknown), None);
+    }
+
+    #[test]
+    fn typing_is_debounced() {
+        let mut d = TypingDebouncer::default();
+        assert!(!d.should_send("p", false, 0), "idle -> idle sends nothing");
+        assert!(d.should_send("p", true, 0));
+        assert!(!d.should_send("p", true, 1));
+        assert!(
+            d.should_send("p", true, 3),
+            "refresh after the resend interval"
+        );
+        assert!(d.should_send("p", false, 4));
+        assert!(!d.should_send("p", false, 5));
+        assert!(d.should_send("q", true, 5), "per peer");
+    }
+}

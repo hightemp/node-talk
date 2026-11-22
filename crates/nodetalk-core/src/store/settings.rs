@@ -85,6 +85,11 @@ keys! {
     NOTIFICATIONS_ENABLED: bool = "notifications.enabled", true;
     /// `"en"` (default, FR-L1), `"ru"` or `"system"`.
     LANGUAGE: String = "i18n.language", "en".to_owned();
+    // Chat (1.0, PRD §5.3)
+    /// Send `read` acknowledgements (FR-C14).
+    CHAT_READ_RECEIPTS: bool = "chat.read_receipts", true;
+    /// Offline queue lifetime; `0` = unlimited (FR-C5).
+    CHAT_QUEUE_TTL_SECS: u32 = "chat.queue_ttl_secs", 0;
     // Compatibility (1.0, PRD §5.10)
     COMPAT_V1_ENABLED: bool = "compat.v1_enabled", true;
     COMPAT_REJECT_DOWNGRADE: bool = "compat.reject_downgrade", true;

@@ -2,6 +2,8 @@
 //! core: temp data dirs, fixture databases, in-process core pairs.
 #![allow(dead_code)]
 
+pub mod node;
+
 use std::path::{Path, PathBuf};
 
 /// A unique temporary directory removed on drop.
