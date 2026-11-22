@@ -33,5 +33,29 @@
 	"input.copy": "Копировать",
 	"input.paste": "Вставить",
 	"input.select_all": "Выделить всё",
-	"input.menu": "Действия с текстом"
+	"input.menu": "Действия с текстом",
+	"titlebar.minimize": "Свернуть",
+	"titlebar.maximize": "Развернуть",
+	"titlebar.restore": "Восстановить",
+	"titlebar.close": "Закрыть",
+	"titlebar.palette": "Поиск или команда",
+	"titlebar.dnd_on": "Режим «Не беспокоить» включён",
+	"titlebar.dnd_off": "Включить «Не беспокоить»",
+	"network.peers_online": {
+		"one": "{count} пир в сети",
+		"few": "{count} пира в сети",
+		"many": "{count} пиров в сети",
+		"other": "{count} пира в сети"
+	},
+	"network.nobody_online": "Пока никого нет в сети",
+	"nav.main": "Основная навигация",
+	"nav.chats": "Чаты",
+	"nav.transfers": "Передачи",
+	"nav.events": "Журнал",
+	"nav.settings": "Настройки",
+	"nav.back": "Назад",
+	"shell.resize": "Изменить ширину панели",
+	"shell.select_chat": "Выберите чат",
+	"shell.select_chat_hint": "Выберите пира слева, чтобы начать разговор.",
+	"shell.coming_soon": "Этот экран появится в следующей вехе."
 }

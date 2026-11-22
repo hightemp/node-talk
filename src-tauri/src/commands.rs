@@ -416,6 +416,25 @@ pub async fn set_language(
     Ok(())
 }
 
+/// Do-not-disturb from the UI: persists and refreshes the tray icon.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_dnd(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+    on: bool,
+) -> Result<()> {
+    state
+        .node
+        .set_setting(keys::NOTIFICATIONS_DND.name, if on { "1" } else { "0" })
+        .await?;
+    #[cfg(all(desktop, not(test)))]
+    crate::tray::refresh(&app, &state).await;
+    #[cfg(any(not(desktop), test))]
+    let _ = app;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{AppState, specta_builder};
@@ -620,6 +639,23 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err["kind"], "invalid_input");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn dnd_is_saved() {
+        let dir = temp("nt-app-dnd");
+        let (_app, w) = app(&dir);
+        invoke(&w, "set_dnd", serde_json::json!({ "on": true })).unwrap();
+        assert_eq!(
+            invoke(
+                &w,
+                "get_setting",
+                serde_json::json!({ "key": "notifications.dnd" })
+            )
+            .unwrap(),
+            "1"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -61,6 +61,8 @@ export const commands = {
 	 *  native parts (tray menu, tooltip) immediately.
 	 */
 	setLanguage: (preference: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_language", { preference }, options)),
+	/**  Do-not-disturb from the UI: persists and refreshes the tray icon. */
+	setDnd: (on: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_dnd", { on }, options)),
 };
 
 /** Events */

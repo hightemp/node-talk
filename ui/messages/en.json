@@ -31,5 +31,27 @@
 	"input.copy": "Copy",
 	"input.paste": "Paste",
 	"input.select_all": "Select all",
-	"input.menu": "Text actions"
+	"input.menu": "Text actions",
+	"titlebar.minimize": "Minimize",
+	"titlebar.maximize": "Maximize",
+	"titlebar.restore": "Restore",
+	"titlebar.close": "Close",
+	"titlebar.palette": "Search or run a command",
+	"titlebar.dnd_on": "Do not disturb is on",
+	"titlebar.dnd_off": "Turn on do not disturb",
+	"network.peers_online": {
+		"one": "{count} peer online",
+		"other": "{count} peers online"
+	},
+	"network.nobody_online": "Nobody online yet",
+	"nav.main": "Main navigation",
+	"nav.chats": "Chats",
+	"nav.transfers": "Transfers",
+	"nav.events": "Event log",
+	"nav.settings": "Settings",
+	"nav.back": "Back",
+	"shell.resize": "Resize panel",
+	"shell.select_chat": "Select a chat",
+	"shell.select_chat_hint": "Pick a peer on the left to start talking.",
+	"shell.coming_soon": "This screen arrives in the next milestone."
 }

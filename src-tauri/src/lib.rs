@@ -60,6 +60,7 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::reveal_transfer,
             commands::open_url,
             commands::set_language,
+            commands::set_dnd,
         ])
         .events(collect_events![CoreEventPayload])
         .error_handling(ErrorHandlingMode::Result)

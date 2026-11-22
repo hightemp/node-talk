@@ -229,12 +229,14 @@ T-301 is done.
   over the bindings; reactive stores (`peers`, `chats`, `transfers`,
   `events`, `settings`) built on runes; core event subscriptions; a mock
   IPC for Vitest/Playwright/in-browser development.
-- [ ] **T-710 Layout shell and custom titlebar** _(deps: T-705,
+- [x] **T-710 Layout shell and custom titlebar** _(deps: T-705,
   T-604)_ — `AppShell`: titlebar (drag region, double-click, window
   menu, own buttons on Win/Linux, inset for macOS traffic lights,
   network indicator, DND, palette trigger), rail, list, content, and a
   right panel with resizable widths. Breakpoints per PRD FR-U2. Resize
   handles on Linux.
+  _Done. Not yet: the window menu on titlebar right-click (Tauri exposes
+  no system menu API) and the palette action itself (T-711)._
 - [ ] **T-711 Shortcuts and command palette** _(deps: T-710)_ —
   shortcut registry (platform-aware Cmd/Ctrl), Ctrl/Cmd+K palette,
   `Ctrl+/` help sheet.
