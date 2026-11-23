@@ -27,7 +27,13 @@ function demoBackend(): Backend {
 				proto_max: 2,
 				caps: ['noise']
 			}),
-			makePeer({ id: 'carol', nickname: 'carol-desk', online: false, app_version: '0.1.9' }),
+			makePeer({
+				id: 'carol',
+				nickname: 'carol-desk',
+				online: false,
+				app_version: '0.1.9',
+				last_seen: now - 2 * 3600
+			}),
 			makePeer({ id: 'dmitry', nickname: 'Дмитрий', online: false, trust: 'unknown' })
 		],
 		messages: [

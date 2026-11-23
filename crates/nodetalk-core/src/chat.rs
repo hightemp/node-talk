@@ -12,6 +12,10 @@ use crate::{Core, CoreEvent};
 use std::collections::HashMap;
 use tokio::sync::{mpsc, oneshot};
 
+/// Longest text message, in characters. Even fully `\u`-escaped JSON stays
+/// far below the 1 MiB v1 frame limit.
+pub const MAX_TEXT_CHARS: usize = 16_000;
+
 /// Re-send `typing:true` at most this often while the user keeps typing.
 pub const TYPING_RESEND_SECS: i64 = 3;
 
@@ -21,6 +25,8 @@ pub enum ChatError {
     NotTrusted(String),
     #[error("message is empty")]
     Empty,
+    #[error("message is too long: {0} characters")]
+    TooLong(usize),
     #[error("not found: {0}")]
     NotFound(String),
     #[error(transparent)]
@@ -277,6 +283,10 @@ impl Actor {
     async fn send_text(&mut self, peer_id: String, body: String) -> Result<Message, ChatError> {
         if body.trim().is_empty() {
             return Err(ChatError::Empty);
+        }
+        let chars = body.chars().count();
+        if chars > MAX_TEXT_CHARS {
+            return Err(ChatError::TooLong(chars));
         }
         let pid = peer_id.clone();
         let peer = self.store.call(move |c| repo::peers::get(c, &pid)).await?;

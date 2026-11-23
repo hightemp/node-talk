@@ -266,17 +266,29 @@ T-301 is done.
   `peer_safety_code` (null for v1 peers, so the menu item is disabled
   until M9). Filters: all / online / unread / blocked (blocked peers are
   hidden elsewhere). Search covers name, nick and IP._
-- [ ] **T-802 Chat timeline** _(deps: T-706, T-709)_ — bubble and list
+- [x] **T-802 Chat timeline** _(deps: T-706, T-709)_ — bubble and list
   styles, day separators, author grouping (5 min), status icons, links,
   text selection, message context menu (PRD FR-C13), jump to latest,
   read receipts by visibility.
-- [ ] **T-803 Chat header** _(deps: T-802)_ — avatar, name, online/
+  _On `VirtualList` (new `onvisible`). Menu now: reply, copy text, cancel
+  sending (queued), info; edit/delete/react come with v2 (M9), copy
+  selection with T-816. Style setting `chat.message_style`
+  (`bubbles`/`list`)._
+- [~] **T-803 Chat header** _(deps: T-802)_ — avatar, name, online/
   typing, encryption marker (lock / "open connection"), buttons: in-chat
   search, info, files.
-- [ ] **T-804 Composer** _(deps: T-802)_ — auto-grow up to ~8 lines,
+  _Done: avatar, name, online/last seen/typing, lock marker with tooltip,
+  the peer menu, back button on narrow layouts. The search, info and
+  files buttons arrive with T-811, T-815 and T-807._
+- [x] **T-804 Composer** _(deps: T-802)_ — auto-grow up to ~8 lines,
   configurable send key, length counter near the limit, drafts,
   clipboard paste, attach button (native dialog), emoji picker, locked
   without trust. For an offline peer, a hint about the queue.
+  _Core: `MAX_TEXT_CHARS` = 16 000 (`TooLong` → `invalid_input`) and
+  draft commands. Send key setting `chat.send_key` (`enter`/`mod_enter`).
+  Replies to v1 peers are sent with a `> name: quote` line (FR-C6).
+  Emoji: a quick set of 40 (a searchable picker is backlog). Pasting
+  files arrives with T-806._
 - [ ] **T-805 Files in chat** _(deps: T-802, T-510)_ — file card with
   progress, speed, ETA, pause/resume/cancel and accept/reject buttons.
   Open, show in folder, save as.

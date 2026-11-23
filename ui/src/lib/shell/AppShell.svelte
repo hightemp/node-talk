@@ -18,6 +18,7 @@
 	import { bindShortcuts, buildCommands } from '#lib/features/palette/commands.ts';
 	import PeerList from '#lib/features/peers/PeerList.svelte';
 	import AddPeerDialog from '#lib/features/peers/AddPeerDialog.svelte';
+	import ChatView from '#lib/features/chat/ChatView.svelte';
 	import { LIST_WIDTH, clampWidth, layoutMode } from './layout.ts';
 
 	const LIST_KEY = 'ui.list_width';
@@ -136,19 +137,23 @@
 			{/if}
 		{/if}
 		{#if showContent}
-			<main class="content">
-				{#if mode === 'narrow' && (nav.peerId || nav.section !== 'chats')}
+			<main class="content" class:stretch={nav.section === 'chats' && !!nav.peerId}>
+				{#if mode === 'narrow' && nav.section !== 'chats'}
 					<div class="back">
 						<IconButton icon="back" label={t('nav.back')} onclick={() => nav.back()} />
 					</div>
 				{/if}
 				{#if nav.section === 'chats'}
-					{#if nav.peerId}
-						<EmptyState
-							icon="chats"
-							title={app.peers.get(nav.peerId)?.nickname ?? ''}
-							description={t('shell.coming_soon')}
-						/>
+					{#if nav.peerId && app.peers.get(nav.peerId)}
+						{@const peer = app.peers.get(nav.peerId)!}
+						{#key peer.id}
+							<ChatView
+								{peer}
+								stores={app}
+								myName={me.name}
+								onback={mode === 'narrow' ? () => nav.back() : undefined}
+							/>
+						{/key}
 					{:else}
 						<EmptyState
 							icon="chats"
@@ -219,6 +224,10 @@
 		flex: 1;
 		place-items: center;
 		min-inline-size: 0;
+	}
+	.content.stretch {
+		place-items: stretch;
+		min-block-size: 0;
 	}
 	.back {
 		position: absolute;

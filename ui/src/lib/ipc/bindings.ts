@@ -29,6 +29,10 @@ export const commands = {
 	messages: (peerId: string, before: string | null, limit: number, options?: InvokeOptions) => typedError<Message_Serialize[], ApiError>(__TAURI_INVOKE("messages", { peerId, before, limit }, options)),
 	search: (peerId: string | null, query: string, limit: number, options?: InvokeOptions) => typedError<Message_Serialize[], ApiError>(__TAURI_INVOKE("search", { peerId, query, limit }, options)),
 	sendText: (peerId: string, body: string, options?: InvokeOptions) => typedError<Message_Serialize, ApiError>(__TAURI_INVOKE("send_text", { peerId, body }, options)),
+	/**  Unsent text of a chat (FR-C11). */
+	draft: (peerId: string, options?: InvokeOptions) => typedError<Draft_Serialize | null, ApiError>(__TAURI_INVOKE("draft", { peerId }, options)),
+	/**  Saves the unsent text; empty removes the draft. */
+	saveDraft: (peerId: string, body: string, replyTo: string | null, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("save_draft", { peerId, body, replyTo }, options)),
 	markRead: (peerId: string, msgId: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("mark_read", { peerId, msgId }, options)),
 	setTyping: (peerId: string, active: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_typing", { peerId, active }, options)),
 	cancelQueued: (msgId: string, options?: InvokeOptions) => typedError<boolean, ApiError>(__TAURI_INVOKE("cancel_queued", { msgId }, options)),
@@ -147,6 +151,22 @@ export type CoreEvent_Serialize =
 
 /**  Direction of a message or transfer relative to this device. */
 export type Direction = "outgoing" | "incoming";
+
+export type Draft = Draft_Serialize | Draft_Deserialize;
+
+export type Draft_Deserialize = {
+	peer_id: string,
+	body: string,
+	reply_to?: string | null,
+	updated_at: number,
+};
+
+export type Draft_Serialize = {
+	peer_id: string,
+	body: string,
+	reply_to: string | null,
+	updated_at: number,
+};
 
 export type Event = Event_Serialize | Event_Deserialize;
 

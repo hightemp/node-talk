@@ -3,6 +3,7 @@
 import type {
 	Backend,
 	CoreEvent,
+	Draft,
 	IdentityInfo,
 	LogEvent,
 	Message,
@@ -82,6 +83,7 @@ export interface MockSeed {
 	events?: LogEvent[];
 	unread?: Record<string, number>;
 	identity?: Partial<IdentityInfo>;
+	drafts?: Draft[];
 }
 
 export interface MockBackend extends Backend {
@@ -111,6 +113,7 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 	const messages = [...(seed.messages ?? [])];
 	const transfers = new Map((seed.transfers ?? []).map((t) => [t.id, t]));
 	const log = [...(seed.events ?? [])];
+	const drafts = new Map((seed.drafts ?? []).map((d) => [d.peer_id, d]));
 	let unread = { ...(seed.unread ?? {}) };
 	const listeners = new Set<(e: CoreEvent) => void>();
 	const calls: Record<string, unknown[][]> = {};
@@ -188,10 +191,26 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			emit({ kind: 'message_upserted', message: m });
 			return m;
 		},
-		markRead: (peerId, msgId) => record('markRead', [peerId, msgId]),
+		markRead: (peerId, msgId) => {
+			record('markRead', [peerId, msgId]);
+			const i = messages.findIndex((m) => m.id === msgId);
+			if (i < 0) return;
+			messages[i] = { ...messages[i], status: 'read' };
+			if (unread[peerId]) unread = { ...unread, [peerId]: unread[peerId] - 1 };
+			emit({ kind: 'message_upserted', message: messages[i] });
+		},
 		setTyping: (peerId, active) => record('setTyping', [peerId, active]),
+		draft: (peerId) => drafts.get(peerId) ?? null,
+		saveDraft: (peerId, body, replyTo) => {
+			record('saveDraft', [peerId, body, replyTo]);
+			if (!body.trim() && !replyTo) drafts.delete(peerId);
+			else drafts.set(peerId, { peer_id: peerId, body, reply_to: replyTo, updated_at: 0 });
+		},
 		cancelQueued: (msgId) => {
 			record('cancelQueued', [msgId]);
+			const i = messages.findIndex((m) => m.id === msgId && m.status === 'queued');
+			if (i < 0) return false;
+			messages.splice(i, 1);
 			return true;
 		},
 		activeTransfers: () => [...transfers.values()],

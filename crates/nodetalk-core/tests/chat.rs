@@ -170,6 +170,13 @@ async fn sending_requires_a_trusted_peer_and_a_body() {
         a.chat.send_text("b", "   ").await,
         Err(ChatError::Empty)
     ));
+    let long = "я".repeat(nodetalk_core::chat::MAX_TEXT_CHARS + 1);
+    assert!(matches!(
+        a.chat.send_text("b", &long).await,
+        Err(ChatError::TooLong(n)) if n == nodetalk_core::chat::MAX_TEXT_CHARS + 1
+    ));
+    let fits = "я".repeat(nodetalk_core::chat::MAX_TEXT_CHARS);
+    assert!(a.chat.send_text("b", &fits).await.is_ok());
 }
 
 #[tokio::test]

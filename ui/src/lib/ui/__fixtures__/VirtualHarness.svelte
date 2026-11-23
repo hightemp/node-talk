@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import VirtualList from '../VirtualList.svelte';
-	import type { VirtualListApi } from '../virtual.ts';
+	import type { VirtualListApi, VisibleState } from '../virtual.ts';
 
 	interface Row {
 		id: string;
@@ -12,12 +12,14 @@
 		count = 1000,
 		stick = false,
 		onreachstart,
-		onreachend
+		onreachend,
+		onvisible
 	}: {
 		count?: number;
 		stick?: boolean;
 		onreachstart?: () => void;
 		onreachend?: () => void;
+		onvisible?: (s: VisibleState) => void;
 	} = $props();
 
 	const make = (from: number, to: number): Row[] =>
@@ -61,6 +63,7 @@
 		label="Messages"
 		{onreachstart}
 		{onreachend}
+		{onvisible}
 	>
 		{#snippet row(r: Row)}
 			<div data-row={r.id} style="block-size: {r.h}px">{r.id}</div>

@@ -119,6 +119,25 @@ describe('VirtualList', () => {
 		expect(onreachstart).toHaveBeenCalledTimes(2);
 	});
 
+	it('reports the rows on screen and the at-bottom state', async () => {
+		const onvisible = vi.fn();
+		const { container } = await mount({ count: 300, stick: true, onvisible });
+		await frames();
+		const last = onvisible.mock.lastCall![0] as {
+			start: number;
+			end: number;
+			atBottom: boolean;
+		};
+		expect(last.end).toBe(300);
+		expect(last.atBottom).toBe(true);
+		expect(last.end - last.start).toBeLessThan(15);
+		const vp = viewport(container);
+		vp.scrollTop = 0;
+		vp.dispatchEvent(new Event('scroll'));
+		await frames();
+		expect(onvisible.mock.lastCall![0]).toMatchObject({ start: 0, atBottom: false });
+	});
+
 	it('asks for more at the end in forward mode', async () => {
 		const onreachend = vi.fn();
 		const { container } = await mount({ count: 100, onreachend });

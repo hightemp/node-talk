@@ -28,4 +28,5 @@ export { default as Tooltip } from './Tooltip.svelte';
 export { default as VirtualList } from './VirtualList.svelte';
 export { toasts, ToastQueue } from './toast.svelte.ts';
 export type { MenuEntry } from './menu.ts';
+export type { VirtualListApi, VisibleState } from './virtual.ts';
 export * from './util.ts';

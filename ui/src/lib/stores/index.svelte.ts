@@ -4,6 +4,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import type {
 	Backend,
 	CoreEvent,
+	Draft,
 	LogEvent,
 	Message,
 	PeerView,
@@ -160,6 +161,25 @@ export class ChatStore {
 		return m;
 	}
 
+	draft(peerId: string): Promise<Draft | null> {
+		return this.backend.draft(peerId);
+	}
+
+	saveDraft(peerId: string, body: string, replyTo: string | null): Promise<void> {
+		return this.backend.saveDraft(peerId, body, replyTo);
+	}
+
+	/** Cancels a queued message; the core sends no event, so drop it here. */
+	async cancel(peerId: string, msgId: string): Promise<boolean> {
+		const removed = await this.backend.cancelQueued(msgId);
+		if (removed)
+			this.#messages.set(
+				peerId,
+				this.messages(peerId).filter((m) => m.id !== msgId)
+			);
+		return removed;
+	}
+
 	markRead(peerId: string, msgId: string): Promise<void> {
 		return this.backend.markRead(peerId, msgId);
 	}
@@ -218,6 +238,13 @@ export class TransfersStore {
 
 	async load(): Promise<void> {
 		for (const t of await this.backend.activeTransfers()) this.#byId.set(t.id, t);
+	}
+
+	/** Offers a local file to a peer. */
+	async send(peerId: string, path: string): Promise<Transfer> {
+		const t = await this.backend.sendFile(peerId, path);
+		this.#byId.set(t.id, t);
+		return t;
 	}
 
 	handle(e: CoreEvent): void {

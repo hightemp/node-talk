@@ -103,6 +103,14 @@ export function prependedCount(prev: readonly string[], next: readonly string[])
 	return at > 0 ? at : 0;
 }
 
+/** Rows actually on screen (no overscan) and whether the view is at the end. */
+export interface VisibleState {
+	start: number;
+	/** Exclusive. */
+	end: number;
+	atBottom: boolean;
+}
+
 /** Imperative handle of `<VirtualList bind:this>`. */
 export interface VirtualListApi {
 	scrollToIndex(index: number, align?: 'start' | 'center' | 'end'): void;

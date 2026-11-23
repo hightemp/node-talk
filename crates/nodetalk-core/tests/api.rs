@@ -203,3 +203,24 @@ async fn peers_can_be_pinned_muted_and_removed() {
     a.shutdown().await;
     b.shutdown().await;
 }
+
+#[tokio::test]
+async fn drafts_are_saved_and_cleared() {
+    let root = support::TempDir::new("nt-api-draft");
+    let a = NodeTalk::start(config(root.path())).await.unwrap();
+    let b = support::TempDir::new("nt-api-draft-b");
+    let other = NodeTalk::start(config(b.path())).await.unwrap();
+    let view = a
+        .connect_manual(SocketAddr::from((Ipv4Addr::LOCALHOST, other.tcp_port())))
+        .await
+        .unwrap();
+    let id = view.peer.id;
+    assert_eq!(a.draft(&id).await.unwrap(), None);
+    a.save_draft(&id, "half a thought", None).await.unwrap();
+    let d = a.draft(&id).await.unwrap().unwrap();
+    assert_eq!(d.body, "half a thought");
+    a.save_draft(&id, "  ", None).await.unwrap();
+    assert_eq!(a.draft(&id).await.unwrap(), None);
+    a.shutdown().await;
+    other.shutdown().await;
+}

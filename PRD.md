@@ -764,6 +764,8 @@ over. Commands and scripts: [docs/BUILD.md](docs/BUILD.md); TDD rules:
 - **i18n keys must appear literally in the source.** `pnpm i18n:check`
   flags keys built with template strings as unused; map them through a
   typed `Record<…, MessageKey>` instead.
+- **Vitest browser: `toHaveTextContent(/regex/)` can fail on matching
+  text.** Assert on `locator.element().textContent` instead.
 - **`:global(...)` class names leak app-wide.** Prefix them with the
   component (e.g. `.cmdk-*`); a global `.palette` once covered the
   titlebar button.

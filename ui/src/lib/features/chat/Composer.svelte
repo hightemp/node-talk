@@ -1,0 +1,318 @@
+<script lang="ts">
+	// Composer (T-804): auto-grow, configurable send key, length counter,
+	// drafts, reply chip, attach, quick emoji, locked without trust and an
+	// offline-queue hint.
+	import { onMount } from 'svelte';
+	import { t } from '#lib/i18n/index.ts';
+	import type { Message, PeerView } from '#lib/ipc/backend.ts';
+	import type { ChatStore, TransfersStore } from '#lib/stores/index.svelte.ts';
+	import { insertText } from '#lib/shell/input-menu.svelte.ts';
+	import {
+		Button,
+		IconButton,
+		Popover,
+		Textarea,
+		detectPlatform,
+		toasts,
+		type Platform
+	} from '#lib/ui/index.ts';
+	import { composerKey, lengthState, quoteReply, type SendKey } from './composer.ts';
+	import { QUICK_EMOJI } from './emoji.ts';
+
+	interface Props {
+		peer: PeerView;
+		chats: ChatStore;
+		transfers: TransfersStore;
+		replyTo?: Message | null;
+		sendKey?: SendKey;
+		platform?: Platform;
+		/** Opens a native file picker; the attach button hides without it. */
+		pickFiles?: () => Promise<string[]>;
+		ontrust?: () => void;
+		onunblock?: () => void;
+	}
+
+	let {
+		peer,
+		chats,
+		transfers,
+		replyTo = $bindable(null),
+		sendKey = 'enter',
+		platform = detectPlatform(),
+		pickFiles,
+		ontrust,
+		onunblock
+	}: Props = $props();
+
+	const DRAFT_DELAY_MS = 500;
+
+	let text = $state('');
+	let field = $state<HTMLTextAreaElement>();
+	let emojiOpen = $state(false);
+	let sending = $state(false);
+	let draftTimer: ReturnType<typeof setTimeout> | undefined;
+	let typing = false;
+
+	const name = $derived(peer.display_name || peer.nickname);
+	const length = $derived(lengthState(text));
+	const canSend = $derived(text.trim().length > 0 && !length.over && !sending);
+
+	onMount(() => {
+		let alive = true;
+		void chats
+			.draft(peer.id)
+			.then((d) => {
+				if (alive && d && !text) text = d.body;
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+			flushDraft();
+			if (typing) void chats.setTyping(peer.id, false).catch(() => {});
+		};
+	});
+
+	function flushDraft(): void {
+		if (draftTimer === undefined) return;
+		clearTimeout(draftTimer);
+		draftTimer = undefined;
+		void chats.saveDraft(peer.id, text, null).catch(() => {});
+	}
+
+	function oninput(): void {
+		clearTimeout(draftTimer);
+		draftTimer = setTimeout(flushDraft, DRAFT_DELAY_MS);
+		const active = text.trim().length > 0;
+		if (active !== typing || active) {
+			typing = active;
+			void chats.setTyping(peer.id, active).catch(() => {});
+		}
+	}
+
+	async function send(): Promise<void> {
+		if (!canSend) return;
+		const body = replyTo
+			? quoteReply(
+					replyTo.direction === 'incoming' ? name : t('chat.you'),
+					replyTo.body,
+					text.trim()
+				)
+			: text.trim();
+		sending = true;
+		try {
+			await chats.send(peer.id, body);
+			text = '';
+			replyTo = null;
+			clearTimeout(draftTimer);
+			draftTimer = undefined;
+			void chats.saveDraft(peer.id, '', null).catch(() => {});
+			typing = false;
+			void chats.setTyping(peer.id, false).catch(() => {});
+		} catch (e) {
+			toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' });
+		} finally {
+			sending = false;
+			field?.focus();
+		}
+	}
+
+	function onkeydown(e: KeyboardEvent): void {
+		const action = composerKey(e, sendKey, platform);
+		if (action === 'send') {
+			e.preventDefault();
+			void send();
+		} else if (action === 'newline' && (e.ctrlKey || e.metaKey)) {
+			// Ctrl+Enter in "Enter sends" mode is handled above; plain newline
+			// is the textarea default.
+			e.preventDefault();
+			if (field) insertText(field, '\n');
+		} else if (e.key === 'Escape' && replyTo) {
+			e.preventDefault();
+			replyTo = null;
+		}
+	}
+
+	function addEmoji(emoji: string): void {
+		emojiOpen = false;
+		if (!field) return;
+		field.focus();
+		insertText(field, emoji);
+	}
+
+	async function attach(): Promise<void> {
+		if (!pickFiles) return;
+		try {
+			for (const path of await pickFiles()) await transfers.send(peer.id, path);
+		} catch (e) {
+			toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' });
+		}
+	}
+</script>
+
+{#if peer.trust === 'blocked'}
+	<div class="locked">
+		<p>{t('composer.blocked', { name })}</p>
+		{#if onunblock}<Button onclick={onunblock}>{t('peers.unblock')}</Button>{/if}
+	</div>
+{:else if peer.trust !== 'trusted'}
+	<div class="locked">
+		<p>{t('composer.untrusted', { name })}</p>
+		{#if ontrust}<Button variant="primary" icon="trusted" onclick={ontrust}>
+				{t('peers.trust')}
+			</Button>{/if}
+	</div>
+{:else}
+	<div class="composer">
+		{#if !peer.connected}
+			<p class="hint">{t('composer.offline', { name })}</p>
+		{/if}
+		{#if replyTo}
+			<div class="reply">
+				<span class="reply-text">
+					<strong>
+						{t('composer.replying_to', {
+							name: replyTo.direction === 'incoming' ? name : t('chat.you')
+						})}
+					</strong>
+					{replyTo.body}
+				</span>
+				<IconButton
+					icon="close"
+					size="sm"
+					label={t('composer.cancel_reply')}
+					onclick={() => (replyTo = null)}
+				/>
+			</div>
+		{/if}
+		<div class="row">
+			{#if pickFiles}
+				<IconButton
+					icon="attach"
+					label={t('composer.attach')}
+					onclick={() => void attach()}
+				/>
+			{/if}
+			<div class="field">
+				<Textarea
+					label={t('composer.label', { name })}
+					hideLabel
+					placeholder={t('composer.placeholder')}
+					bind:value={text}
+					bind:element={field}
+					maxRows={8}
+					spellcheck
+					{oninput}
+					{onkeydown}
+				/>
+			</div>
+			<Popover bind:open={emojiOpen}>
+				{#snippet trigger(props)}
+					<IconButton {...props} icon="emoji" label={t('composer.emoji')} />
+				{/snippet}
+				<div class="emoji" role="group" aria-label={t('composer.emoji')}>
+					{#each QUICK_EMOJI as e (e)}
+						<button type="button" onclick={() => addEmoji(e)}>{e}</button>
+					{/each}
+				</div>
+			</Popover>
+			<IconButton
+				icon="send"
+				label={t('composer.send')}
+				disabled={!canSend}
+				onclick={() => void send()}
+			/>
+		</div>
+		{#if length.show}
+			<p class="counter" class:over={length.over} aria-live="polite">
+				{length.over
+					? t('composer.over', { count: -length.remaining })
+					: t('composer.remaining', { count: length.remaining })}
+			</p>
+		{/if}
+	</div>
+{/if}
+
+<style>
+	.composer,
+	.locked {
+		border-block-start: 1px solid var(--border);
+		background: var(--surface-1);
+	}
+	.composer {
+		display: grid;
+		gap: var(--space-1);
+		padding: var(--space-2) var(--space-3);
+	}
+	.locked {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-3);
+		padding: var(--space-3);
+		color: var(--text-muted);
+		text-align: center;
+	}
+	.locked p,
+	.hint,
+	.counter {
+		margin: 0;
+	}
+	.hint,
+	.counter {
+		color: var(--text-muted);
+		font-size: var(--text-xs);
+	}
+	.counter {
+		text-align: end;
+	}
+	.counter.over {
+		color: var(--danger);
+	}
+	.row {
+		display: flex;
+		align-items: flex-end;
+		gap: var(--space-1);
+	}
+	.field {
+		flex: 1;
+		min-inline-size: 0;
+	}
+	.reply {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: var(--space-1) var(--space-2);
+		border-inline-start: 3px solid var(--accent);
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
+		font-size: var(--text-sm);
+	}
+	.reply-text {
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--text-muted);
+	}
+	.reply-text strong {
+		color: var(--text);
+	}
+	.emoji {
+		display: grid;
+		grid-template-columns: repeat(8, 2.25rem);
+		gap: 2px;
+	}
+	.emoji button {
+		block-size: 2.25rem;
+		border: none;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		font-size: 1.25rem;
+		cursor: pointer;
+	}
+	.emoji button:hover,
+	.emoji button:focus-visible {
+		background: var(--surface-2);
+	}
+</style>

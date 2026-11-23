@@ -6,7 +6,7 @@ use crate::chat::{ChatError, ChatService};
 use crate::clock::{SharedClock, SystemClock};
 use crate::discovery::{Discovery, DiscoveryConfig};
 use crate::identity::{Identity, IdentityError};
-use crate::model::{Event, Message, Transfer, Trust};
+use crate::model::{Draft, Event, Message, Transfer, Trust};
 use crate::net::SessionConfig;
 use crate::peers::{PeerError, PeerManager, PeerManagerConfig, PeerView, route_inbound};
 use crate::proto::v1::{Announce, Hello, PROTO_VERSION};
@@ -108,7 +108,7 @@ impl From<ChatError> for ApiError {
     fn from(e: ChatError) -> Self {
         let kind = match &e {
             ChatError::NotTrusted(_) => ApiErrorKind::NotTrusted,
-            ChatError::Empty => ApiErrorKind::InvalidInput,
+            ChatError::Empty | ChatError::TooLong(_) => ApiErrorKind::InvalidInput,
             ChatError::NotFound(_) => ApiErrorKind::NotFound,
             ChatError::Store(_) => ApiErrorKind::Storage,
             ChatError::Stopped => ApiErrorKind::Stopped,
@@ -170,6 +170,7 @@ pub struct NodeTalk {
     announce: watch::Sender<Announce>,
     identity: IdentityInfo,
     tcp_port: u16,
+    clock: SharedClock,
 }
 
 impl NodeTalk {
@@ -271,7 +272,7 @@ impl NodeTalk {
             core.clone(),
             store.clone(),
             peers.clone(),
-            clock,
+            clock.clone(),
             downloads,
             xfer_rx,
         )
@@ -295,6 +296,7 @@ impl NodeTalk {
             announce,
             identity,
             tcp_port,
+            clock,
         })
     }
 
@@ -460,6 +462,37 @@ impl NodeTalk {
 
     pub async fn send_text(&self, peer_id: &str, body: &str) -> Result<Message, ApiError> {
         Ok(self.chat.send_text(peer_id, body).await?)
+    }
+
+    /// Unsent text of a chat (FR-C11).
+    pub async fn draft(&self, peer_id: &str) -> Result<Option<Draft>, ApiError> {
+        let id = peer_id.to_owned();
+        Ok(self.store.call(move |c| repo::drafts::get(c, &id)).await?)
+    }
+
+    /// Saves the unsent text; an empty draft is removed.
+    pub async fn save_draft(
+        &self,
+        peer_id: &str,
+        body: &str,
+        reply_to: Option<String>,
+    ) -> Result<(), ApiError> {
+        let draft = Draft {
+            peer_id: peer_id.to_owned(),
+            body: body.to_owned(),
+            reply_to,
+            updated_at: self.clock.now_secs(),
+        };
+        Ok(self
+            .store
+            .call(move |c| {
+                if draft.body.trim().is_empty() && draft.reply_to.is_none() {
+                    repo::drafts::clear(c, &draft.peer_id).map(|_| ())
+                } else {
+                    repo::drafts::save(c, &draft)
+                }
+            })
+            .await?)
     }
 
     pub async fn mark_read(&self, peer_id: &str, msg_id: &str) -> Result<(), ApiError> {

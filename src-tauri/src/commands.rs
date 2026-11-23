@@ -3,7 +3,7 @@
 
 use crate::state::AppState;
 use nodetalk_core::api::{ApiError, ApiErrorKind, IdentityInfo, UnreadCount};
-use nodetalk_core::model::{Event, Message, Transfer, Trust};
+use nodetalk_core::model::{Draft, Event, Message, Transfer, Trust};
 use nodetalk_core::peers::PeerView;
 use serde::Serialize;
 use std::net::SocketAddr;
@@ -160,6 +160,25 @@ pub async fn send_text(
     body: String,
 ) -> Result<Message> {
     state.node.send_text(&peer_id, &body).await
+}
+
+/// Unsent text of a chat (FR-C11).
+#[tauri::command]
+#[specta::specta]
+pub async fn draft(state: State<'_, AppState>, peer_id: String) -> Result<Option<Draft>> {
+    state.node.draft(&peer_id).await
+}
+
+/// Saves the unsent text; empty removes the draft.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_draft(
+    state: State<'_, AppState>,
+    peer_id: String,
+    body: String,
+    reply_to: Option<String>,
+) -> Result<()> {
+    state.node.save_draft(&peer_id, &body, reply_to).await
 }
 
 #[tauri::command]
@@ -583,6 +602,10 @@ mod tests {
             let err = invoke(&w, cmd, body).unwrap_err();
             assert_eq!(err["kind"], "not_found", "{cmd}");
         }
+        assert_eq!(
+            invoke(&w, "draft", serde_json::json!({ "peerId": "x" })).unwrap(),
+            serde_json::Value::Null
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

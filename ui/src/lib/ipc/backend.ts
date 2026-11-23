@@ -4,6 +4,7 @@
 import { call, commands, events } from './index.ts';
 import type {
 	CoreEvent_Serialize,
+	Draft_Serialize,
 	Event_Serialize,
 	IdentityInfo,
 	Message_Serialize,
@@ -18,6 +19,7 @@ export type Message = Message_Serialize;
 export type Transfer = Transfer_Serialize;
 export type LogEvent = Event_Serialize;
 export type CoreEvent = CoreEvent_Serialize;
+export type Draft = Draft_Serialize;
 export type { IdentityInfo, Trust, UnreadCount };
 
 export interface Backend {
@@ -33,6 +35,8 @@ export interface Backend {
 	messages(peerId: string, before: string | null, limit: number): Promise<Message[]>;
 	sendText(peerId: string, body: string): Promise<Message>;
 	markRead(peerId: string, msgId: string): Promise<void>;
+	draft(peerId: string): Promise<Draft | null>;
+	saveDraft(peerId: string, body: string, replyTo: string | null): Promise<void>;
 	setTyping(peerId: string, active: boolean): Promise<void>;
 	cancelQueued(msgId: string): Promise<boolean>;
 	activeTransfers(): Promise<Transfer[]>;
@@ -64,6 +68,8 @@ export const tauriBackend: Backend = {
 	messages: (id, before, limit) => call(commands.messages(id, before, limit)),
 	sendText: (id, body) => call(commands.sendText(id, body)),
 	markRead: (id, msg) => ok(call(commands.markRead(id, msg))),
+	draft: (id) => call(commands.draft(id)),
+	saveDraft: (id, body, reply) => ok(call(commands.saveDraft(id, body, reply))),
 	setTyping: (id, active) => ok(call(commands.setTyping(id, active))),
 	cancelQueued: (msg) => call(commands.cancelQueued(msg)),
 	activeTransfers: () => call(commands.activeTransfers()),

@@ -1,0 +1,161 @@
+<script lang="ts">
+	// One message (T-802): bubble or list layout, links, time, status.
+	// Only the text is selectable; chrome stays out of selections (FR-C15).
+	import { i18n, t } from '#lib/i18n/index.ts';
+	import { Icon } from '#lib/icons/index.ts';
+	import type { Message } from '#lib/ipc/backend.ts';
+	import { ContextMenu, type MenuEntry } from '#lib/ui/index.ts';
+	import { formatTime, linkify, statusInfo, type MessageStyle } from './timeline.ts';
+
+	interface Props {
+		message: Message;
+		first: boolean;
+		last: boolean;
+		style: MessageStyle;
+		author: string;
+		menu: MenuEntry[];
+	}
+
+	let { message, first, last, style, author, menu }: Props = $props();
+
+	const out = $derived(message.direction === 'outgoing');
+	const time = $derived(formatTime(message.ts, i18n.locale));
+	const segments = $derived(linkify(message.body));
+	const status = $derived(out ? statusInfo(message.status) : null);
+	const deleted = $derived(message.deleted_at !== null);
+</script>
+
+<ContextMenu items={menu}>
+	<div
+		class="msg {style}"
+		class:out
+		class:first
+		class:last
+		class:failed={message.status === 'failed'}
+		data-msg-id={message.id}
+	>
+		{#if style === 'list' && first}
+			<div class="meta">
+				<span class="author">{author}</span>
+				<time datetime={new Date(message.ts * 1000).toISOString()}>{time}</time>
+			</div>
+		{/if}
+		<div class="bubble">
+			{#if message.kind === 'file'}<Icon name="file" size="sm" />{/if}
+			{#if deleted}
+				<em class="body deleted">{t('chat.deleted')}</em>
+			{:else}
+				<span class="body" dir="auto">
+					{#each segments as s, i (i)}{#if 'url' in s}<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link, opened by the shell via Rust --><a
+								href={s.url}
+								rel="noopener noreferrer"
+							>
+								{s.text}
+							</a>{:else}{s.text}{/if}{/each}
+				</span>
+			{/if}
+			<span class="foot">
+				{#if message.edited_at}<span class="edited">{t('chat.edited')}</span>{/if}
+				{#if style === 'bubbles'}<time datetime={new Date(message.ts * 1000).toISOString()}>
+						{time}
+					</time>{/if}
+				{#if status}<Icon name={status.icon} size="sm" label={status.label} />{/if}
+			</span>
+		</div>
+	</div>
+</ContextMenu>
+
+<style>
+	.msg {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		padding-inline: var(--space-4);
+		padding-block-start: 2px;
+		user-select: none;
+	}
+	.msg.first {
+		padding-block-start: var(--space-2);
+	}
+	.bubbles.out {
+		align-items: flex-end;
+	}
+	.bubble {
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 0 var(--space-2);
+		max-inline-size: min(72ch, 82%);
+	}
+	.bubbles .bubble {
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-lg);
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.bubbles.out .bubble {
+		background: var(--accent-soft);
+	}
+	.bubbles:not(.first) .bubble {
+		border-start-start-radius: var(--radius-sm);
+	}
+	.bubbles:not(.last) .bubble {
+		border-end-start-radius: var(--radius-sm);
+	}
+	.bubbles.out:not(.first) .bubble {
+		border-start-start-radius: var(--radius-lg);
+		border-start-end-radius: var(--radius-sm);
+	}
+	.bubbles.out:not(.last) .bubble {
+		border-end-start-radius: var(--radius-lg);
+		border-end-end-radius: var(--radius-sm);
+	}
+	.list .bubble {
+		max-inline-size: 100%;
+	}
+	.body {
+		flex: 1 1 auto;
+		min-inline-size: 0;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		user-select: text;
+		cursor: text;
+	}
+	.body a {
+		color: var(--accent);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+	.deleted {
+		color: var(--text-muted);
+		user-select: none;
+	}
+	.foot {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-inline-start: auto;
+		color: var(--text-muted);
+		font-size: var(--text-xs);
+		white-space: nowrap;
+	}
+	.failed .foot {
+		color: var(--danger);
+	}
+	.meta {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+	}
+	.author {
+		font-weight: var(--weight-bold);
+	}
+	.list.out .author {
+		color: var(--accent);
+	}
+	.meta time {
+		color: var(--text-muted);
+		font-size: var(--text-xs);
+	}
+</style>

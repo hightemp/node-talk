@@ -1,0 +1,103 @@
+<script lang="ts">
+	// Chat header (T-803): who, presence or typing, encryption marker and
+	// the peer menu.
+	import { i18n, t } from '#lib/i18n/index.ts';
+	import { Icon } from '#lib/icons/index.ts';
+	import type { PeerView } from '#lib/ipc/backend.ts';
+	import { Avatar, IconButton, Menu, Tooltip, type MenuEntry } from '#lib/ui/index.ts';
+	import { relativeTime } from '#lib/features/peers/peers.ts';
+
+	interface Props {
+		peer: PeerView;
+		typing: boolean;
+		menu: MenuEntry[];
+		now?: number;
+		/** Narrow layouts: back to the peer list. */
+		onback?: () => void;
+	}
+
+	let { peer, typing, menu, now = Math.floor(Date.now() / 1000), onback }: Props = $props();
+
+	const name = $derived(peer.display_name || peer.nickname);
+	const encrypted = $derived(peer.proto_max >= 2 && !!peer.pubkey);
+	const status = $derived(
+		typing
+			? t('chat.typing')
+			: peer.online
+				? t('peers.online')
+				: peer.last_seen
+					? t('peers.last_seen', { when: relativeTime(peer.last_seen, now, i18n.locale) })
+					: ''
+	);
+</script>
+
+<header class="chat-header">
+	{#if onback}<IconButton icon="back" label={t('nav.back')} onclick={onback} />{/if}
+	<Avatar id={peer.id} {name} online={peer.online} />
+	<div class="who">
+		<h2>{name}</h2>
+		<p class:typing aria-live="polite">{status}</p>
+	</div>
+	<Tooltip text={t(encrypted ? 'chat.encrypted_hint' : 'chat.unencrypted_hint')}>
+		{#snippet children(props)}
+			<button {...props} type="button" class="lock" class:open={!encrypted}>
+				<Icon
+					name={encrypted ? 'encrypted' : 'unencrypted'}
+					size="sm"
+					label={t(encrypted ? 'chat.encrypted' : 'chat.unencrypted')}
+				/>
+			</button>
+		{/snippet}
+	</Tooltip>
+	<Menu items={menu} label={t('peers.more', { name })}>
+		{#snippet trigger(props)}
+			<IconButton {...props} icon="more" label={t('peers.more', { name })} />
+		{/snippet}
+	</Menu>
+</header>
+
+<style>
+	.chat-header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-block-size: 56px;
+		padding: var(--space-2) var(--space-4);
+		border-block-end: 1px solid var(--border);
+		background: var(--surface-1);
+	}
+	.who {
+		flex: 1;
+		min-inline-size: 0;
+	}
+	h2,
+	p {
+		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	h2 {
+		font-size: var(--text-md);
+		font-weight: var(--weight-bold);
+	}
+	p {
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+	}
+	p.typing {
+		color: var(--accent);
+	}
+	.lock {
+		display: inline-flex;
+		border: none;
+		background: transparent;
+		cursor: help;
+		padding: var(--space-1);
+		border-radius: var(--radius-sm);
+		color: var(--accent);
+	}
+	.lock.open {
+		color: var(--text-muted);
+	}
+</style>

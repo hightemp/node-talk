@@ -17,6 +17,17 @@ export default defineConfig({
 		// Icons are compiled into Svelte components at build time (offline, tree-shaken).
 		Icons({ compiler: 'svelte' })
 	],
+	// Pre-bundle the Tauri plugins so a first browser test run does not
+	// trigger a mid-run dependency reload.
+	optimizeDeps: {
+		include: [
+			'@tauri-apps/api/core',
+			'@tauri-apps/api/window',
+			'@tauri-apps/plugin-clipboard-manager',
+			'@tauri-apps/plugin-dialog',
+			'bits-ui'
+		]
+	},
 	test: {
 		expect: { requireAssertions: true },
 		coverage: {

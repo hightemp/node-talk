@@ -5,7 +5,13 @@
 	// starts at, and sticks to, the bottom.
 	import type { Snippet } from 'svelte';
 	import { onMount, untrack } from 'svelte';
-	import { HeightIndex, anchorAt, prependedCount, visibleRange } from './virtual.ts';
+	import {
+		HeightIndex,
+		anchorAt,
+		prependedCount,
+		visibleRange,
+		type VisibleState
+	} from './virtual.ts';
 
 	interface Props {
 		items: T[];
@@ -21,6 +27,8 @@
 		label: string;
 		onreachstart?: () => void;
 		onreachend?: () => void;
+		/** Called when the on-screen rows or the at-bottom state change. */
+		onvisible?: (state: VisibleState) => void;
 		class?: string;
 	}
 
@@ -35,6 +43,7 @@
 		label,
 		onreachstart,
 		onreachend,
+		onvisible,
 		class: cls = ''
 	}: Props = $props();
 
@@ -116,6 +125,23 @@
 	const top = $derived.by(() => {
 		void rev;
 		return pad + ix.offset(range.start);
+	});
+
+	let lastVisible = '';
+	$effect(() => {
+		void rev;
+		const y = Math.max(0, scrollTop - pad);
+		const h = viewportH;
+		untrack(() => {
+			if (!onvisible || !el || !h) return;
+			const start = ix.size ? ix.indexAt(y) : 0;
+			const end = ix.size ? Math.min(ix.size, ix.indexAt(y + h - 0.5) + 1) : 0;
+			const state = { start, end, atBottom: atBottom() };
+			const sig = `${start}:${end}:${state.atBottom}`;
+			if (sig === lastVisible) return;
+			lastVisible = sig;
+			onvisible(state);
+		});
 	});
 
 	let observer: ResizeObserver | undefined;

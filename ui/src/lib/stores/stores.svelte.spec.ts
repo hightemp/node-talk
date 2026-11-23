@@ -103,6 +103,23 @@ describe('stores', () => {
 		expect(stores.peers.unread('a')).toBe(3);
 	});
 
+	it('cancels queued messages', async () => {
+		const b = createMockBackend({
+			peers: [makePeer({ id: 'a', nickname: 'a' })],
+			messages: [
+				makeMessage({ id: 'q1', peer_id: 'a', ts: 1, status: 'queued' }),
+				makeMessage({ id: 's1', peer_id: 'a', ts: 2, status: 'sent' })
+			]
+		});
+		const st = createStores(b);
+		await st.start();
+		await st.chats.open('a');
+		expect(await st.chats.cancel('a', 's1')).toBe(false);
+		expect(await st.chats.cancel('a', 'q1')).toBe(true);
+		expect(st.chats.messages('a').map((m) => m.id)).toEqual(['s1']);
+		st.stop();
+	});
+
 	it('typing indicators expire', () => {
 		backend.emit({ kind: 'typing', peer_id: 'a', active: true });
 		expect(stores.chats.isTyping('a')).toBe(true);

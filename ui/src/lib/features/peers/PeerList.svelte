@@ -1,25 +1,24 @@
 <script lang="ts">
 	// Peer list (T-801, FR-U8): search, filters, presence tooltip, unread,
 	// pin/mute markers and one menu for right-click and the "more" button.
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { i18n, t } from '#lib/i18n/index.ts';
 	import { Icon } from '#lib/icons/index.ts';
 	import type { PeerView } from '#lib/ipc/backend.ts';
 	import type { PeersStore } from '#lib/stores/index.svelte.ts';
-	import { copyText } from '#lib/shell/clipboard.ts';
 	import {
 		Avatar,
 		Badge,
 		Button,
 		ContextMenu,
-		Dialog,
 		EmptyState,
 		IconButton,
 		Input,
 		Menu,
-		Tooltip,
-		toasts
+		Tooltip
 	} from '#lib/ui/index.ts';
+	import PeerDialogs from './PeerDialogs.svelte';
+	import { PeerDialogState, createPeerActions } from './actions.svelte.ts';
 	import {
 		PEER_FILTERS,
 		filterPeers,
@@ -27,7 +26,6 @@
 		presenceLines,
 		relativeTime,
 		shownName,
-		type PeerActions,
 		type PeerFilter
 	} from './peers.ts';
 
@@ -51,9 +49,6 @@
 	let query = $state('');
 	let filter = $state<PeerFilter>('all');
 	let now = $state(Math.floor(Date.now() / 1000));
-	let renaming = $state<PeerView | null>(null);
-	let renameValue = $state('');
-	let removing = $state<PeerView | null>(null);
 	let list = $state<HTMLUListElement>();
 
 	const visible = $derived(filterPeers(peers.sorted, query, filter, (id) => peers.unread(id)));
@@ -63,24 +58,11 @@
 		return () => clearInterval(timer);
 	});
 
-	const fail = (e: unknown) =>
-		toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' });
-
-	const actions: PeerActions = {
-		rename: (p) => {
-			renameValue = shownName(p);
-			renaming = p;
-		},
-		setPinned: (p, pinned) => void peers.setFlags(p.id, { pinned }).catch(fail),
-		setMuted: (p, muted) => void peers.setFlags(p.id, { muted }).catch(fail),
-		copySafetyCode: (p) =>
-			void (async () => {
-				const code = await peers.safetyCode(p.id);
-				if (code) await copyText(code);
-			})().catch(fail),
-		setTrust: (p, trust) => void peers.setTrust(p.id, trust).catch(fail),
-		remove: (p) => (removing = p)
-	};
+	const dialogs = new PeerDialogState();
+	const actions = createPeerActions(
+		untrack(() => peers),
+		dialogs
+	);
 
 	function subtitle(p: PeerView): string {
 		if (p.trust === 'blocked') return t('peers.blocked');
@@ -88,22 +70,6 @@
 			return t(p.online ? 'peers.wants_to_connect' : 'peers.not_trusted');
 		if (p.online) return t('peers.online');
 		return p.last_seen ? relativeTime(p.last_seen, now, i18n.locale) : '';
-	}
-
-	function saveRename(e: SubmitEvent): void {
-		e.preventDefault();
-		const p = renaming;
-		if (!p) return;
-		const name = renameValue.trim();
-		renaming = null;
-		// Empty or the peer's own nick: fall back to the nick.
-		void peers.rename(p.id, name && name !== p.nickname ? name : null).catch(fail);
-	}
-
-	function confirmRemove(): void {
-		const p = removing;
-		removing = null;
-		if (p) void peers.remove(p.id).catch(fail);
 	}
 
 	function onListKey(e: KeyboardEvent): void {
@@ -241,31 +207,7 @@
 	{/if}
 </div>
 
-<Dialog open={renaming !== null} title={t('peers.rename_title')} onclose={() => (renaming = null)}>
-	<form id="peer-rename" onsubmit={saveRename}>
-		<Input
-			label={t('peers.rename_label')}
-			bind:value={renameValue}
-			hint={t('peers.rename_hint', { nick: renaming?.nickname ?? '' })}
-		/>
-	</form>
-	{#snippet footer()}
-		<Button onclick={() => (renaming = null)}>{t('common.cancel')}</Button>
-		<Button variant="primary" type="submit" form="peer-rename">{t('common.save')}</Button>
-	{/snippet}
-</Dialog>
-
-<Dialog
-	open={removing !== null}
-	title={t('peers.remove_title', { name: removing ? shownName(removing) : '' })}
-	description={t('peers.remove_hint')}
-	onclose={() => (removing = null)}
->
-	{#snippet footer()}
-		<Button onclick={() => (removing = null)}>{t('common.cancel')}</Button>
-		<Button variant="danger" onclick={confirmRemove}>{t('peers.remove_confirm')}</Button>
-	{/snippet}
-</Dialog>
+<PeerDialogs {peers} {dialogs} />
 
 <style>
 	.peers {

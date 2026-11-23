@@ -42,6 +42,8 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::messages,
             commands::search,
             commands::send_text,
+            commands::draft,
+            commands::save_draft,
             commands::mark_read,
             commands::set_typing,
             commands::cancel_queued,
