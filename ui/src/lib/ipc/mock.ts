@@ -140,6 +140,26 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			const p = peers.get(peerId);
 			if (p) emit({ kind: 'peer_updated', peer: { ...p, display_name: name } });
 		},
+		setPeerFlags: (peerId, pinned, muted) => {
+			record('setPeerFlags', [peerId, pinned, muted]);
+			const p = peers.get(peerId);
+			if (!p) return;
+			const next = { ...p, pinned, muted };
+			peers.set(peerId, next);
+			emit({ kind: 'peer_updated', peer: next });
+		},
+		removePeer: (peerId) => {
+			record('removePeer', [peerId]);
+			if (!peers.delete(peerId)) return;
+			delete unread[peerId];
+			emit({ kind: 'peer_removed', peer_id: peerId });
+		},
+		peerSafetyCode: (peerId) => {
+			const p = peers.get(peerId);
+			return p?.pubkey
+				? '11111 22222 33333 44444 55555 66666 77777 88888 99999 00000 12345 67890'
+				: null;
+		},
 		connectManual: (address) => {
 			record('connectManual', [address]);
 			const p = makePeer({

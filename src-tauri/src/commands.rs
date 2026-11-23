@@ -83,6 +83,35 @@ pub async fn rename_peer(
     state.node.rename_peer(&peer_id, name).await
 }
 
+/// Pin to the top of the list / mute notifications (T-801).
+#[tauri::command]
+#[specta::specta]
+pub async fn set_peer_flags(
+    state: State<'_, AppState>,
+    peer_id: String,
+    pinned: bool,
+    muted: bool,
+) -> Result<()> {
+    state.node.set_peer_flags(&peer_id, pinned, muted).await
+}
+
+/// Forgets a peer with its history; files on disk stay.
+#[tauri::command]
+#[specta::specta]
+pub async fn remove_peer(state: State<'_, AppState>, peer_id: String) -> Result<()> {
+    state.node.remove_peer(&peer_id).await
+}
+
+/// The peer's safety code, `null` while its key is unknown (v1 peers).
+#[tauri::command]
+#[specta::specta]
+pub async fn peer_safety_code(
+    state: State<'_, AppState>,
+    peer_id: String,
+) -> Result<Option<String>> {
+    state.node.peer_safety_code(&peer_id).await
+}
+
 /// Manual add by address, e.g. `192.168.1.20:45823` (FR-D6).
 #[tauri::command]
 #[specta::specta]
@@ -543,6 +572,17 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err["kind"], "not_found");
+        for (cmd, body) in [
+            (
+                "set_peer_flags",
+                serde_json::json!({ "peerId": "x", "pinned": true, "muted": false }),
+            ),
+            ("remove_peer", serde_json::json!({ "peerId": "x" })),
+            ("peer_safety_code", serde_json::json!({ "peerId": "x" })),
+        ] {
+            let err = invoke(&w, cmd, body).unwrap_err();
+            assert_eq!(err["kind"], "not_found", "{cmd}");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 

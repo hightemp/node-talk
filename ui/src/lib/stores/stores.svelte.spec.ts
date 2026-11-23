@@ -55,6 +55,19 @@ describe('stores', () => {
 		expect(backend.calls.setTrust).toEqual([['z', 'trusted']]);
 	});
 
+	it('pins, mutes and removes peers', async () => {
+		await stores.peers.setFlags('b', { pinned: true });
+		expect(backend.calls.setPeerFlags).toEqual([['b', true, false]]);
+		expect(stores.peers.sorted.map((p) => p.id)).toEqual(['b', 'c', 'a']);
+		await stores.peers.setFlags('b', { muted: true });
+		expect(backend.calls.setPeerFlags.at(-1)).toEqual(['b', true, true]);
+		await stores.peers.remove('a');
+		expect(stores.peers.get('a')).toBeUndefined();
+		expect(stores.peers.unread('a')).toBe(0);
+		expect(stores.peers.sorted.map((p) => p.id)).toEqual(['b', 'c']);
+		expect(await stores.peers.safetyCode('b')).toBeNull();
+	});
+
 	it('pages chat history and keeps messages ordered', async () => {
 		await stores.chats.open('a');
 		expect(stores.chats.messages('a').length).toBe(50);

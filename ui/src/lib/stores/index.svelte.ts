@@ -72,12 +72,32 @@ export class PeersStore {
 		return this.backend.renamePeer(id, name);
 	}
 
+	/** Changes pin and/or mute, keeping the other flag. */
+	setFlags(id: string, flags: { pinned?: boolean; muted?: boolean }): Promise<void> {
+		const p = this.#byId.get(id);
+		if (!p) return Promise.resolve();
+		return this.backend.setPeerFlags(id, flags.pinned ?? p.pinned, flags.muted ?? p.muted);
+	}
+
+	remove(id: string): Promise<void> {
+		return this.backend.removePeer(id);
+	}
+
+	safetyCode(id: string): Promise<string | null> {
+		return this.backend.peerSafetyCode(id);
+	}
+
 	connectManual(address: string): Promise<PeerView> {
 		return this.backend.connectManual(address);
 	}
 
 	handle(e: CoreEvent): void {
 		if (e.kind === 'peer_updated') this.#byId.set(e.peer.id, e.peer);
+		if (e.kind === 'peer_removed') {
+			this.#byId.delete(e.peer_id);
+			this.#unread.delete(e.peer_id);
+			this.trustRequests = this.trustRequests.filter((r) => r.peer.id !== e.peer_id);
+		}
 		if (e.kind === 'trust_requested') {
 			this.#byId.set(e.peer.id, e.peer);
 			this.trustRequests = [

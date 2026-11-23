@@ -26,6 +26,9 @@ export interface Backend {
 	unreadCounts(): Promise<UnreadCount[]>;
 	setTrust(peerId: string, trust: Trust): Promise<void>;
 	renamePeer(peerId: string, name: string | null): Promise<void>;
+	setPeerFlags(peerId: string, pinned: boolean, muted: boolean): Promise<void>;
+	removePeer(peerId: string): Promise<void>;
+	peerSafetyCode(peerId: string): Promise<string | null>;
 	connectManual(address: string): Promise<PeerView>;
 	messages(peerId: string, before: string | null, limit: number): Promise<Message[]>;
 	sendText(peerId: string, body: string): Promise<Message>;
@@ -54,6 +57,9 @@ export const tauriBackend: Backend = {
 	unreadCounts: () => call(commands.unreadCounts()),
 	setTrust: (id, trust) => ok(call(commands.setTrust(id, trust))),
 	renamePeer: (id, name) => ok(call(commands.renamePeer(id, name))),
+	setPeerFlags: (id, pinned, muted) => ok(call(commands.setPeerFlags(id, pinned, muted))),
+	removePeer: (id) => ok(call(commands.removePeer(id))),
+	peerSafetyCode: (id) => call(commands.peerSafetyCode(id)),
 	connectManual: (address) => call(commands.connectManual(address)),
 	messages: (id, before, limit) => call(commands.messages(id, before, limit)),
 	sendText: (id, body) => call(commands.sendText(id, body)),

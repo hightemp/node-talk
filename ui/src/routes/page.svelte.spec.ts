@@ -14,7 +14,7 @@ describe('app shell', () => {
 			.element(page.getByRole('navigation', { name: 'Main navigation' }))
 			.toBeVisible();
 		await expect.element(page.getByText('Select a chat')).toBeVisible();
-		await page.getByRole('button', { name: /Alice/ }).click();
+		await page.getByRole('button', { name: /^Alice/ }).click();
 		expect(nav.peerId).toBe('alice');
 		await page.getByRole('button', { name: 'Settings' }).click();
 		await expect.element(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
@@ -27,8 +27,8 @@ describe('app shell', () => {
 		nav.peerId = null;
 		await app.start();
 		await render(Page);
-		await expect.element(page.getByRole('button', { name: /Alice/ })).toBeVisible();
-		await page.getByRole('button', { name: /Alice/ }).click();
+		await expect.element(page.getByRole('button', { name: /^Alice/ })).toBeVisible();
+		await page.getByRole('button', { name: /^Alice/ }).click();
 		expect(page.getByRole('complementary').query()).toBeNull();
 		await page.getByRole('button', { name: 'Back' }).click();
 		await expect.element(page.getByRole('complementary')).toBeVisible();
@@ -41,7 +41,7 @@ describe('app shell', () => {
 		nav.peerId = null;
 		await app.start();
 		await render(Page);
-		await expect.element(page.getByRole('button', { name: /Alice/ })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: /^Alice/ })).toBeVisible();
 		await userEvent.keyboard('{Control>}k{/Control}');
 		const input = page.getByRole('combobox');
 		await expect.element(input).toHaveFocus();

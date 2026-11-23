@@ -501,3 +501,32 @@ fn unread_counts_incoming_not_read_and_not_deleted() {
     by_peer.sort();
     assert_eq!(by_peer, vec![("p".to_owned(), 2), ("q".to_owned(), 1)]);
 }
+
+#[test]
+fn deleting_a_peer_removes_its_history() {
+    let dir = support::TempDir::new("nt-repo");
+    let c = db(&dir);
+    repo::peers::upsert(&c, &peer("p")).unwrap();
+    repo::peers::upsert(&c, &peer("q")).unwrap();
+    repo::messages::insert(&c, &msg("m1", "p", 1, "hello")).unwrap();
+    repo::messages::insert(&c, &msg("m2", "q", 2, "keep")).unwrap();
+    repo::transfers::upsert(&c, &xfer("t1", TransferState::Done)).unwrap();
+    repo::drafts::save(
+        &c,
+        &nodetalk_core::model::Draft {
+            peer_id: "p".into(),
+            body: "draft".into(),
+            reply_to: None,
+            updated_at: 1,
+        },
+    )
+    .unwrap();
+
+    assert!(repo::peers::delete(&c, "p").unwrap());
+    assert!(repo::peers::get(&c, "p").unwrap().is_none());
+    assert!(repo::messages::get(&c, "m1").unwrap().is_none());
+    assert!(repo::messages::get(&c, "m2").unwrap().is_some());
+    assert!(repo::transfers::get(&c, "t1").unwrap().is_none());
+    assert!(repo::drafts::get(&c, "p").unwrap().is_none());
+    assert!(!repo::peers::delete(&c, "p").unwrap());
+}

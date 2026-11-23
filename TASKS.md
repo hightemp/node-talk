@@ -257,10 +257,15 @@ T-301 is done.
 
 ## M8 — Screens and UI features
 
-- [ ] **T-801 Peer list** _(deps: T-709, T-710)_ — colored-initial
+- [x] **T-801 Peer list** _(deps: T-709, T-710)_ — colored-initial
   avatars, online dot with tooltip (last seen, IP, version, platform,
   v1/v2), unread, pin, mute, search, filters, context menu (rename,
   block, remove, copy safety code).
+  _Core gained `set_peer_flags`, `remove_peer` (deletes history and
+  transfer records, files stay; emits `peer_removed`) and
+  `peer_safety_code` (null for v1 peers, so the menu item is disabled
+  until M9). Filters: all / online / unread / blocked (blocked peers are
+  hidden elsewhere). Search covers name, nick and IP._
 - [ ] **T-802 Chat timeline** _(deps: T-706, T-709)_ — bubble and list
   styles, day separators, author grouping (5 min), status icons, links,
   text selection, message context menu (PRD FR-C13), jump to latest,
@@ -285,8 +290,11 @@ T-301 is done.
 - [ ] **T-809 Trust prompt** _(deps: T-801)_ — non-modal card/banner
   with nick, IP, safety code, "Trust"/"Reject"/"Block" buttons. A
   separate "key changed" variant with a warning.
-- [ ] **T-810 Add peer by IP** _(deps: T-801)_ — dialog with
+- [x] **T-810 Add peer by IP** _(deps: T-801)_ — dialog with
   validation and attempt status; the result feeds the normal trust flow.
+  _IP literal and port required (the core listens on a random port by
+  default). Ctrl/Cmd+N and a palette command open it; success opens the
+  chat._
 - [ ] **T-811 Search** _(deps: T-802)_ — inline in-chat search
   (highlight, ↑↓) and global (Ctrl+Shift+F), results jump to the
   message.

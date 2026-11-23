@@ -113,6 +113,13 @@ impl Identity {
     }
 }
 
+/// Safety code of a peer key as stored in the database (64 hex chars).
+pub fn safety_code_hex(public_key_hex: &str) -> Option<String> {
+    let bytes = hex::decode(public_key_hex).ok()?;
+    let key: [u8; 32] = bytes.try_into().ok()?;
+    Some(safety_code(&key))
+}
+
 /// Human-comparable code for a public key (FR-I2): BLAKE2b-512 of the key,
 /// split into 12 big-endian 5-byte chunks, each reduced mod 100 000 and
 /// printed as 5 digits.

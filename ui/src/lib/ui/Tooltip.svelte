@@ -31,6 +31,7 @@
 <style>
 	:global(.tooltip) {
 		max-inline-size: 280px;
+		white-space: pre-line;
 		padding-block: var(--space-1);
 		padding-inline: var(--space-2);
 		border-radius: var(--radius-sm);

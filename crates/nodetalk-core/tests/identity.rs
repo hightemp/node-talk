@@ -1,7 +1,7 @@
 //! T-504: persistent identity (peer_id, legacy fingerprint, X25519 key).
 mod support;
 
-use nodetalk_core::identity::{Identity, IdentityError, safety_code};
+use nodetalk_core::identity::{Identity, IdentityError, safety_code, safety_code_hex};
 use nodetalk_core::store::{self, settings};
 
 fn setup(dir: &support::TempDir) -> (rusqlite::Connection, std::path::PathBuf) {
@@ -125,4 +125,14 @@ fn safety_code_is_twelve_groups_of_five_digits_and_stable() {
         code,
         include_str!("fixtures/safety_code_zero_key.txt").trim()
     );
+}
+
+#[test]
+fn safety_code_from_a_stored_hex_key() {
+    assert_eq!(
+        safety_code_hex(&"00".repeat(32)),
+        Some(safety_code(&[0u8; 32]))
+    );
+    assert_eq!(safety_code_hex("zz"), None);
+    assert_eq!(safety_code_hex(&"00".repeat(31)), None);
 }

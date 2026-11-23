@@ -87,6 +87,8 @@ enum Cmd {
     Get(String, Reply<Option<PeerView>>),
     SetTrust(String, Trust, Reply<Result<(), PeerError>>),
     Rename(String, Option<String>, Reply<Result<(), PeerError>>),
+    SetFlags(String, bool, bool, Reply<Result<(), PeerError>>),
+    Remove(String, Reply<Result<(), PeerError>>),
     Sender(String, Reply<Option<SessionSender>>),
     ConnectManual(SocketAddr, Reply<Result<PeerView, PeerError>>),
 }
@@ -220,6 +222,18 @@ impl PeerManager {
 
     pub async fn rename(&self, id: &str, name: Option<String>) -> Result<(), PeerError> {
         self.ask(|r| Cmd::Rename(id.to_owned(), name, r)).await?
+    }
+
+    /// Pins a peer to the top of the list and/or mutes its notifications.
+    pub async fn set_flags(&self, id: &str, pinned: bool, muted: bool) -> Result<(), PeerError> {
+        self.ask(|r| Cmd::SetFlags(id.to_owned(), pinned, muted, r))
+            .await?
+    }
+
+    /// Closes the session and forgets the peer with its history. It comes
+    /// back as a new, untrusted peer if it is still on the network.
+    pub async fn remove(&self, id: &str) -> Result<(), PeerError> {
+        self.ask(|r| Cmd::Remove(id.to_owned(), r)).await?
     }
 
     /// Sender of the live session with a peer, if any.
@@ -379,6 +393,23 @@ impl Actor {
                 };
                 let _ = r.send(result);
             }
+            Cmd::SetFlags(id, pinned, muted, r) => {
+                let result = match self.peers.get_mut(&id) {
+                    Some(p) => {
+                        p.pinned = pinned;
+                        p.muted = muted;
+                        self.persist(&id).await;
+                        self.publish(&id);
+                        Ok(())
+                    }
+                    None => Err(PeerError::NotFound(id)),
+                };
+                let _ = r.send(result);
+            }
+            Cmd::Remove(id, r) => {
+                let result = self.remove(&id).await;
+                let _ = r.send(result);
+            }
             Cmd::Sender(id, r) => {
                 let _ = r.send(self.sessions.get(&id).map(|l| l.sender.clone()));
             }
@@ -422,6 +453,30 @@ impl Actor {
             }
         }
         self.publish(id);
+        Ok(())
+    }
+
+    async fn remove(&mut self, id: &str) -> Result<(), PeerError> {
+        if !self.peers.contains_key(id) {
+            return Err(PeerError::NotFound(id.to_owned()));
+        }
+        self.registry.remove(id);
+        if let Some(live) = self.sessions.remove(id) {
+            if live.up {
+                self.deliver(id, InboundEvent::SessionDown).await;
+            }
+            tokio::spawn(async move { live.sender.close(Some("removed".into())).await });
+        }
+        self.peers.remove(id);
+        self.backoff.remove(id);
+        self.presence.bye(id);
+        let key = id.to_owned();
+        self.store
+            .call(move |c| repo::peers::delete(c, &key))
+            .await?;
+        self.core.emit(CoreEvent::PeerRemoved {
+            peer_id: id.to_owned(),
+        });
         Ok(())
     }
 

@@ -18,6 +18,12 @@ export const commands = {
 	unreadCounts: (options?: InvokeOptions) => typedError<UnreadCount[], ApiError>(__TAURI_INVOKE("unread_counts", undefined, options)),
 	setTrust: (peerId: string, trust: Trust, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_trust", { peerId, trust }, options)),
 	renamePeer: (peerId: string, name: string | null, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("rename_peer", { peerId, name }, options)),
+	/**  Pin to the top of the list / mute notifications (T-801). */
+	setPeerFlags: (peerId: string, pinned: boolean, muted: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_peer_flags", { peerId, pinned, muted }, options)),
+	/**  Forgets a peer with its history; files on disk stay. */
+	removePeer: (peerId: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("remove_peer", { peerId }, options)),
+	/**  The peer's safety code, `null` while its key is unknown (v1 peers). */
+	peerSafetyCode: (peerId: string, options?: InvokeOptions) => typedError<string | null, ApiError>(__TAURI_INVOKE("peer_safety_code", { peerId }, options)),
 	/**  Manual add by address, e.g. `192.168.1.20:45823` (FR-D6). */
 	connectManual: (address: string, options?: InvokeOptions) => typedError<PeerView_Serialize, ApiError>(__TAURI_INVOKE("connect_manual", { address }, options)),
 	messages: (peerId: string, before: string | null, limit: number, options?: InvokeOptions) => typedError<Message_Serialize[], ApiError>(__TAURI_INVOKE("messages", { peerId, before, limit }, options)),
@@ -105,6 +111,8 @@ export type CoreEvent_Deserialize =
 { kind: "log"; message: string } | 
 /**  A peer was added or its state/online status changed. */
 { kind: "peer_updated"; peer: PeerView_Deserialize } | 
+/**  A peer and its history were removed (T-801). */
+{ kind: "peer_removed"; peer_id: string } | 
 /**  The user must decide whether to trust a peer (FR-I3, FR-I5). */
 { kind: "trust_requested"; peer: PeerView_Deserialize; reason: TrustReason } | 
 /**  A chat message was created, received or changed state. */
@@ -124,6 +132,8 @@ export type CoreEvent_Serialize =
 { kind: "log"; message: string } | 
 /**  A peer was added or its state/online status changed. */
 { kind: "peer_updated"; peer: PeerView_Serialize } | 
+/**  A peer and its history were removed (T-801). */
+{ kind: "peer_removed"; peer_id: string } | 
 /**  The user must decide whether to trust a peer (FR-I3, FR-I5). */
 { kind: "trust_requested"; peer: PeerView_Serialize; reason: TrustReason } | 
 /**  A chat message was created, received or changed state. */

@@ -62,6 +62,9 @@ async fn two_instances_trust_each_other_chat_and_share_a_file() {
     .await;
     a.set_trust(&b_id, Trust::Trusted).await.unwrap();
     b.set_trust(&a_id, Trust::Trusted).await.unwrap();
+    // v1 peers carry no public key, so there is no safety code yet.
+    assert_eq!(a.peer_safety_code(&b_id).await.unwrap(), None);
+    assert!(a.peer_safety_code("nobody").await.is_err());
 
     let sent = a.send_text(&b_id, "hello via the facade").await.unwrap();
     wait(&mut ea, |e| match e {
@@ -173,4 +176,30 @@ async fn errors_serialize_for_the_ui() {
     assert_eq!(json["kind"], "not_trusted");
     assert!(json["message"].as_str().unwrap().contains("nobody"));
     n.shutdown().await;
+}
+
+#[tokio::test]
+async fn peers_can_be_pinned_muted_and_removed() {
+    let (ra, rb) = (
+        support::TempDir::new("nt-api-pa"),
+        support::TempDir::new("nt-api-pb"),
+    );
+    let a = NodeTalk::start(config(ra.path())).await.unwrap();
+    let b = NodeTalk::start(config(rb.path())).await.unwrap();
+    let mut ea = a.subscribe();
+    let view = a
+        .connect_manual(SocketAddr::from((Ipv4Addr::LOCALHOST, b.tcp_port())))
+        .await
+        .unwrap();
+    let id = view.peer.id;
+    a.set_peer_flags(&id, true, false).await.unwrap();
+    assert!(a.peers().await.unwrap()[0].peer.pinned);
+    a.remove_peer(&id).await.unwrap();
+    wait(&mut ea, |e| {
+        matches!(e, CoreEvent::PeerRemoved { peer_id } if *peer_id == id).then_some(())
+    })
+    .await;
+    assert!(a.peers().await.unwrap().is_empty());
+    a.shutdown().await;
+    b.shutdown().await;
 }

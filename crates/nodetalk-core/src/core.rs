@@ -29,6 +29,8 @@ pub enum CoreEvent {
     Log { message: String },
     /// A peer was added or its state/online status changed.
     PeerUpdated { peer: crate::peers::PeerView },
+    /// A peer and its history were removed (T-801).
+    PeerRemoved { peer_id: String },
     /// The user must decide whether to trust a peer (FR-I3, FR-I5).
     TrustRequested {
         peer: crate::peers::PeerView,

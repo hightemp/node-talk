@@ -41,6 +41,7 @@ export interface CommandContext {
 	chatIds: () => string[];
 	openPalette: () => void;
 	openHelp: () => void;
+	openAddPeer: () => void;
 	dnd: () => boolean;
 	setDnd: (on: boolean) => void;
 	dark: () => boolean;
@@ -121,6 +122,14 @@ export function buildCommands(c: CommandContext): Command[] {
 			keys: ['Ctrl+Shift+Tab', 'Alt+ArrowUp'],
 			run: step(-1),
 			when: hasChats
+		},
+		{
+			id: 'peer.add',
+			group: 'actions',
+			title: () => t('cmd.add_peer'),
+			icon: 'add-peer',
+			keys: ['Mod+N'],
+			run: c.openAddPeer
 		},
 		{
 			id: 'dnd.toggle',

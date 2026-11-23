@@ -377,6 +377,34 @@ impl NodeTalk {
         Ok(self.peers.rename(peer_id, name).await?)
     }
 
+    pub async fn set_peer_flags(
+        &self,
+        peer_id: &str,
+        pinned: bool,
+        muted: bool,
+    ) -> Result<(), ApiError> {
+        Ok(self.peers.set_flags(peer_id, pinned, muted).await?)
+    }
+
+    /// Forgets a peer with its messages and transfers (files stay on disk).
+    pub async fn remove_peer(&self, peer_id: &str) -> Result<(), ApiError> {
+        Ok(self.peers.remove(peer_id).await?)
+    }
+
+    /// Safety code of a peer's key; `None` until it is known (v1 peers).
+    pub async fn peer_safety_code(&self, peer_id: &str) -> Result<Option<String>, ApiError> {
+        let peer = self
+            .peers
+            .get(peer_id)
+            .await?
+            .ok_or_else(|| ApiError::new(ApiErrorKind::NotFound, peer_id))?;
+        Ok(peer
+            .peer
+            .pubkey
+            .as_deref()
+            .and_then(crate::identity::safety_code_hex))
+    }
+
     pub async fn connect_manual(&self, addr: SocketAddr) -> Result<PeerView, ApiError> {
         Ok(self.peers.connect_manual(addr).await?)
     }

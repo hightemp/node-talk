@@ -11,6 +11,7 @@ function ctx(over: Partial<CommandContext> = {}): CommandContext {
 		chatIds: () => ['a', 'b', 'c'],
 		openPalette: vi.fn(),
 		openHelp: vi.fn(),
+		openAddPeer: vi.fn(),
 		dnd: () => dnd,
 		setDnd: (on) => (dnd = on),
 		dark: () => dark,
@@ -49,7 +50,9 @@ describe('commands', () => {
 		const keys = cmds.flatMap((c) => c.keys ?? []);
 		expect(new Set(keys).size).toBe(keys.length);
 		for (const c of cmds) expect(c.title()).not.toMatch(/^cmd\./);
-		expect(keys).toEqual(expect.arrayContaining(['Mod+K', 'Mod+/', 'Mod+,', 'Ctrl+Tab']));
+		expect(keys).toEqual(
+			expect.arrayContaining(['Mod+K', 'Mod+/', 'Mod+,', 'Ctrl+Tab', 'Mod+N'])
+		);
 	});
 
 	it('drive navigation, DND, theme and zoom', () => {

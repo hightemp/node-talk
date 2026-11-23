@@ -99,6 +99,17 @@ pub fn set_flags(c: &Connection, id: &str, pinned: bool, muted: bool) -> Result<
     )? > 0)
 }
 
+/// Forgets a peer with its messages, transfers and draft (T-801).
+/// Files already on disk stay. Returns whether the peer existed.
+pub fn delete(c: &Connection, id: &str) -> Result<bool, StoreError> {
+    let tx = c.unchecked_transaction()?;
+    // `transfers.peer_id` has no ON DELETE CASCADE in the 0.1.x schema.
+    tx.execute("DELETE FROM transfers WHERE peer_id=?1", [id])?;
+    let removed = tx.execute("DELETE FROM peers WHERE id=?1", [id])? > 0;
+    tx.commit()?;
+    Ok(removed)
+}
+
 /// Inserts a peer unless it already exists. Returns whether it was added.
 pub fn insert_if_absent(c: &Connection, p: &Peer) -> Result<bool, StoreError> {
     if get(c, &p.id)?.is_some() {

@@ -10,7 +10,7 @@
 		description?: string;
 		/** `sheet` slides in from the inline end (side panels, mobile). */
 		variant?: 'dialog' | 'sheet';
-		children: Snippet;
+		children?: Snippet;
 		footer?: Snippet;
 		onclose?: () => void;
 	}
@@ -52,7 +52,7 @@
 			{#if description}
 				<Dialog.Description class="dialog-description">{description}</Dialog.Description>
 			{/if}
-			<div class="dialog-body">{@render children()}</div>
+			{#if children}<div class="dialog-body">{@render children()}</div>{/if}
 			{#if footer}<footer>{@render footer()}</footer>{/if}
 		</Dialog.Content>
 	</Dialog.Portal>

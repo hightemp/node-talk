@@ -14,6 +14,7 @@ function setup() {
 		chatIds: () => ['p1', 'p2'],
 		openPalette: vi.fn(),
 		openHelp: vi.fn(),
+		openAddPeer: vi.fn(),
 		dnd: () => dnd,
 		setDnd: (on) => (dnd = on),
 		dark: () => true,

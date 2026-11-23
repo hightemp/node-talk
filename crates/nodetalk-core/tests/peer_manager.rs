@@ -351,3 +351,36 @@ async fn session_loss_emits_session_down_to_services() {
         }
     }
 }
+
+#[tokio::test]
+async fn pin_mute_and_remove_a_peer() {
+    let (mut a, mut b) = trusted_pair().await;
+    a.pm.set_flags("b", true, true).await.unwrap();
+    wait_peer(&mut a.events, "b", |p| p.peer.pinned && p.peer.muted).await;
+    let stored = a
+        .store
+        .call(|c| repo::peers::get(c, "b"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(stored.pinned && stored.muted);
+    assert!(a.pm.set_flags("nobody", true, false).await.is_err());
+
+    a.pm.remove("b").await.unwrap();
+    wait_for(&mut a.events, |e| {
+        matches!(e, CoreEvent::PeerRemoved { peer_id } if peer_id == "b").then_some(())
+    })
+    .await;
+    assert!(a.pm.list().await.unwrap().is_empty());
+    assert!(a.pm.sender("b").await.unwrap().is_none());
+    assert!(
+        a.store
+            .call(|c| repo::peers::get(c, "b"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    // The other side sees the session end.
+    wait_peer(&mut b.events, "a", |p| !p.connected).await;
+    assert!(a.pm.remove("b").await.is_err());
+}
