@@ -9,7 +9,15 @@ export const isTauri = (): boolean =>
 
 function demoBackend(): Backend {
 	const now = Math.floor(Date.now() / 1000);
-	return createMockBackend({
+	const dmitry = makePeer({
+		id: 'dmitry',
+		nickname: 'Дмитрий',
+		online: true,
+		trust: 'unknown',
+		last_ip: '192.168.1.23',
+		pubkey: 'demo'
+	});
+	const backend = createMockBackend({
 		peers: [
 			makePeer({
 				id: 'alice',
@@ -34,7 +42,7 @@ function demoBackend(): Backend {
 				app_version: '0.1.9',
 				last_seen: now - 2 * 3600
 			}),
-			makePeer({ id: 'dmitry', nickname: 'Дмитрий', online: false, trust: 'unknown' })
+			dmitry
 		],
 		messages: [
 			makeMessage({
@@ -172,6 +180,14 @@ function demoBackend(): Backend {
 		unread: { alice: 1 },
 		identity: { nick: 'me@desk' }
 	});
+	// Shows the trust prompt (T-809) once the shell has subscribed; not in
+	// tests, where a card appearing mid-test would cover what they click.
+	if (import.meta.env.MODE !== 'test')
+		setTimeout(
+			() => backend.emit({ kind: 'trust_requested', peer: dmitry, reason: 'new' }),
+			1000
+		);
+	return backend;
 }
 
 export const app: Stores = createStores(isTauri() ? tauriBackend : demoBackend());

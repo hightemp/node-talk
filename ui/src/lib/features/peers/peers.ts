@@ -133,3 +133,19 @@ export function peerMenu(p: PeerView, a: PeerActions): MenuEntry[] {
 	);
 	return entries;
 }
+
+/** Last known `ip:port` (`[v6]:port`), or `ip` alone without a port. */
+export function peerAddress(p: Pick<PeerView, 'last_ip' | 'last_port'>): string | null {
+	if (!p.last_ip) return null;
+	const host = p.last_ip.includes(':') ? `[${p.last_ip}]` : p.last_ip;
+	return p.last_port ? `${host}:${p.last_port}` : p.last_ip;
+}
+
+/** Splits a safety code into rows of three groups for easier comparison. */
+export function safetyRows(code: string, perRow = 3): string[] {
+	const groups = code.split(/\s+/).filter(Boolean);
+	const rows: string[] = [];
+	for (let i = 0; i < groups.length; i += perRow)
+		rows.push(groups.slice(i, i + perRow).join(' '));
+	return rows;
+}

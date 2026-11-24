@@ -294,5 +294,19 @@
 	"events.kind_import_done": "Import finished",
 	"events.level_name_info": "Info",
 	"events.level_name_warn": "Warning",
-	"events.level_name_error": "Error"
+	"events.level_name_error": "Error",
+	"trust.region": "Trust requests",
+	"trust.new_title": "{name} wants to connect",
+	"trust.new_hint": "Chat and files stay locked until you trust this peer. Compare the safety code with them in person or over another channel first.",
+	"trust.key_changed_title": "{name}'s key has changed",
+	"trust.key_changed_hint": "This happens after a reinstall, but it may also be someone impersonating them. Do not trust the new key until you have compared the safety code.",
+	"trust.nickname": "Nickname",
+	"trust.address": "Address",
+	"trust.safety_code": "Safety code",
+	"trust.fingerprint": "Fingerprint (protocol v1)",
+	"trust.accept": "Trust",
+	"trust.accept_new_key": "Trust new key",
+	"trust.reject": "Reject",
+	"trust.block": "Block",
+	"trust.open_chat": "Open chat"
 }

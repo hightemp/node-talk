@@ -24,6 +24,7 @@
 	import { bindShortcuts, buildCommands } from '#lib/features/palette/commands.ts';
 	import PeerList from '#lib/features/peers/PeerList.svelte';
 	import AddPeerDialog from '#lib/features/peers/AddPeerDialog.svelte';
+	import TrustPrompts from '#lib/features/peers/TrustPrompts.svelte';
 	import ChatView from '#lib/features/chat/ChatView.svelte';
 	import DropZone from '#lib/features/transfers/DropZone.svelte';
 	import TransfersScreen from '#lib/features/transfers/TransfersScreen.svelte';
@@ -124,6 +125,8 @@
 		};
 	});
 
+	const openChat = (id: string) => nav.openChat(id);
+
 	function setDnd(on: boolean) {
 		dnd = on;
 		void call(commands.setDnd(on)).catch(() => {});
@@ -222,6 +225,7 @@
 		onconnected={(peer: PeerView) => nav.openChat(peer.id)}
 	/>
 	<ShortcutsHelp bind:open={helpOpen} commands={commandList} platform={titlebar.platform} />
+	<TrustPrompts peers={app.peers} onopenchat={openChat} />
 	<DropZone peer={dropPeer} ondrop={onDrop} />
 	{#if isTauri() && titlebar.custom && titlebar.platform === 'linux'}
 		<ResizeHandles />

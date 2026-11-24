@@ -324,9 +324,15 @@ T-301 is done.
   times and peer names (`export_events`). `log_event` lets UI-driven
   actions (import) write to the same log. Fixed a flaky discovery test
   (a repeated announce could arrive before `bye`)._
-- [ ] **T-809 Trust prompt** _(deps: T-801)_ — non-modal card/banner
+- [x] **T-809 Trust prompt** _(deps: T-801)_ — non-modal card/banner
   with nick, IP, safety code, "Trust"/"Reject"/"Block" buttons. A
   separate "key changed" variant with a warning.
+  _Cards stack at the top end of the window, one per pending request.
+  The safety code is shown in rows of three groups; v1 peers without a
+  key show the fingerprint. "Reject" only hides the request (trust stays
+  `unknown`, the peer list still says "wants to connect"); the card also
+  opens the chat. The key-changed card has a warning border and an
+  `alert` hint._
 - [x] **T-810 Add peer by IP** _(deps: T-801)_ — dialog with
   validation and attempt status; the result feeds the normal trust flow.
   _IP literal and port required (the core listens on a random port by

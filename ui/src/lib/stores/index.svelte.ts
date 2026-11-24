@@ -71,6 +71,11 @@ export class PeersStore {
 
 	async setTrust(id: string, trust: Trust): Promise<void> {
 		await this.backend.setTrust(id, trust);
+		this.dismissTrust(id);
+	}
+
+	/** "Reject" (T-809): hides the request, trust stays `unknown`. */
+	dismissTrust(id: string): void {
 		this.trustRequests = this.trustRequests.filter((r) => r.peer.id !== id);
 	}
 

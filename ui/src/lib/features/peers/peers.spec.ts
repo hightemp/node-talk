@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { makePeer } from '#lib/ipc/mock.ts';
-import { filterPeers, peerMenu, presenceLines, relativeTime, type PeerActions } from './peers.ts';
+import {
+	filterPeers,
+	peerAddress,
+	peerMenu,
+	presenceLines,
+	relativeTime,
+	safetyRows,
+	type PeerActions
+} from './peers.ts';
 
 const peers = [
 	makePeer({ id: 'a', nickname: 'alice', online: true, last_ip: '10.0.0.5' }),
@@ -137,5 +145,21 @@ describe('peerMenu', () => {
 			expect.arrayContaining(['Unblock'])
 		);
 		expect(labels(peerMenu({ ...p, trust: 'blocked' }, actions()))).not.toContain('Trust');
+	});
+});
+
+describe('peerAddress', () => {
+	it('formats v4, v6 and missing parts', () => {
+		expect(peerAddress({ last_ip: '10.0.0.1', last_port: 4000 })).toBe('10.0.0.1:4000');
+		expect(peerAddress({ last_ip: 'fe80::1', last_port: 4000 })).toBe('[fe80::1]:4000');
+		expect(peerAddress({ last_ip: 'fe80::1', last_port: null })).toBe('fe80::1');
+		expect(peerAddress({ last_ip: null, last_port: 4000 })).toBeNull();
+	});
+});
+
+describe('safetyRows', () => {
+	it('groups the code by three', () => {
+		expect(safetyRows('1 2 3 4 5 6 7')).toEqual(['1 2 3', '4 5 6', '7']);
+		expect(safetyRows(' ')).toEqual([]);
 	});
 });

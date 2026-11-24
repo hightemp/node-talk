@@ -314,5 +314,19 @@
 	"events.kind_import_done": "Импорт завершён",
 	"events.level_name_info": "Инфо",
 	"events.level_name_warn": "Предупреждение",
-	"events.level_name_error": "Ошибка"
+	"events.level_name_error": "Ошибка",
+	"trust.region": "Запросы доверия",
+	"trust.new_title": "{name} хочет подключиться",
+	"trust.new_hint": "Чат и файлы недоступны, пока вы не доверитесь этому пиру. Сначала сверьте код безопасности лично или по другому каналу.",
+	"trust.key_changed_title": "У {name} сменился ключ",
+	"trust.key_changed_hint": "Так бывает после переустановки, но это может быть и кто-то, кто выдаёт себя за этого пира. Не доверяйте новому ключу, пока не сверите код безопасности.",
+	"trust.nickname": "Ник",
+	"trust.address": "Адрес",
+	"trust.safety_code": "Код безопасности",
+	"trust.fingerprint": "Отпечаток (протокол v1)",
+	"trust.accept": "Доверять",
+	"trust.accept_new_key": "Доверять новому ключу",
+	"trust.reject": "Отклонить",
+	"trust.block": "Заблокировать",
+	"trust.open_chat": "Открыть чат"
 }
