@@ -5,7 +5,9 @@ import { call, commands, events } from './index.ts';
 import type {
 	CoreEvent_Serialize,
 	Draft_Serialize,
+	EventFilter,
 	Event_Serialize,
+	ExportFormat,
 	IdentityInfo,
 	LocalFile,
 	Message_Serialize,
@@ -58,6 +60,9 @@ export interface Backend {
 	stageFile(name: string, data: Uint8Array): Promise<string>;
 	localFiles(paths: string[]): Promise<LocalFile[]>;
 	events(limit: number): Promise<LogEvent[]>;
+	filteredEvents(filter: EventFilter, limit: number): Promise<LogEvent[]>;
+	/** Writes matching events to `dest`; resolves to how many. */
+	exportEvents(dest: string, format: ExportFormat, filter: EventFilter): Promise<number>;
 	/** Subscribes to core events; resolves to an unsubscribe function. */
 	onCoreEvent(cb: (event: CoreEvent) => void): Promise<() => void>;
 }
@@ -99,5 +104,7 @@ export const tauriBackend: Backend = {
 	stageFile: (name, data) => call(commands.stageFile(name, Array.from(data))),
 	localFiles: (paths) => call(commands.localFiles(paths)),
 	events: (limit) => call(commands.events(limit)),
+	filteredEvents: (filter, limit) => call(commands.filteredEvents(filter, limit)),
+	exportEvents: (dest, format, filter) => call(commands.exportEvents(dest, format, filter)),
 	onCoreEvent: (cb) => events.coreEventPayload.listen((e) => cb(e.payload))
 };

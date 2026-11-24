@@ -286,6 +286,19 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 					size: seed.fileSizes?.[p] ?? 1024
 				})),
 		events: (limit) => log.slice(0, limit),
+		filteredEvents: (f, limit) =>
+			log
+				.filter(
+					(e) =>
+						(!f.kind || e.kind === f.kind) &&
+						(!f.peer_id || e.peer_id === f.peer_id) &&
+						(!f.level || e.level === f.level)
+				)
+				.slice(0, limit),
+		exportEvents: (dest, format, filter) => {
+			record('exportEvents', [dest, format, filter]);
+			return log.length;
+		},
 		onCoreEvent: (cb) => {
 			listeners.add(cb);
 			return () => {

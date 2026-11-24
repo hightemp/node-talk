@@ -57,6 +57,9 @@ export const commands = {
 	/**  Names and sizes of dropped or picked files for the pre-send preview. */
 	localFiles: (paths: string[], options?: InvokeOptions) => typedError<LocalFile[], ApiError>(__TAURI_INVOKE("local_files", { paths }, options)),
 	events: (limit: number, options?: InvokeOptions) => typedError<Event_Serialize[], ApiError>(__TAURI_INVOKE("events", { limit }, options)),
+	filteredEvents: (filter: EventFilter_Deserialize, limit: number, options?: InvokeOptions) => typedError<Event_Serialize[], ApiError>(__TAURI_INVOKE("filtered_events", { filter, limit }, options)),
+	/**  Writes the matching events to a file picked in the save dialog. */
+	exportEvents: (dest: string, format: ExportFormat, filter: EventFilter_Deserialize, options?: InvokeOptions) => typedError<number, ApiError>(__TAURI_INVOKE("export_events", { dest, format, filter }, options)),
 	titlebarInfo: (options?: InvokeOptions) => typedError<TitlebarInfo, ApiError>(__TAURI_INVOKE("titlebar_info", undefined, options)),
 	/**  Switches between the custom and the system titlebar at runtime. */
 	setTitlebarMode: (mode: TitlebarMode, options?: InvokeOptions) => typedError<TitlebarInfo, ApiError>(__TAURI_INVOKE("set_titlebar_mode", { mode }, options)),
@@ -183,6 +186,23 @@ export type Draft_Serialize = {
 
 export type Event = Event_Serialize | Event_Deserialize;
 
+/**  Which events to export (T-808); `None` fields match everything. */
+export type EventFilter = EventFilter_Serialize | EventFilter_Deserialize;
+
+/**  Which events to export (T-808); `None` fields match everything. */
+export type EventFilter_Deserialize = {
+	kind?: string | null,
+	peer_id?: string | null,
+	level?: EventLevel | null,
+};
+
+/**  Which events to export (T-808); `None` fields match everything. */
+export type EventFilter_Serialize = {
+	kind: string | null,
+	peer_id: string | null,
+	level: EventLevel | null,
+};
+
 export type EventLevel = "info" | "warn" | "error";
 
 export type Event_Deserialize = {
@@ -202,6 +222,9 @@ export type Event_Serialize = {
 	peer_id: string | null,
 	text: string | null,
 };
+
+/**  File format of an event log export. */
+export type ExportFormat = "csv" | "json";
 
 /**  This device as shown in Settings → Profile. */
 export type IdentityInfo = {

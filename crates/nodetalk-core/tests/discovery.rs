@@ -103,11 +103,15 @@ async fn stopping_sends_bye() {
     ));
     a.cancel.cancel();
     a.discovery.stopped().await;
-    match next(&mut b.events).await {
-        DiscoveryEvent::Bye { peer_id, from } => {
-            assert_eq!((peer_id.as_str(), from), ("a", LOCALHOST))
+    // A repeated announce (startup + announce_now) may still be in flight.
+    loop {
+        match next(&mut b.events).await {
+            DiscoveryEvent::Announced { .. } => continue,
+            DiscoveryEvent::Bye { peer_id, from } => {
+                assert_eq!((peer_id.as_str(), from), ("a", LOCALHOST));
+                break;
+            }
         }
-        other => panic!("unexpected {other:?}"),
     }
     b.cancel.cancel();
 }

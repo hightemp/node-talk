@@ -16,6 +16,8 @@
 		placeholder?: string;
 		disabled?: boolean;
 		onchange?: (value: string) => void;
+		/** Keep the label for screen readers only (toolbars). */
+		hideLabel?: boolean;
 	}
 
 	let {
@@ -24,14 +26,21 @@
 		value = $bindable(''),
 		placeholder = '',
 		disabled = false,
-		onchange
+		onchange,
+		hideLabel = false
 	}: Props = $props();
 	const id = $props.id();
 	const selected = $derived(options.find((o) => o.value === value)?.label ?? placeholder);
 </script>
 
 <div class="select-field">
-	<Label.Root id="{id}-label" for="{id}-trigger" class="select-label">{label}</Label.Root>
+	<Label.Root
+		id="{id}-label"
+		for="{id}-trigger"
+		class={hideLabel ? 'select-label sr-only' : 'select-label'}
+	>
+		{label}
+	</Label.Root>
 	<Select.Root
 		type="single"
 		bind:value
@@ -71,6 +80,14 @@
 	.select-field {
 		display: grid;
 		gap: var(--space-1);
+	}
+	:global(.select-label.sr-only) {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	:global(.select-label) {
 		font-size: var(--text-sm);

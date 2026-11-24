@@ -11,7 +11,7 @@ import type {
 	Transfer,
 	Trust
 } from '#lib/ipc/backend.ts';
-import type { TrustReason } from '#lib/ipc/bindings.ts';
+import type { EventFilter, ExportFormat, TrustReason } from '#lib/ipc/bindings.ts';
 import { SpeedMeter } from '#lib/features/transfers/progress.ts';
 import { Outbox } from './outbox.svelte.ts';
 
@@ -20,7 +20,8 @@ export { Outbox };
 const PAGE = 50;
 const TYPING_TIMEOUT_MS = 6000;
 const UNREAD_REFRESH_MS = 100;
-const MAX_EVENTS = 500;
+/** Events the log screen keeps in memory (virtualized). */
+const MAX_EVENTS = 5000;
 
 const shownName = (p: PeerView) => p.display_name || p.nickname;
 
@@ -327,15 +328,41 @@ export class TransfersStore {
 
 export class EventsStore {
 	items = $state<LogEvent[]>([]);
+	/** Kind, peer and level are filtered by the core (T-808). */
+	filter = $state<EventFilter>({ kind: null, peer_id: null, level: null });
 
 	constructor(private backend: Backend) {}
 
 	async load(): Promise<void> {
-		this.items = await this.backend.events(MAX_EVENTS);
+		const f = this.filter;
+		this.items =
+			f.kind || f.peer_id || f.level
+				? await this.backend.filteredEvents(f, MAX_EVENTS)
+				: await this.backend.events(MAX_EVENTS);
+	}
+
+	async setFilter(filter: EventFilter): Promise<void> {
+		this.filter = filter;
+		await this.load();
+	}
+
+	/** Writes every event matching the filter (not only loaded ones). */
+	exportTo(dest: string, format: ExportFormat): Promise<number> {
+		return this.backend.exportEvents(dest, format, $state.snapshot(this.filter));
+	}
+
+	#matches(e: LogEvent): boolean {
+		const f = this.filter;
+		return (
+			(!f.kind || e.kind === f.kind) &&
+			(!f.peer_id || e.peer_id === f.peer_id) &&
+			(!f.level || e.level === f.level)
+		);
 	}
 
 	handle(e: CoreEvent): void {
-		if (e.kind === 'event_logged') this.items = [e.event, ...this.items].slice(0, MAX_EVENTS);
+		if (e.kind === 'event_logged' && this.#matches(e.event))
+			this.items = [e.event, ...this.items].slice(0, MAX_EVENTS);
 	}
 }
 

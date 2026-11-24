@@ -18,6 +18,8 @@ describe('app shell', () => {
 		expect(nav.peerId).toBe('alice');
 		await page.getByRole('button', { name: 'Transfers' }).click();
 		await expect.element(page.getByRole('heading', { name: 'Transfers' })).toBeVisible();
+		await page.getByRole('button', { name: 'Event log' }).click();
+		await expect.element(page.getByRole('heading', { name: 'Event log' })).toBeVisible();
 		await page.getByRole('button', { name: 'Settings' }).click();
 		await expect.element(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
 		app.stop();

@@ -284,3 +284,36 @@ describe('Outbox (T-806)', () => {
 		expect([outbox.peerId, outbox.files.length, outbox.caption]).toEqual([null, 0, '']);
 	});
 });
+
+describe('EventsStore filters (T-808)', () => {
+	it('loads matching events from the core and keeps live ones that match', async () => {
+		const ev = (id: number, level: 'info' | 'error', kind: string, peer_id: string | null) => ({
+			id,
+			ts: id,
+			level,
+			kind,
+			peer_id,
+			text: null
+		});
+		const backend = createMockBackend({
+			events: [
+				ev(3, 'error', 'file_failed', 'a'),
+				ev(2, 'info', 'peer_lost', 'b'),
+				ev(1, 'info', 'peer_lost', 'a')
+			]
+		});
+		const stores = createStores(backend);
+		await stores.start();
+		expect(stores.events.items.map((e) => e.id)).toEqual([3, 2, 1]);
+		await stores.events.setFilter({ level: null, kind: 'peer_lost', peer_id: 'a' });
+		expect(stores.events.items.map((e) => e.id)).toEqual([1]);
+		backend.emit({ kind: 'event_logged', event: ev(4, 'info', 'peer_lost', 'b') });
+		backend.emit({ kind: 'event_logged', event: ev(5, 'info', 'peer_lost', 'a') });
+		expect(stores.events.items.map((e) => e.id)).toEqual([5, 1]);
+		await stores.events.exportTo('/tmp/x.csv', 'csv');
+		expect(backend.calls.exportEvents).toEqual([
+			['/tmp/x.csv', 'csv', { level: null, kind: 'peer_lost', peer_id: 'a' }]
+		]);
+		stores.stop();
+	});
+});

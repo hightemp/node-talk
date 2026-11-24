@@ -278,3 +278,55 @@ async fn pasted_files_are_staged_and_local_files_described() {
     assert_eq!(Path::new(&listed[0].path), a);
     n.shutdown().await;
 }
+
+#[tokio::test]
+async fn events_are_filtered_and_exported() {
+    use nodetalk_core::model::{EventFilter, EventLevel, ExportFormat};
+    let root = support::TempDir::new("nt-api-export");
+    let n = NodeTalk::start(config(root.path())).await.unwrap();
+    use nodetalk_core::events::EventKind;
+    n.log_event(
+        EventLevel::Info,
+        EventKind::PeerLost,
+        Some("p1"),
+        Some("bye"),
+    )
+    .await;
+    n.log_event(
+        EventLevel::Error,
+        EventKind::FileFailed,
+        None,
+        Some("disk, full"),
+    )
+    .await;
+
+    let errors = EventFilter {
+        level: Some(EventLevel::Error),
+        ..EventFilter::default()
+    };
+    assert_eq!(n.filtered_events(&errors, 10).await.unwrap().len(), 1);
+
+    let csv = root.path().join("log.csv");
+    assert_eq!(
+        n.export_events(&csv, ExportFormat::Csv, EventFilter::default())
+            .await
+            .unwrap(),
+        2
+    );
+    let text = std::fs::read_to_string(&csv).unwrap();
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines[0], "time,level,kind,peer_id,peer,text");
+    assert!(lines[1].contains(",info,peer_lost,p1,,bye"), "oldest first");
+    assert!(lines[2].ends_with(",error,file_failed,,,\"disk, full\""));
+
+    let json = root.path().join("log.json");
+    assert_eq!(
+        n.export_events(&json, ExportFormat::Json, errors)
+            .await
+            .unwrap(),
+        1
+    );
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&json).unwrap()).unwrap();
+    assert_eq!(v[0]["kind"], "file_failed");
+    n.shutdown().await;
+}

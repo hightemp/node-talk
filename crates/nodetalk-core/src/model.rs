@@ -184,6 +184,24 @@ pub struct Draft {
     pub updated_at: i64,
 }
 
+/// Which events to export (T-808); `None` fields match everything.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct EventFilter {
+    pub kind: Option<String>,
+    pub peer_id: Option<String>,
+    pub level: Option<EventLevel>,
+}
+
+/// File format of an event log export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum ExportFormat {
+    Csv,
+    Json,
+}
+
 /// A file on this device, described for the pre-send preview (T-806).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]

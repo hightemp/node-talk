@@ -3,7 +3,9 @@
 
 use crate::state::AppState;
 use nodetalk_core::api::{ApiError, ApiErrorKind, IdentityInfo, UnreadCount};
-use nodetalk_core::model::{Draft, Event, LocalFile, Message, Transfer, Trust};
+use nodetalk_core::model::{
+    Draft, Event, EventFilter, ExportFormat, LocalFile, Message, Transfer, Trust,
+};
 use nodetalk_core::peers::PeerView;
 use serde::Serialize;
 use std::net::SocketAddr;
@@ -300,6 +302,31 @@ pub async fn save_transfer_as(state: State<'_, AppState>, id: String, dest: Stri
 #[specta::specta]
 pub async fn events(state: State<'_, AppState>, limit: u32) -> Result<Vec<Event>> {
     state.node.events(limit).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn filtered_events(
+    state: State<'_, AppState>,
+    filter: EventFilter,
+    limit: u32,
+) -> Result<Vec<Event>> {
+    state.node.filtered_events(&filter, limit).await
+}
+
+/// Writes the matching events to a file picked in the save dialog.
+#[tauri::command]
+#[specta::specta]
+pub async fn export_events(
+    state: State<'_, AppState>,
+    dest: String,
+    format: ExportFormat,
+    filter: EventFilter,
+) -> Result<u32> {
+    state
+        .node
+        .export_events(Path::new(&dest), format, filter)
+        .await
 }
 
 // ----------------------------------------------------------------- window
@@ -718,6 +745,34 @@ mod tests {
         assert_eq!(
             invoke(&w, "clear_transfers", serde_json::json!({ "ids": null })).unwrap(),
             0
+        );
+        let out = dir.join("events.csv");
+        assert_eq!(
+            invoke(
+                &w,
+                "export_events",
+                serde_json::json!({
+                    "dest": out.to_str(),
+                    "format": "csv",
+                    "filter": { "kind": null, "peer_id": null, "level": "error" }
+                }),
+            )
+            .unwrap(),
+            0
+        );
+        assert!(
+            std::fs::read_to_string(&out)
+                .unwrap()
+                .starts_with("time,level")
+        );
+        assert_eq!(
+            invoke(
+                &w,
+                "filtered_events",
+                serde_json::json!({ "filter": { "kind": "peer_lost", "peer_id": null, "level": null }, "limit": 5 }),
+            )
+            .unwrap(),
+            serde_json::json!([])
         );
         let staged = invoke(
             &w,

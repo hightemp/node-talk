@@ -5,8 +5,11 @@
 use crate::chat::{ChatError, ChatService};
 use crate::clock::{SharedClock, SystemClock};
 use crate::discovery::{Discovery, DiscoveryConfig};
+use crate::events::EventKind;
 use crate::identity::{Identity, IdentityError};
-use crate::model::{Draft, Event, LocalFile, Message, Transfer, Trust};
+use crate::model::{
+    Draft, Event, EventFilter, EventLevel, ExportFormat, LocalFile, Message, Transfer, Trust,
+};
 use crate::net::SessionConfig;
 use crate::peers::{PeerError, PeerManager, PeerManagerConfig, PeerView, route_inbound};
 use crate::proto::v1::{Announce, Hello, PROTO_VERSION};
@@ -14,6 +17,7 @@ use crate::store::{Store, StoreError, repo, settings};
 use crate::transfers::{TransferError, TransferService};
 use crate::{Core, CoreConfig, CoreError, CoreEvent, CorePaths, VERSION};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -631,6 +635,69 @@ impl NodeTalk {
     }
 
     // ------------------------------------------------------------- events
+
+    /// Records an event from outside the services (UI-driven actions such
+    /// as an import) in the same log.
+    pub async fn log_event(
+        &self,
+        level: EventLevel,
+        kind: EventKind,
+        peer_id: Option<&str>,
+        text: Option<&str>,
+    ) {
+        crate::events::EventLog::new(self.core.clone(), self.store.clone(), self.clock.clone())
+            .log(level, kind, peer_id, text.map(str::to_owned))
+            .await;
+    }
+
+    /// Newest events first, filtered by kind, peer and level (T-808).
+    pub async fn filtered_events(
+        &self,
+        filter: &EventFilter,
+        limit: u32,
+    ) -> Result<Vec<Event>, ApiError> {
+        let f = repo::events::Filter {
+            kind: filter.kind.clone(),
+            peer_id: filter.peer_id.clone(),
+            level: filter.level,
+        };
+        Ok(self
+            .store
+            .call(move |c| repo::events::recent(c, &f, limit))
+            .await?)
+    }
+
+    /// Writes every matching event, oldest first, to `dest` as CSV or JSON
+    /// with ISO times and peer names. Returns how many were written.
+    pub async fn export_events(
+        &self,
+        dest: &Path,
+        format: ExportFormat,
+        filter: EventFilter,
+    ) -> Result<u32, ApiError> {
+        let mut events = self.filtered_events(&filter, u32::MAX).await?;
+        events.reverse();
+        let names: HashMap<String, String> = self
+            .store
+            .call(|c| repo::peers::list(c))
+            .await?
+            .into_iter()
+            .map(|p| {
+                let name = p.display_name.clone().unwrap_or_else(|| p.nickname.clone());
+                (p.id, name)
+            })
+            .collect();
+        let body = match format {
+            ExportFormat::Csv => crate::events::export_csv(&events, &names),
+            ExportFormat::Json => crate::events::export_json(&events, &names),
+        };
+        let dest = dest.to_path_buf();
+        tokio::task::spawn_blocking(move || std::fs::write(dest, body))
+            .await
+            .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?
+            .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?;
+        Ok(u32::try_from(events.len()).unwrap_or(u32::MAX))
+    }
 
     pub async fn events(&self, limit: u32) -> Result<Vec<Event>, ApiError> {
         Ok(self

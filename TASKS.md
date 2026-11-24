@@ -316,8 +316,14 @@ T-301 is done.
   direction, text (file or peer name); bulk pause/resume/cancel/clear.
   Fixed: queued offers now go out strictly in order (a file still being
   hashed holds back later ones; the test was flaky)._
-- [ ] **T-808 Event log screen** _(deps: T-709)_ — virtualized table,
+- [x] **T-808 Event log screen** _(deps: T-709)_ — virtualized table,
   filters by kind/peer/level, export.
+  _Kind, peer and level are filtered in the core (`filtered_events`),
+  text search in the UI over up to 5 000 loaded events. Export writes
+  every matching event, oldest first, as CSV or JSON with ISO 8601 UTC
+  times and peer names (`export_events`). `log_event` lets UI-driven
+  actions (import) write to the same log. Fixed a flaky discovery test
+  (a repeated announce could arrive before `bye`)._
 - [ ] **T-809 Trust prompt** _(deps: T-801)_ — non-modal card/banner
   with nick, IP, safety code, "Trust"/"Reject"/"Block" buttons. A
   separate "key changed" variant with a warning.

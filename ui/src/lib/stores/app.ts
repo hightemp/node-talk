@@ -119,6 +119,56 @@ function demoBackend(): Backend {
 				caption: 'From the weekend'
 			})
 		],
+		events: [
+			{
+				id: 6,
+				ts: now - 120,
+				level: 'info',
+				kind: 'file_offered',
+				peer_id: 'alice',
+				text: 'photos.zip'
+			},
+			{
+				id: 5,
+				ts: now - 300,
+				level: 'info',
+				kind: 'file_paused',
+				peer_id: 'alice',
+				text: 'holiday.mov'
+			},
+			{
+				id: 4,
+				ts: now - 500,
+				level: 'info',
+				kind: 'file_completed',
+				peer_id: 'alice',
+				text: 'Q3 report.pdf'
+			},
+			{
+				id: 3,
+				ts: now - 1800,
+				level: 'error',
+				kind: 'file_failed',
+				peer_id: 'bob',
+				text: 'Integrity check failed: backup.tar'
+			},
+			{
+				id: 2,
+				ts: now - 3600,
+				level: 'warn',
+				kind: 'downgrade_rejected',
+				peer_id: 'bob',
+				text: null
+			},
+			{
+				id: 1,
+				ts: now - 2 * 3600,
+				level: 'info',
+				kind: 'peer_lost',
+				peer_id: 'carol',
+				text: null
+			}
+		],
 		unread: { alice: 1 },
 		identity: { nick: 'me@desk' }
 	});

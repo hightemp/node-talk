@@ -61,6 +61,8 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::clear_transfers,
             commands::local_files,
             commands::events,
+            commands::filtered_events,
+            commands::export_events,
             commands::titlebar_info,
             commands::set_titlebar_mode,
             commands::set_window_background,
