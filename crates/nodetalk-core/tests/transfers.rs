@@ -164,6 +164,12 @@ async fn accept_into_a_chosen_folder_and_reject() {
         b.transfers.finished_file("nope").await,
         Err(TransferError::NotFound(_))
     ));
+    let recent = b.transfers.recent(10).await.unwrap();
+    assert_eq!(
+        recent.iter().map(|t| t.state).collect::<Vec<_>>(),
+        vec![TransferState::Cancelled, TransferState::Done],
+        "newest first"
+    );
     // Outgoing files are "finished" from the start: they are the source.
     assert_eq!(a.transfers.finished_file(&sent.id).await.unwrap(), src);
 }

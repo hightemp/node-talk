@@ -544,6 +544,21 @@ impl NodeTalk {
         Ok(self.transfers.active().await?)
     }
 
+    /// Recent transfers for the transfers screen (T-807), newest first.
+    pub async fn recent_transfers(&self, limit: u32) -> Result<Vec<Transfer>, ApiError> {
+        Ok(self.transfers.recent(limit).await?)
+    }
+
+    /// Hides finished transfers from [`Self::recent_transfers`]: the given
+    /// ones, or all. Files on disk and chat file cards are not touched.
+    pub async fn clear_transfers(&self, ids: Option<Vec<String>>) -> Result<u32, ApiError> {
+        let n = self
+            .store
+            .call(move |c| repo::transfers::hide(c, ids.as_deref()))
+            .await?;
+        Ok(u32::try_from(n).unwrap_or(u32::MAX))
+    }
+
     /// Every transfer with a peer (chat file cards, T-805).
     pub async fn peer_transfers(&self, peer_id: &str) -> Result<Vec<Transfer>, ApiError> {
         Ok(self.transfers.for_peer(peer_id).await?)

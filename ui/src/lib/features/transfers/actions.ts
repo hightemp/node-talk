@@ -13,6 +13,29 @@ export interface FilePickers {
 	pickSavePath?: (suggested: string) => Promise<string | null>;
 }
 
+/** The dialog plugin's folder and save pickers (inside Tauri only). */
+export async function nativePickers(): Promise<FilePickers> {
+	const { open, save } = await import('@tauri-apps/plugin-dialog');
+	return {
+		pickFolder: async () => {
+			const picked = await open({ directory: true, multiple: false });
+			return typeof picked === 'string' ? picked : null;
+		},
+		pickSavePath: (suggested) => save({ defaultPath: suggested })
+	};
+}
+
+/** Pickers for a view: the given ones, else native ones inside Tauri. */
+export function withNativePickers(given: FilePickers, tauri: boolean): FilePickers {
+	if (!tauri) return given;
+	const native = nativePickers();
+	return {
+		pickFolder: given.pickFolder ?? (async () => (await native).pickFolder?.() ?? null),
+		pickSavePath:
+			given.pickSavePath ?? (async (name) => (await native).pickSavePath?.(name) ?? null)
+	};
+}
+
 export type RunFileAction = (t: Transfer, action: FileAction) => Promise<void>;
 
 export function createFileActions(store: TransfersStore, pickers: FilePickers = {}): RunFileAction {

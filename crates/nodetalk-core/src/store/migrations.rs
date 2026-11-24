@@ -5,7 +5,7 @@
 use rusqlite::Connection;
 
 /// Schema version this build writes.
-pub const CURRENT_SCHEMA: u32 = 2;
+pub const CURRENT_SCHEMA: u32 = 3;
 
 /// NodeTalk 0.1.9 schema (do not modify).
 const V1: &str = "
@@ -74,7 +74,14 @@ END;
 INSERT INTO messages_fts(messages_fts) VALUES ('rebuild');
 ";
 
-const STEPS: [&str; CURRENT_SCHEMA as usize] = [V1, V2];
+/// T-807: "clear" on the transfers screen hides finished rows; the rows
+/// stay because chat file cards still point at them.
+const V3: &str = "
+ALTER TABLE transfers ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX idx_transfers_started ON transfers(started_at);
+";
+
+const STEPS: [&str; CURRENT_SCHEMA as usize] = [V1, V2, V3];
 
 pub fn user_version(conn: &Connection) -> rusqlite::Result<u32> {
     conn.query_row("PRAGMA user_version", [], |r| r.get(0))

@@ -85,6 +85,45 @@ pub fn active(c: &Connection) -> Result<Vec<Transfer>, StoreError> {
     )
 }
 
+/// Newest first, without rows hidden by "clear" (transfers screen).
+pub fn recent(c: &Connection, limit: u32) -> Result<Vec<Transfer>, StoreError> {
+    select(
+        c,
+        "WHERE hidden=0 ORDER BY started_at DESC, rowid DESC LIMIT ?1",
+        [limit],
+    )
+}
+
+/// Hides finished (done, failed, cancelled) transfers from [`recent`]:
+/// the given ones, or all of them. Returns how many were hidden.
+pub fn hide(c: &Connection, ids: Option<&[String]>) -> Result<usize, StoreError> {
+    const FINISHED: &str = "hidden=0 AND state IN (?1, ?2, ?3)";
+    let states = [
+        TransferState::Done,
+        TransferState::Failed,
+        TransferState::Cancelled,
+    ];
+    let tx = c.unchecked_transaction()?;
+    let n = match ids {
+        None => tx.execute(
+            &format!("UPDATE transfers SET hidden=1 WHERE {FINISHED}"),
+            params![states[0], states[1], states[2]],
+        )?,
+        Some(ids) => {
+            let mut stmt = tx.prepare(&format!(
+                "UPDATE transfers SET hidden=1 WHERE {FINISHED} AND id=?4"
+            ))?;
+            let mut n = 0;
+            for id in ids {
+                n += stmt.execute(params![states[0], states[1], states[2], id])?;
+            }
+            n
+        }
+    };
+    tx.commit()?;
+    Ok(n)
+}
+
 pub fn set_progress(
     c: &Connection,
     id: &str,

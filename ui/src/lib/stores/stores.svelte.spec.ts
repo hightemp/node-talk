@@ -200,6 +200,20 @@ describe('TransfersStore (T-805)', () => {
 		expect(backend.calls.rejectFile).toEqual([['x']]);
 	});
 
+	it('loads recent transfers and clears finished ones from the list (T-807)', async () => {
+		const { backend, store } = setup();
+		await store.loadRecent();
+		expect(store.list.map((t) => t.id).sort()).toEqual(['d', 'o', 'p']);
+		await store.clear(['d', 'p']);
+		expect(backend.calls.clearTransfers).toEqual([[['d']]]);
+		expect(store.list.map((t) => t.id).sort()).toEqual(['o', 'p']);
+		// Chat file cards still find the cleared transfer.
+		expect(store.byMessage('m1')?.id).toBe('d');
+		await store.clear();
+		expect(backend.calls.clearTransfers?.[1]).toEqual([null]);
+		expect(store.list.map((t) => t.id)).toEqual(['p']);
+	});
+
 	it('measures speed from progress events and forgets it when done', () => {
 		const { backend, store, tick } = setup();
 		const send = (bytes_done: number, state: 'active' | 'done' = 'active') =>

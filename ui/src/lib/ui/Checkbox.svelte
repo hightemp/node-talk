@@ -7,9 +7,17 @@
 		checked?: boolean;
 		disabled?: boolean;
 		onchange?: (checked: boolean) => void;
+		/** Keep the label for screen readers only (table rows). */
+		hideLabel?: boolean;
 	}
 
-	let { label, checked = $bindable(false), disabled = false, onchange }: Props = $props();
+	let {
+		label,
+		checked = $bindable(false),
+		disabled = false,
+		onchange,
+		hideLabel = false
+	}: Props = $props();
 	const id = $props.id();
 </script>
 
@@ -19,7 +27,7 @@
 			{#if on}<Icon name="status-sent" size="sm" />{/if}
 		{/snippet}
 	</Checkbox.Root>
-	<Label.Root for={id} class="label">{label}</Label.Root>
+	<Label.Root for={id} class={hideLabel ? 'label sr-only' : 'label'}>{label}</Label.Root>
 </div>
 
 <style>
@@ -50,5 +58,13 @@
 	:global(.label) {
 		cursor: pointer;
 		user-select: none;
+	}
+	:global(.label.sr-only) {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 </style>

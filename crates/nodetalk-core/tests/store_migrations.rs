@@ -141,6 +141,11 @@ fn qt_database_migrates_to_current_with_backup_and_data_intact() {
         ),
         5
     );
+    assert_eq!(
+        count("SELECT count(*) FROM transfers WHERE hidden=0"),
+        2,
+        "v3: transfers start visible on the transfers screen"
+    );
     // Existing history is searchable through FTS.
     assert_eq!(
         count("SELECT count(*) FROM messages_fts WHERE messages_fts MATCH 'привет'"),

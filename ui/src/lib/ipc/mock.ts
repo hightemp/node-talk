@@ -115,6 +115,7 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 	const messages = [...(seed.messages ?? [])];
 	const transfers = new Map((seed.transfers ?? []).map((t) => [t.id, t]));
 	const log = [...(seed.events ?? [])];
+	const hidden = new Set<string>();
 	const drafts = new Map((seed.drafts ?? []).map((d) => [d.peer_id, d]));
 	let unread = { ...(seed.unread ?? {}) };
 	const listeners = new Set<(e: CoreEvent) => void>();
@@ -253,6 +254,20 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 		cancelTransfer: (xid) => {
 			record('cancelTransfer', [xid]);
 			if (transfers.has(xid)) setState(xid, 'cancelled');
+		},
+		recentTransfers: (limit) =>
+			[...transfers.values()]
+				.filter((t) => !hidden.has(t.id))
+				.sort((a, b) => (b.started_at ?? 0) - (a.started_at ?? 0))
+				.slice(0, limit),
+		clearTransfers: (ids) => {
+			record('clearTransfers', [ids]);
+			const finished = [...transfers.values()].filter(
+				(t) => !['pending', 'active', 'paused'].includes(t.state) && !hidden.has(t.id)
+			);
+			const targets = finished.filter((t) => !ids || ids.includes(t.id));
+			for (const t of targets) hidden.add(t.id);
+			return targets.length;
 		},
 		peerTransfers: (peerId) => [...transfers.values()].filter((t) => t.peer_id === peerId),
 		openTransfer: (xid) => record('openTransfer', [xid]),

@@ -128,6 +128,11 @@ async fn two_instances_trust_each_other_chat_and_share_a_file() {
         b.finished_file(&offer.id).await.unwrap(),
         Path::new(&done.local_path)
     );
+    // T-807: the transfers screen and "clear".
+    assert_eq!(b.recent_transfers(50).await.unwrap().len(), 1);
+    assert_eq!(b.clear_transfers(None).await.unwrap(), 1);
+    assert!(b.recent_transfers(50).await.unwrap().is_empty());
+    assert_eq!(b.peer_transfers(&a_id).await.unwrap().len(), 1);
 
     a.shutdown().await;
     b.shutdown().await;

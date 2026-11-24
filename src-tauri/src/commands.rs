@@ -257,6 +257,20 @@ pub async fn peer_transfers(state: State<'_, AppState>, peer_id: String) -> Resu
     state.node.peer_transfers(&peer_id).await
 }
 
+#[tauri::command]
+#[specta::specta]
+pub async fn recent_transfers(state: State<'_, AppState>, limit: u32) -> Result<Vec<Transfer>> {
+    state.node.recent_transfers(limit).await
+}
+
+/// Hides finished transfers from the transfers screen (all when `ids` is
+/// null); returns how many were hidden.
+#[tauri::command]
+#[specta::specta]
+pub async fn clear_transfers(state: State<'_, AppState>, ids: Option<Vec<String>>) -> Result<u32> {
+    state.node.clear_transfers(ids).await
+}
+
 /// Saves pasted clipboard data as a file to send (T-806).
 #[tauri::command]
 #[specta::specta]
@@ -696,6 +710,14 @@ mod tests {
         assert_eq!(
             invoke(&w, "peer_transfers", serde_json::json!({ "peerId": "x" })).unwrap(),
             serde_json::json!([])
+        );
+        assert_eq!(
+            invoke(&w, "recent_transfers", serde_json::json!({ "limit": 10 })).unwrap(),
+            serde_json::json!([])
+        );
+        assert_eq!(
+            invoke(&w, "clear_transfers", serde_json::json!({ "ids": null })).unwrap(),
+            0
         );
         let staged = invoke(
             &w,

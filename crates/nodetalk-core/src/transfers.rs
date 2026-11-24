@@ -149,6 +149,7 @@ enum Cmd {
     Get(String, Reply<Option<Transfer>>),
     Active(Reply<Vec<Transfer>>),
     ForPeer(String, Reply<Vec<Transfer>>),
+    Recent(u32, Reply<Vec<Transfer>>),
 }
 
 enum Internal {
@@ -247,6 +248,11 @@ impl TransferService {
     /// Every transfer with a peer, oldest first, live state preferred.
     pub async fn for_peer(&self, peer_id: &str) -> Result<Vec<Transfer>, TransferError> {
         self.ask(|r| Cmd::ForPeer(peer_id.to_owned(), r)).await
+    }
+
+    /// Newest first, live state preferred, without hidden ones (T-807).
+    pub async fn recent(&self, limit: u32) -> Result<Vec<Transfer>, TransferError> {
+        self.ask(|r| Cmd::Recent(limit, r)).await
     }
 
     /// The file on disk behind a transfer, for "open", "show in folder"
@@ -585,6 +591,40 @@ impl Actor {
                 all.sort_by(|a, b| (a.started_at, &a.id).cmp(&(b.started_at, &b.id)));
                 let _ = r.send(Ok(all));
             }
+            Cmd::Recent(limit, r) => {
+                let result = self
+                    .store
+                    .call(move |c| repo::transfers::recent(c, limit))
+                    .await
+                    .map_err(TransferError::from)
+                    .map(|mut rows| {
+                        for t in rows.iter_mut() {
+                            if let Some(live) = self.transfer(&t.id) {
+                                *t = live.clone();
+                            }
+                        }
+                        // Unfinished work always shows, even past the limit.
+                        let mut extra = self
+                            .outgoing
+                            .values()
+                            .map(|o| &o.t)
+                            .chain(self.incoming.values().map(|i| &i.t))
+                            .filter(|t| {
+                                matches!(
+                                    t.state,
+                                    TransferState::Pending
+                                        | TransferState::Active
+                                        | TransferState::Paused
+                                ) && !rows.iter().any(|x| x.id == t.id)
+                            })
+                            .cloned()
+                            .collect::<Vec<_>>();
+                        extra.extend(rows);
+                        extra.sort_by_key(|t| std::cmp::Reverse(t.started_at));
+                        extra
+                    });
+                let _ = r.send(result);
+            }
             Cmd::ForPeer(peer_id, r) => {
                 let pid = peer_id.clone();
                 let result = self
@@ -906,15 +946,18 @@ impl Actor {
             .values()
             .filter(|o| o.t.peer_id == peer_id && o.offered)
             .count();
-        let mut candidates: Vec<(u64, String)> = self
+        let mut candidates: Vec<(u64, String, bool)> = self
             .outgoing
             .values()
-            .filter(|o| o.t.peer_id == peer_id && !o.offered && o.t.sha256.is_some())
-            .map(|o| (o.seq, o.t.id.clone()))
+            .filter(|o| o.t.peer_id == peer_id && !o.offered)
+            .map(|o| (o.seq, o.t.id.clone(), o.t.sha256.is_some()))
             .collect();
         candidates.sort();
-        for (_, id) in candidates
+        // Strictly in queue order: a file still being hashed holds back
+        // the ones behind it, so a small later file never jumps ahead.
+        for (_, id, _) in candidates
             .into_iter()
+            .take_while(|(_, _, hashed)| *hashed)
             .take((limit as usize).saturating_sub(busy))
         {
             let o = self.outgoing.get_mut(&id).expect("candidate exists");

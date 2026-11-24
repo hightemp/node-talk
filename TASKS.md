@@ -307,8 +307,15 @@ T-301 is done.
   `<data>/outbox/` (32 MiB max). Protocol v1 has no caption in the
   offer, so the caption is sent as a text message after the files; v2
   can carry it in the offer (M9). Clearing old outbox files is backlog._
-- [ ] **T-807 Transfers screen** _(deps: T-805)_ — all active and recent
+- [x] **T-807 Transfers screen** _(deps: T-805)_ — all active and recent
   transfers, filters, bulk actions, clear.
+  _Schema v3 adds `transfers.hidden`: "clear" hides finished rows from
+  the screen but keeps them for chat file cards. Core:
+  `recent_transfers` (newest first, unfinished work always included) and
+  `clear_transfers`. Filters: state (all/active/completed/failed),
+  direction, text (file or peer name); bulk pause/resume/cancel/clear.
+  Fixed: queued offers now go out strictly in order (a file still being
+  hashed holds back later ones; the test was flaky)._
 - [ ] **T-808 Event log screen** _(deps: T-709)_ — virtualized table,
   filters by kind/peer/level, export.
 - [ ] **T-809 Trust prompt** _(deps: T-801)_ — non-modal card/banner

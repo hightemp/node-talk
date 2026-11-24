@@ -1,6 +1,6 @@
 // Reactive projections of the core (T-709). The core is the source of
 // truth; stores load snapshots and patch them from core events.
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type {
 	Backend,
 	CoreEvent,
@@ -223,10 +223,15 @@ export class ChatStore {
 	}
 }
 
+/** How many past transfers the transfers screen loads. */
+export const RECENT_TRANSFERS = 500;
+
 export class TransfersStore {
 	#byId = new SvelteMap<string, Transfer>();
 	#byMessage = new SvelteMap<string, string>();
 	#rates = new SvelteMap<string, number>();
+	/** Hidden from the transfers screen by "clear"; chat cards keep them. */
+	#cleared = new SvelteSet<string>();
 	#meter = new SpeedMeter();
 
 	constructor(
@@ -235,7 +240,9 @@ export class TransfersStore {
 	) {}
 
 	list = $derived(
-		[...this.#byId.values()].sort((a, b) => (b.started_at ?? 0) - (a.started_at ?? 0))
+		[...this.#byId.values()]
+			.filter((t) => !this.#cleared.has(t.id))
+			.sort((a, b) => (b.started_at ?? 0) - (a.started_at ?? 0))
 	);
 
 	get(id: string): Transfer | undefined {
@@ -265,6 +272,23 @@ export class TransfersStore {
 	/** Every transfer of one chat, finished ones included (file cards). */
 	async loadPeer(peerId: string): Promise<void> {
 		for (const t of await this.backend.peerTransfers(peerId)) this.#put(t);
+	}
+
+	/** Recent transfers for the transfers screen (T-807). */
+	async loadRecent(limit = RECENT_TRANSFERS): Promise<void> {
+		for (const t of await this.backend.recentTransfers(limit)) this.#put(t);
+	}
+
+	/** Hides finished transfers from `list`: the given ones, or all. */
+	async clear(ids?: string[]): Promise<void> {
+		const finished = (t: Transfer | undefined) =>
+			!!t && t.state !== 'pending' && t.state !== 'active' && t.state !== 'paused';
+		const targets = ids
+			? ids.filter((id) => finished(this.#byId.get(id)))
+			: [...this.#byId.values()].filter(finished).map((t) => t.id);
+		if (ids && !targets.length) return;
+		await this.backend.clearTransfers(ids ? targets : null);
+		for (const id of targets) this.#cleared.add(id);
 	}
 
 	/** Offers a local file to a peer. */

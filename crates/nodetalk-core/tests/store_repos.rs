@@ -301,6 +301,31 @@ fn transfers_lifecycle() {
         (1024, TransferState::Failed, Some(50))
     );
     assert_eq!(repo::transfers::for_peer(&c, "p").unwrap().len(), 3);
+
+    // T-807: the transfers screen lists newest first and can hide
+    // finished rows without losing them (chat file cards keep working).
+    let mut late = xfer("t4", TransferState::Cancelled);
+    late.started_at = Some(9);
+    repo::transfers::upsert(&c, &late).unwrap();
+    let ids = |v: Vec<Transfer>| v.into_iter().map(|t| t.id).collect::<Vec<_>>();
+    assert_eq!(
+        ids(repo::transfers::recent(&c, 10).unwrap()),
+        ["t4", "t3", "t2", "t1"]
+    );
+    assert_eq!(ids(repo::transfers::recent(&c, 2).unwrap()), ["t4", "t3"]);
+    // Only finished ones can be hidden; a paused one stays.
+    assert_eq!(
+        repo::transfers::hide(&c, Some(&["t2".into(), "t3".into()])).unwrap(),
+        1
+    );
+    assert_eq!(
+        ids(repo::transfers::recent(&c, 10).unwrap()),
+        ["t4", "t3", "t1"]
+    );
+    assert_eq!(repo::transfers::hide(&c, None).unwrap(), 2);
+    assert_eq!(ids(repo::transfers::recent(&c, 10).unwrap()), ["t3"]);
+    assert_eq!(repo::transfers::for_peer(&c, "p").unwrap().len(), 4);
+    assert!(repo::transfers::get(&c, "t2").unwrap().is_some());
 }
 
 #[test]

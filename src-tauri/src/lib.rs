@@ -57,6 +57,8 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::peer_transfers,
             commands::save_transfer_as,
             commands::stage_file,
+            commands::recent_transfers,
+            commands::clear_transfers,
             commands::local_files,
             commands::events,
             commands::titlebar_info,

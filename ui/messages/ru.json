@@ -224,5 +224,42 @@
 	"send_files.total": "Всего: {size}",
 	"send_files.caption": "Подпись",
 	"send_files.caption_hint": "Необязательно. Отправится сообщением после файлов.",
-	"send_files.send": "Отправить"
+	"send_files.send": "Отправить",
+	"transfers.title": "Передачи",
+	"transfers.search": "Поиск по передачам",
+	"transfers.filter_state": "Показать",
+	"transfers.filter_all": "Все",
+	"transfers.filter_active": "Активные",
+	"transfers.filter_done": "Завершённые",
+	"transfers.filter_failed": "С ошибкой",
+	"transfers.filter_dir": "Направление",
+	"transfers.dir_all": "Все направления",
+	"transfers.dir_incoming": "Входящие",
+	"transfers.dir_outgoing": "Исходящие",
+	"transfers.running": {
+		"one": "{count} активная",
+		"few": "{count} активные",
+		"many": "{count} активных",
+		"other": "{count} активной"
+	},
+	"transfers.select": "Выбрать {name}",
+	"transfers.select_all": "Выбрать все",
+	"transfers.selected": {
+		"one": "Выбрана {count}",
+		"few": "Выбрано {count}",
+		"many": "Выбрано {count}",
+		"other": "Выбрано {count}"
+	},
+	"transfers.bulk": "Выбранные передачи",
+	"transfers.bulk_pause": "Пауза",
+	"transfers.bulk_resume": "Продолжить",
+	"transfers.bulk_cancel": "Отменить",
+	"transfers.bulk_clear": "Убрать из списка",
+	"transfers.clear_finished": "Убрать завершённые",
+	"transfers.from": "От {name}",
+	"transfers.to": "Для {name}",
+	"transfers.open_chat": "Открыть чат с {name}",
+	"transfers.empty_title": "Передач пока нет",
+	"transfers.empty_hint": "Здесь появятся файлы, которые вы отправляете и получаете.",
+	"transfers.no_match": "Нет передач, подходящих под фильтры."
 }

@@ -212,5 +212,38 @@
 	"send_files.total": "Total: {size}",
 	"send_files.caption": "Caption",
 	"send_files.caption_hint": "Optional. Sent as a message after the files.",
-	"send_files.send": "Send"
+	"send_files.send": "Send",
+	"transfers.title": "Transfers",
+	"transfers.search": "Search transfers",
+	"transfers.filter_state": "Show",
+	"transfers.filter_all": "All",
+	"transfers.filter_active": "Active",
+	"transfers.filter_done": "Completed",
+	"transfers.filter_failed": "Failed",
+	"transfers.filter_dir": "Direction",
+	"transfers.dir_all": "Both ways",
+	"transfers.dir_incoming": "Incoming",
+	"transfers.dir_outgoing": "Outgoing",
+	"transfers.running": {
+		"one": "{count} active",
+		"other": "{count} active"
+	},
+	"transfers.select": "Select {name}",
+	"transfers.select_all": "Select all",
+	"transfers.selected": {
+		"one": "{count} selected",
+		"other": "{count} selected"
+	},
+	"transfers.bulk": "Selected transfers",
+	"transfers.bulk_pause": "Pause",
+	"transfers.bulk_resume": "Resume",
+	"transfers.bulk_cancel": "Cancel",
+	"transfers.bulk_clear": "Clear from list",
+	"transfers.clear_finished": "Clear finished",
+	"transfers.from": "From {name}",
+	"transfers.to": "To {name}",
+	"transfers.open_chat": "Open chat with {name}",
+	"transfers.empty_title": "No transfers yet",
+	"transfers.empty_hint": "Files you send or receive show up here.",
+	"transfers.no_match": "No transfers match the filters."
 }

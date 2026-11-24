@@ -16,6 +16,8 @@ describe('app shell', () => {
 		await expect.element(page.getByText('Select a chat')).toBeVisible();
 		await page.getByRole('button', { name: /^Alice/ }).click();
 		expect(nav.peerId).toBe('alice');
+		await page.getByRole('button', { name: 'Transfers' }).click();
+		await expect.element(page.getByRole('heading', { name: 'Transfers' })).toBeVisible();
 		await page.getByRole('button', { name: 'Settings' }).click();
 		await expect.element(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
 		app.stop();

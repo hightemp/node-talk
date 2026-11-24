@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One chat: header, timeline and composer (T-802..T-804).
 	import { onMount, untrack } from 'svelte';
-	import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+	import { open as openDialog } from '@tauri-apps/plugin-dialog';
 	import { call, commands } from '#lib/ipc/index.ts';
 	import type { Message, PeerView } from '#lib/ipc/backend.ts';
 	import type { Stores } from '#lib/stores/index.svelte.ts';
@@ -14,7 +14,11 @@
 	import Composer from './Composer.svelte';
 	import type { MessageStyle } from './timeline.ts';
 	import { SEND_KEY_SETTING, type SendKey } from './composer.ts';
-	import { createFileActions, type FilePickers } from '#lib/features/transfers/actions.ts';
+	import {
+		createFileActions,
+		withNativePickers,
+		type FilePickers
+	} from '#lib/features/transfers/actions.ts';
 	import SendFilesDialog from '#lib/features/transfers/SendFilesDialog.svelte';
 	import { toasts } from '#lib/ui/index.ts';
 
@@ -58,18 +62,12 @@
 	};
 	const picker = $derived(pickFiles ?? (isTauri() ? tauriPicker : undefined));
 
-	const tauriFolder = async (): Promise<string | null> => {
-		const picked = await openDialog({ directory: true, multiple: false });
-		return typeof picked === 'string' ? picked : null;
-	};
-	const tauriSave = (suggested: string): Promise<string | null> =>
-		saveDialog({ defaultPath: suggested });
 	// Pickers are fixed for a mounted view, like the store set.
 	const onfile = untrack(() =>
-		createFileActions(stores.transfers, {
-			pickFolder: pickFolder ?? (isTauri() ? tauriFolder : undefined),
-			pickSavePath: pickSavePath ?? (isTauri() ? tauriSave : undefined)
-		})
+		createFileActions(
+			stores.transfers,
+			withNativePickers({ pickFolder, pickSavePath }, isTauri())
+		)
 	);
 
 	const stage = (p: Promise<number>) =>

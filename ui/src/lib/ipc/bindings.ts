@@ -48,6 +48,12 @@ export const commands = {
 	saveTransferAs: (id: string, dest: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("save_transfer_as", { id, dest }, options)),
 	/**  Saves pasted clipboard data as a file to send (T-806). */
 	stageFile: (name: string, data: number[], options?: InvokeOptions) => typedError<string, ApiError>(__TAURI_INVOKE("stage_file", { name, data }, options)),
+	recentTransfers: (limit: number, options?: InvokeOptions) => typedError<Transfer_Serialize[], ApiError>(__TAURI_INVOKE("recent_transfers", { limit }, options)),
+	/**
+	 *  Hides finished transfers from the transfers screen (all when `ids` is
+	 *  null); returns how many were hidden.
+	 */
+	clearTransfers: (ids: string[] | null, options?: InvokeOptions) => typedError<number, ApiError>(__TAURI_INVOKE("clear_transfers", { ids }, options)),
 	/**  Names and sizes of dropped or picked files for the pre-send preview. */
 	localFiles: (paths: string[], options?: InvokeOptions) => typedError<LocalFile[], ApiError>(__TAURI_INVOKE("local_files", { paths }, options)),
 	events: (limit: number, options?: InvokeOptions) => typedError<Event_Serialize[], ApiError>(__TAURI_INVOKE("events", { limit }, options)),

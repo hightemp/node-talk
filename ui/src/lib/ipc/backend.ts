@@ -48,6 +48,9 @@ export interface Backend {
 	resumeTransfer(id: string): Promise<void>;
 	cancelTransfer(id: string): Promise<void>;
 	peerTransfers(peerId: string): Promise<Transfer[]>;
+	recentTransfers(limit: number): Promise<Transfer[]>;
+	/** Hides finished transfers from the screen (all when `ids` is null). */
+	clearTransfers(ids: string[] | null): Promise<number>;
 	openTransfer(id: string): Promise<void>;
 	revealTransfer(id: string): Promise<void>;
 	saveTransferAs(id: string, dest: string): Promise<void>;
@@ -88,6 +91,8 @@ export const tauriBackend: Backend = {
 	resumeTransfer: (id) => ok(call(commands.resumeTransfer(id))),
 	cancelTransfer: (id) => ok(call(commands.cancelTransfer(id))),
 	peerTransfers: (id) => call(commands.peerTransfers(id)),
+	recentTransfers: (limit) => call(commands.recentTransfers(limit)),
+	clearTransfers: (ids) => call(commands.clearTransfers(ids)),
 	openTransfer: (id) => ok(call(commands.openTransfer(id))),
 	revealTransfer: (id) => ok(call(commands.revealTransfer(id))),
 	saveTransferAs: (id, dest) => ok(call(commands.saveTransferAs(id, dest))),

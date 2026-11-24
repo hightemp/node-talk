@@ -26,6 +26,7 @@
 	import AddPeerDialog from '#lib/features/peers/AddPeerDialog.svelte';
 	import ChatView from '#lib/features/chat/ChatView.svelte';
 	import DropZone from '#lib/features/transfers/DropZone.svelte';
+	import TransfersScreen from '#lib/features/transfers/TransfersScreen.svelte';
 	import type { Dropped } from '#lib/features/transfers/drop.ts';
 	import { LIST_WIDTH, clampWidth, layoutMode } from './layout.ts';
 
@@ -162,8 +163,12 @@
 			{/if}
 		{/if}
 		{#if showContent}
-			<main class="content" class:stretch={nav.section === 'chats' && !!nav.peerId}>
-				{#if mode === 'narrow' && nav.section !== 'chats'}
+			<main
+				class="content"
+				class:stretch={(nav.section === 'chats' && !!nav.peerId) ||
+					nav.section === 'transfers'}
+			>
+				{#if mode === 'narrow' && nav.section !== 'chats' && nav.section !== 'transfers'}
 					<div class="back">
 						<IconButton icon="back" label={t('nav.back')} onclick={() => nav.back()} />
 					</div>
@@ -186,13 +191,11 @@
 							description={t('shell.select_chat_hint')}
 						/>
 					{/if}
+				{:else if nav.section === 'transfers'}
+					<TransfersScreen stores={app} onopenchat={(id: string) => nav.openChat(id)} />
 				{:else}
 					<EmptyState
-						icon={nav.section === 'transfers'
-							? 'transfers'
-							: nav.section === 'events'
-								? 'events'
-								: 'settings'}
+						icon={nav.section === 'events' ? 'events' : 'settings'}
 						title={t(`nav.${nav.section}`)}
 						description={t('shell.coming_soon')}
 					/>
