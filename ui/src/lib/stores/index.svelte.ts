@@ -13,6 +13,9 @@ import type {
 } from '#lib/ipc/backend.ts';
 import type { TrustReason } from '#lib/ipc/bindings.ts';
 import { SpeedMeter } from '#lib/features/transfers/progress.ts';
+import { Outbox } from './outbox.svelte.ts';
+
+export { Outbox };
 
 const PAGE = 50;
 const TYPING_TIMEOUT_MS = 6000;
@@ -318,6 +321,7 @@ export interface Stores {
 	chats: ChatStore;
 	transfers: TransfersStore;
 	events: EventsStore;
+	outbox: Outbox;
 	start(): Promise<void>;
 	stop(): void;
 }
@@ -327,6 +331,7 @@ export function createStores(backend: Backend): Stores {
 	const chats = new ChatStore(backend);
 	const transfers = new TransfersStore(backend);
 	const events = new EventsStore(backend);
+	const outbox = new Outbox(backend, transfers, chats);
 	let unsubscribe: (() => void) | undefined;
 	let stopped = false;
 	return {
@@ -335,6 +340,7 @@ export function createStores(backend: Backend): Stores {
 		chats,
 		transfers,
 		events,
+		outbox,
 		async start() {
 			// Subscribe first so nothing between snapshot and listen is lost.
 			const off = await backend.onCoreEvent((e) => {

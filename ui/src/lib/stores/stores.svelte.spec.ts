@@ -218,3 +218,55 @@ describe('TransfersStore (T-805)', () => {
 		expect(store.rate('s')).toBeNull();
 	});
 });
+
+describe('Outbox (T-806)', () => {
+	async function setup() {
+		const backend = createMockBackend({
+			peers: [
+				makePeer({ id: 'a', nickname: 'alice' }),
+				makePeer({ id: 'b', nickname: 'bob' })
+			]
+		});
+		const stores = createStores(backend);
+		await stores.start();
+		return { backend, stores, outbox: stores.outbox };
+	}
+
+	it('stages dropped files per peer, skipping duplicates', async () => {
+		const { outbox } = await setup();
+		expect(await outbox.stage('a', ['/x/one.txt', '/x/two.png'])).toBe(2);
+		expect(await outbox.stage('a', ['/x/one.txt', '/x/three.zip'])).toBe(2);
+		expect(outbox.peerId).toBe('a');
+		expect(outbox.files.map((f) => f.name)).toEqual(['one.txt', 'two.png', 'three.zip']);
+		outbox.remove('/x/two.png');
+		expect(outbox.files).toHaveLength(2);
+		// Another chat starts a fresh selection.
+		outbox.caption = 'hi';
+		await outbox.stage('b', ['/y/z.txt']);
+		expect([outbox.peerId, outbox.files.length, outbox.caption]).toEqual(['b', 1, '']);
+		outbox.clear();
+		expect([outbox.peerId, outbox.files.length]).toEqual([null, 0]);
+		expect(await outbox.stage('a', [])).toBe(0);
+		expect(outbox.peerId).toBeNull();
+	});
+
+	it('writes pasted data to files first', async () => {
+		const { backend, outbox } = await setup();
+		const file = new File([new Uint8Array([1, 2, 3])], 'image.png', { type: 'image/png' });
+		await outbox.stagePasted('a', [file]);
+		expect(backend.calls.stageFile).toEqual([['image.png', new Uint8Array([1, 2, 3])]]);
+		expect(outbox.files.map((f) => f.path)).toEqual(['/outbox/1/image.png']);
+	});
+
+	it('sends every file, then the caption as a message', async () => {
+		const { stores, outbox } = await setup();
+		await stores.chats.open('a');
+		await outbox.stage('a', ['/x/one.txt', '/x/two.png']);
+		outbox.caption = '  weekend photos ';
+		await outbox.send();
+		const out = stores.transfers.list.filter((t) => t.direction === 'outgoing');
+		expect(out.map((t) => t.local_path).sort()).toEqual(['/x/one.txt', '/x/two.png']);
+		expect(stores.chats.messages('a').at(-1)?.body).toBe('weekend photos');
+		expect([outbox.peerId, outbox.files.length, outbox.caption]).toEqual([null, 0, '']);
+	});
+});

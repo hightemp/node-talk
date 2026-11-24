@@ -7,6 +7,7 @@ import type {
 	Draft_Serialize,
 	Event_Serialize,
 	IdentityInfo,
+	LocalFile,
 	Message_Serialize,
 	PeerView_Serialize,
 	Transfer_Serialize,
@@ -20,7 +21,7 @@ export type Transfer = Transfer_Serialize;
 export type LogEvent = Event_Serialize;
 export type CoreEvent = CoreEvent_Serialize;
 export type Draft = Draft_Serialize;
-export type { IdentityInfo, Trust, UnreadCount };
+export type { IdentityInfo, LocalFile, Trust, UnreadCount };
 
 export interface Backend {
 	identity(): Promise<IdentityInfo>;
@@ -50,6 +51,9 @@ export interface Backend {
 	openTransfer(id: string): Promise<void>;
 	revealTransfer(id: string): Promise<void>;
 	saveTransferAs(id: string, dest: string): Promise<void>;
+	/** Writes pasted data to a file to send; resolves to its path. */
+	stageFile(name: string, data: Uint8Array): Promise<string>;
+	localFiles(paths: string[]): Promise<LocalFile[]>;
 	events(limit: number): Promise<LogEvent[]>;
 	/** Subscribes to core events; resolves to an unsubscribe function. */
 	onCoreEvent(cb: (event: CoreEvent) => void): Promise<() => void>;
@@ -87,6 +91,8 @@ export const tauriBackend: Backend = {
 	openTransfer: (id) => ok(call(commands.openTransfer(id))),
 	revealTransfer: (id) => ok(call(commands.revealTransfer(id))),
 	saveTransferAs: (id, dest) => ok(call(commands.saveTransferAs(id, dest))),
+	stageFile: (name, data) => call(commands.stageFile(name, Array.from(data))),
+	localFiles: (paths) => call(commands.localFiles(paths)),
 	events: (limit) => call(commands.events(limit)),
 	onCoreEvent: (cb) => events.coreEventPayload.listen((e) => cb(e.payload))
 };

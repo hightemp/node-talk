@@ -147,7 +147,10 @@ export function statusKey(t: Transfer): MessageKey | null {
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg|heic|avif)$/i;
 
-export function fileIcon(t: Transfer): IconName {
-	if (t.mime?.startsWith('image/') || (!t.mime && IMAGE_EXT.test(t.file_name))) return 'image';
+/** Icon by MIME type, or by extension when the type is unknown. */
+export function iconFor(name: string, mime: string | null = null): IconName {
+	if (mime?.startsWith('image/') || (!mime && IMAGE_EXT.test(name))) return 'image';
 	return 'file';
 }
+
+export const fileIcon = (t: Transfer): IconName => iconFor(t.file_name, t.mime);

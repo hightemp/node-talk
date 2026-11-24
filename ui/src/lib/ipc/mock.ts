@@ -84,6 +84,8 @@ export interface MockSeed {
 	unread?: Record<string, number>;
 	identity?: Partial<IdentityInfo>;
 	drafts?: Draft[];
+	/** Sizes reported by `localFiles` (default 1 KiB). */
+	fileSizes?: Record<string, number>;
 }
 
 export interface MockBackend extends Backend {
@@ -256,6 +258,18 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 		openTransfer: (xid) => record('openTransfer', [xid]),
 		revealTransfer: (xid) => record('revealTransfer', [xid]),
 		saveTransferAs: (xid, dest) => record('saveTransferAs', [xid, dest]),
+		stageFile: (name, data) => {
+			record('stageFile', [name, data]);
+			return `/outbox/${(calls.stageFile ?? []).length}/${name}`;
+		},
+		localFiles: (paths) =>
+			paths
+				.filter((p) => !p.endsWith('/'))
+				.map((p) => ({
+					path: p,
+					name: p.split(/[\\/]/).pop() ?? p,
+					size: seed.fileSizes?.[p] ?? 1024
+				})),
 		events: (limit) => log.slice(0, limit),
 		onCoreEvent: (cb) => {
 			listeners.add(cb);

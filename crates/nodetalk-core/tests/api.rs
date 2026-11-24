@@ -240,3 +240,36 @@ async fn drafts_are_saved_and_cleared() {
     a.shutdown().await;
     other.shutdown().await;
 }
+
+#[tokio::test]
+async fn pasted_files_are_staged_and_local_files_described() {
+    let root = support::TempDir::new("nt-api-stage");
+    let n = NodeTalk::start(config(root.path())).await.unwrap();
+
+    // T-806: pasted clipboard data becomes a real file the core can send.
+    let a = n.stage_file("../shot.png", b"png bytes").await.unwrap();
+    let b = n.stage_file("shot.png", b"other").await.unwrap();
+    assert_ne!(a, b, "same name, separate files");
+    assert!(a.starts_with(root.path().join("data").join("outbox")));
+    assert_eq!(a.file_name().unwrap(), "shot.png");
+    assert_eq!(std::fs::read(&a).unwrap(), b"png bytes");
+    let too_big = vec![0u8; nodetalk_core::api::MAX_STAGED_BYTES + 1];
+    assert_eq!(
+        n.stage_file("big.bin", &too_big).await.unwrap_err().kind,
+        nodetalk_core::api::ApiErrorKind::InvalidInput
+    );
+
+    // Dropped paths are described for the pre-send preview; folders and
+    // missing paths are left out.
+    let listed = n
+        .local_files(&[
+            a.clone(),
+            root.path().join("missing.txt"),
+            root.path().to_path_buf(),
+        ])
+        .await;
+    assert_eq!(listed.len(), 1);
+    assert_eq!((listed[0].name.as_str(), listed[0].size), ("shot.png", 9));
+    assert_eq!(Path::new(&listed[0].path), a);
+    n.shutdown().await;
+}

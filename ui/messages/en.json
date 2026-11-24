@@ -200,5 +200,17 @@
 	"files.save_as": "Save as…",
 	"files.copy_name": "Copy file name",
 	"files.saved": "Saved",
-	"files.card": "File {name}, {size}"
+	"files.card": "File {name}, {size}",
+	"drop.send_to": "Drop files to send to {name}",
+	"drop.locked": "Trust {name} to send files",
+	"drop.no_chat": "Open a chat to send files",
+	"send_files.title": {
+		"one": "Send {count} file to {name}",
+		"other": "Send {count} files to {name}"
+	},
+	"send_files.remove": "Remove {name}",
+	"send_files.total": "Total: {size}",
+	"send_files.caption": "Caption",
+	"send_files.caption_hint": "Optional. Sent as a message after the files.",
+	"send_files.send": "Send"
 }

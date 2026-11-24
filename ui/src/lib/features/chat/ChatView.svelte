@@ -15,6 +15,8 @@
 	import type { MessageStyle } from './timeline.ts';
 	import { SEND_KEY_SETTING, type SendKey } from './composer.ts';
 	import { createFileActions, type FilePickers } from '#lib/features/transfers/actions.ts';
+	import SendFilesDialog from '#lib/features/transfers/SendFilesDialog.svelte';
+	import { toasts } from '#lib/ui/index.ts';
 
 	interface Props {
 		peer: PeerView;
@@ -70,6 +72,11 @@
 		})
 	);
 
+	const stage = (p: Promise<number>) =>
+		p.catch((e: unknown) =>
+			toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' })
+		);
+
 	onMount(() => {
 		void call(commands.getSetting(SEND_KEY_SETTING))
 			.then((v) => {
@@ -107,12 +114,19 @@
 		bind:replyTo
 		{sendKey}
 		pickFiles={picker}
+		onfiles={(paths: string[]) => void stage(stores.outbox.stage(peer.id, paths))}
+		onpastefiles={(files: File[]) => void stage(stores.outbox.stagePasted(peer.id, files))}
 		ontrust={() => actions.setTrust(peer, 'trusted')}
 		onunblock={() => actions.setTrust(peer, 'unknown')}
 	/>
 </section>
 
 <PeerDialogs peers={stores.peers} {dialogs} />
+<SendFilesDialog
+	outbox={stores.outbox}
+	peerId={peer.id}
+	name={peer.display_name || peer.nickname}
+/>
 
 <style>
 	.chat {

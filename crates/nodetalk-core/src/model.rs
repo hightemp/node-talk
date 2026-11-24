@@ -184,6 +184,15 @@ pub struct Draft {
     pub updated_at: i64,
 }
 
+/// A file on this device, described for the pre-send preview (T-806).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct LocalFile {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

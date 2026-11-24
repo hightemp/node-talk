@@ -161,9 +161,46 @@ describe('ChatView', () => {
 			.element(page.getByRole('textbox', { name: 'Message to alice' }))
 			.toHaveValue('👍');
 		await page.getByRole('button', { name: 'Attach files' }).click();
+		// T-806: picked files go through the preview first.
+		const preview = page.getByRole('dialog', { name: 'Send 2 files to alice' });
+		await expect.element(preview).toBeVisible();
+		await expect.element(preview.getByText('b.png')).toBeVisible();
+		await preview.getByRole('button', { name: 'Remove b.png' }).click();
+		await expect
+			.element(page.getByRole('dialog', { name: 'Send 1 file to alice' }))
+			.toBeVisible();
+		await page.getByRole('textbox', { name: 'Caption' }).fill('the notes');
+		await page.getByRole('button', { name: 'Send', exact: true }).last().click();
 		await vi.waitFor(() =>
-			expect(stores.transfers.list.filter((t) => t.direction === 'outgoing')).toHaveLength(2)
+			expect(
+				stores.transfers.list
+					.filter((t) => t.direction === 'outgoing')
+					.map((t) => t.local_path)
+			).toEqual(['/tmp/a.txt'])
 		);
+		await vi.waitFor(() => expect(stores.chats.messages('a').at(-1)?.body).toBe('the notes'));
+		expect(page.getByRole('dialog').query()).toBeNull();
+	});
+
+	it('stages pasted files into the preview (T-806)', async () => {
+		await view('a');
+		const box = page.getByRole('textbox', { name: 'Message to alice' });
+		await box.click();
+		const dt = new DataTransfer();
+		dt.items.add(new File([new Uint8Array([9])], 'image.png', { type: 'image/png' }));
+		const e = new ClipboardEvent('paste', {
+			bubbles: true,
+			cancelable: true,
+			clipboardData: dt
+		});
+		box.element().dispatchEvent(e);
+		expect(e.defaultPrevented).toBe(true);
+		await expect
+			.element(page.getByRole('dialog', { name: 'Send 1 file to alice' }))
+			.toBeVisible();
+		expect(backend.calls.stageFile?.[0][0]).toBe('image.png');
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		expect(stores.outbox.files).toHaveLength(0);
 	});
 
 	it('shows the header with presence, encryption and typing', async () => {

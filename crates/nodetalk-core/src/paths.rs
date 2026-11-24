@@ -34,6 +34,11 @@ impl CorePaths {
         self.data_dir.join("nodetalk.sqlite")
     }
 
+    /// Files pasted from the clipboard wait here until they are sent.
+    pub fn outbox_dir(&self) -> PathBuf {
+        self.data_dir.join("outbox")
+    }
+
     pub fn identity_key_file(&self) -> PathBuf {
         self.data_dir.join("identity.key")
     }

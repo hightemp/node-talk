@@ -28,6 +28,10 @@
 		platform?: Platform;
 		/** Opens a native file picker; the attach button hides without it. */
 		pickFiles?: () => Promise<string[]>;
+		/** Picked files go here (pre-send preview, T-806) instead of straight out. */
+		onfiles?: (paths: string[]) => void;
+		/** Files pasted from the clipboard (T-806). */
+		onpastefiles?: (files: File[]) => void;
 		ontrust?: () => void;
 		onunblock?: () => void;
 	}
@@ -40,6 +44,8 @@
 		sendKey = 'enter',
 		platform = detectPlatform(),
 		pickFiles,
+		onfiles,
+		onpastefiles,
 		ontrust,
 		onunblock
 	}: Props = $props();
@@ -132,6 +138,13 @@
 		}
 	}
 
+	function onpaste(e: ClipboardEvent): void {
+		const files = [...(e.clipboardData?.files ?? [])];
+		if (!files.length || !onpastefiles) return;
+		e.preventDefault();
+		onpastefiles(files);
+	}
+
 	function addEmoji(emoji: string): void {
 		emojiOpen = false;
 		if (!field) return;
@@ -142,7 +155,10 @@
 	async function attach(): Promise<void> {
 		if (!pickFiles) return;
 		try {
-			for (const path of await pickFiles()) await transfers.send(peer.id, path);
+			const paths = await pickFiles();
+			if (onfiles) {
+				if (paths.length) onfiles(paths);
+			} else for (const path of paths) await transfers.send(peer.id, path);
 		} catch (e) {
 			toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' });
 		}
@@ -203,6 +219,7 @@
 					spellcheck
 					{oninput}
 					{onkeydown}
+					{onpaste}
 				/>
 			</div>
 			<Popover bind:open={emojiOpen}>

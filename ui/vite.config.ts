@@ -23,6 +23,7 @@ export default defineConfig({
 		include: [
 			'@tauri-apps/api/core',
 			'@tauri-apps/api/window',
+			'@tauri-apps/api/webview',
 			'@tauri-apps/plugin-clipboard-manager',
 			'@tauri-apps/plugin-dialog',
 			'bits-ui'

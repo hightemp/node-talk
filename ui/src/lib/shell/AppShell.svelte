@@ -4,7 +4,13 @@
 	import { call, commands } from '#lib/ipc/index.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { app, isTauri } from '#lib/stores/app.ts';
-	import { EmptyState, IconButton, detectPlatform, type Platform } from '#lib/ui/index.ts';
+	import {
+		EmptyState,
+		IconButton,
+		detectPlatform,
+		toasts,
+		type Platform
+	} from '#lib/ui/index.ts';
 	import Titlebar from './Titlebar.svelte';
 	import Rail from './Rail.svelte';
 	import Splitter from './Splitter.svelte';
@@ -19,6 +25,8 @@
 	import PeerList from '#lib/features/peers/PeerList.svelte';
 	import AddPeerDialog from '#lib/features/peers/AddPeerDialog.svelte';
 	import ChatView from '#lib/features/chat/ChatView.svelte';
+	import DropZone from '#lib/features/transfers/DropZone.svelte';
+	import type { Dropped } from '#lib/features/transfers/drop.ts';
 	import { LIST_WIDTH, clampWidth, layoutMode } from './layout.ts';
 
 	const LIST_KEY = 'ui.list_width';
@@ -72,6 +80,23 @@
 	const online = $derived(app.peers.sorted.filter((p) => p.online).length);
 	const showList = $derived(mode !== 'narrow' || (nav.section === 'chats' && !nav.peerId));
 	const showContent = $derived(mode !== 'narrow' || nav.section !== 'chats' || !!nav.peerId);
+
+	/** Drops go to the open chat (T-806). */
+	const dropPeer = $derived(
+		nav.section === 'chats' && nav.peerId ? app.peers.get(nav.peerId) : undefined
+	);
+
+	function onDrop(dropped: Dropped): void {
+		const id = dropPeer?.id;
+		if (!id) return;
+		const staged =
+			'paths' in dropped
+				? app.outbox.stage(id, dropped.paths)
+				: app.outbox.stagePasted(id, dropped.files);
+		void staged.catch((e: unknown) =>
+			toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' })
+		);
+	}
 
 	onMount(() => {
 		const offKeys = shortcuts.install(window);
@@ -191,6 +216,7 @@
 		onconnected={(peer: PeerView) => nav.openChat(peer.id)}
 	/>
 	<ShortcutsHelp bind:open={helpOpen} commands={commandList} platform={titlebar.platform} />
+	<DropZone peer={dropPeer} ondrop={onDrop} />
 	{#if isTauri() && titlebar.custom && titlebar.platform === 'linux'}
 		<ResizeHandles />
 	{/if}

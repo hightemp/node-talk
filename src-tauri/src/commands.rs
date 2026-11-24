@@ -3,7 +3,7 @@
 
 use crate::state::AppState;
 use nodetalk_core::api::{ApiError, ApiErrorKind, IdentityInfo, UnreadCount};
-use nodetalk_core::model::{Draft, Event, Message, Transfer, Trust};
+use nodetalk_core::model::{Draft, Event, LocalFile, Message, Transfer, Trust};
 use nodetalk_core::peers::PeerView;
 use serde::Serialize;
 use std::net::SocketAddr;
@@ -255,6 +255,22 @@ pub async fn active_transfers(state: State<'_, AppState>) -> Result<Vec<Transfer
 #[specta::specta]
 pub async fn peer_transfers(state: State<'_, AppState>, peer_id: String) -> Result<Vec<Transfer>> {
     state.node.peer_transfers(&peer_id).await
+}
+
+/// Saves pasted clipboard data as a file to send (T-806).
+#[tauri::command]
+#[specta::specta]
+pub async fn stage_file(state: State<'_, AppState>, name: String, data: Vec<u8>) -> Result<String> {
+    let path = state.node.stage_file(&name, &data).await?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Names and sizes of dropped or picked files for the pre-send preview.
+#[tauri::command]
+#[specta::specta]
+pub async fn local_files(state: State<'_, AppState>, paths: Vec<String>) -> Result<Vec<LocalFile>> {
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    Ok(state.node.local_files(&paths).await)
 }
 
 /// Copies a finished file to a path picked in the native save dialog.
@@ -681,6 +697,15 @@ mod tests {
             invoke(&w, "peer_transfers", serde_json::json!({ "peerId": "x" })).unwrap(),
             serde_json::json!([])
         );
+        let staged = invoke(
+            &w,
+            "stage_file",
+            serde_json::json!({ "name": "clip.png", "data": [1, 2, 3] }),
+        )
+        .unwrap();
+        let listed = invoke(&w, "local_files", serde_json::json!({ "paths": [staged] })).unwrap();
+        assert_eq!(listed[0]["name"], "clip.png");
+        assert_eq!(listed[0]["size"], 3);
         invoke(
             &w,
             "open_url",

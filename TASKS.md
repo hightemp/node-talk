@@ -297,9 +297,16 @@ T-301 is done.
   are never opened) and `save_transfer_as`. Speed is smoothed in the UI
   from progress events. "Save to…" accepts into a picked folder; the
   message menu adds open/show/save as and "copy file name"._
-- [ ] **T-806 Drag & drop overlay** _(deps: T-805, T-609)_ — covers the
+- [x] **T-806 Drag & drop overlay** _(deps: T-805, T-609)_ — covers the
   whole window, "Drop files to send to <peer>", a hint when no peer is
   selected. Pre-send preview with caption.
+  _Tauri drops come from the webview's native drag-drop events (real
+  paths); the browser demo uses HTML drag events. Untrusted peers get a
+  "trust first" hint. Attach and clipboard paste go through the same
+  preview (`Outbox` store); pasted data is written by `stage_file` to
+  `<data>/outbox/` (32 MiB max). Protocol v1 has no caption in the
+  offer, so the caption is sent as a text message after the files; v2
+  can carry it in the offer (M9). Clearing old outbox files is backlog._
 - [ ] **T-807 Transfers screen** _(deps: T-805)_ — all active and recent
   transfers, filters, bulk actions, clear.
 - [ ] **T-808 Event log screen** _(deps: T-709)_ — virtualized table,

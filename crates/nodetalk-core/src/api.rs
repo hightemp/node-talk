@@ -6,7 +6,7 @@ use crate::chat::{ChatError, ChatService};
 use crate::clock::{SharedClock, SystemClock};
 use crate::discovery::{Discovery, DiscoveryConfig};
 use crate::identity::{Identity, IdentityError};
-use crate::model::{Draft, Event, Message, Transfer, Trust};
+use crate::model::{Draft, Event, LocalFile, Message, Transfer, Trust};
 use crate::net::SessionConfig;
 use crate::peers::{PeerError, PeerManager, PeerManagerConfig, PeerView, route_inbound};
 use crate::proto::v1::{Announce, Hello, PROTO_VERSION};
@@ -156,6 +156,9 @@ impl From<CoreError> for ApiError {
 }
 
 /// Settings that must not be changed through the generic setter.
+/// Largest clipboard paste accepted by [`NodeTalk::stage_file`] (32 MiB).
+pub const MAX_STAGED_BYTES: usize = 32 * 1024 * 1024;
+
 const PROTECTED_SETTINGS: [&str; 2] = [settings::PEER_ID.name, settings::FINGERPRINT.name];
 
 /// A running NodeTalk node.
@@ -550,6 +553,56 @@ impl NodeTalk {
     /// [`TransferService::finished_file`]).
     pub async fn finished_file(&self, id: &str) -> Result<PathBuf, ApiError> {
         Ok(self.transfers.finished_file(id).await?)
+    }
+
+    /// Writes pasted clipboard data to a new file in the outbox so it can
+    /// be offered like any other file. Names are sanitized; each paste gets
+    /// its own folder, so equal names never collide.
+    pub async fn stage_file(&self, name: &str, data: &[u8]) -> Result<PathBuf, ApiError> {
+        if data.len() > MAX_STAGED_BYTES {
+            return Err(ApiError::new(
+                ApiErrorKind::InvalidInput,
+                format!("pasted data is larger than {MAX_STAGED_BYTES} bytes"),
+            ));
+        }
+        let dir = self
+            .paths()
+            .outbox_dir()
+            .join(uuid::Uuid::new_v4().simple().to_string());
+        let path = dir.join(crate::transfers::sanitize_file_name(name));
+        let data = data.to_vec();
+        let out = path.clone();
+        tokio::task::spawn_blocking(move || {
+            std::fs::create_dir_all(&dir)?;
+            std::fs::write(&out, data)
+        })
+        .await
+        .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?
+        .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?;
+        Ok(path)
+    }
+
+    /// Names and sizes of regular files among `paths` (drop preview).
+    pub async fn local_files(&self, paths: &[PathBuf]) -> Vec<LocalFile> {
+        let paths = paths.to_vec();
+        tokio::task::spawn_blocking(move || {
+            paths
+                .into_iter()
+                .filter_map(|p| {
+                    let meta = std::fs::metadata(&p).ok().filter(|m| m.is_file())?;
+                    Some(LocalFile {
+                        name: p
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                        path: p.to_string_lossy().into_owned(),
+                        size: meta.len(),
+                    })
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
     }
 
     /// Copies a finished file to `dest` ("Save as…").

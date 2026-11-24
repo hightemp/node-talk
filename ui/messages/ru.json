@@ -210,5 +210,19 @@
 	"files.save_as": "Сохранить как…",
 	"files.copy_name": "Скопировать имя файла",
 	"files.saved": "Сохранено",
-	"files.card": "Файл {name}, {size}"
+	"files.card": "Файл {name}, {size}",
+	"drop.send_to": "Отпустите, чтобы отправить файлы: {name}",
+	"drop.locked": "Доверьтесь {name}, чтобы отправлять файлы",
+	"drop.no_chat": "Откройте чат, чтобы отправить файлы",
+	"send_files.title": {
+		"one": "Отправить {count} файл: {name}",
+		"few": "Отправить {count} файла: {name}",
+		"many": "Отправить {count} файлов: {name}",
+		"other": "Отправить {count} файла: {name}"
+	},
+	"send_files.remove": "Убрать {name}",
+	"send_files.total": "Всего: {size}",
+	"send_files.caption": "Подпись",
+	"send_files.caption_hint": "Необязательно. Отправится сообщением после файлов.",
+	"send_files.send": "Отправить"
 }

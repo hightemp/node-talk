@@ -46,6 +46,10 @@ export const commands = {
 	peerTransfers: (peerId: string, options?: InvokeOptions) => typedError<Transfer_Serialize[], ApiError>(__TAURI_INVOKE("peer_transfers", { peerId }, options)),
 	/**  Copies a finished file to a path picked in the native save dialog. */
 	saveTransferAs: (id: string, dest: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("save_transfer_as", { id, dest }, options)),
+	/**  Saves pasted clipboard data as a file to send (T-806). */
+	stageFile: (name: string, data: number[], options?: InvokeOptions) => typedError<string, ApiError>(__TAURI_INVOKE("stage_file", { name, data }, options)),
+	/**  Names and sizes of dropped or picked files for the pre-send preview. */
+	localFiles: (paths: string[], options?: InvokeOptions) => typedError<LocalFile[], ApiError>(__TAURI_INVOKE("local_files", { paths }, options)),
 	events: (limit: number, options?: InvokeOptions) => typedError<Event_Serialize[], ApiError>(__TAURI_INVOKE("events", { limit }, options)),
 	titlebarInfo: (options?: InvokeOptions) => typedError<TitlebarInfo, ApiError>(__TAURI_INVOKE("titlebar_info", undefined, options)),
 	/**  Switches between the custom and the system titlebar at runtime. */
@@ -200,6 +204,13 @@ export type IdentityInfo = {
 	public_key: string,
 	safety_code: string,
 	nick: string,
+};
+
+/**  A file on this device, described for the pre-send preview (T-806). */
+export type LocalFile = {
+	path: string,
+	name: string,
+	size: number,
 };
 
 export type Message = Message_Serialize | Message_Deserialize;
