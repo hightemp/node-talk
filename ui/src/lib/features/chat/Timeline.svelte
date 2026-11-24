@@ -6,7 +6,7 @@
 	import { i18n, t } from '#lib/i18n/index.ts';
 	import { Icon } from '#lib/icons/index.ts';
 	import type { Message, PeerView } from '#lib/ipc/backend.ts';
-	import type { ChatStore } from '#lib/stores/index.svelte.ts';
+	import type { ChatStore, TransfersStore } from '#lib/stores/index.svelte.ts';
 	import { copyText } from '#lib/shell/clipboard.ts';
 	import {
 		Badge,
@@ -19,6 +19,8 @@
 	} from '#lib/ui/index.ts';
 	import type { VisibleState } from '#lib/ui/virtual.ts';
 	import MessageBubble from './MessageBubble.svelte';
+	import { FILE_ACTION_UI, type RunFileAction } from '#lib/features/transfers/actions.ts';
+	import { fileActions, type FileAction } from '#lib/features/transfers/progress.ts';
 	import {
 		buildRows,
 		statusInfo,
@@ -33,9 +35,23 @@
 		messageStyle?: MessageStyle;
 		myName?: string;
 		onreply?: (message: Message) => void;
+		/** File cards (T-805); file messages show as text without it. */
+		transfers?: TransfersStore;
+		onfile?: RunFileAction;
 	}
 
-	let { peer, chats, messageStyle = 'bubbles', myName = '', onreply }: Props = $props();
+	let {
+		peer,
+		chats,
+		messageStyle = 'bubbles',
+		myName = '',
+		onreply,
+		transfers,
+		onfile
+	}: Props = $props();
+
+	/** File actions that also appear in the message menu. */
+	const MENU_FILE_ACTIONS: FileAction[] = ['open', 'reveal', 'save_as'];
 
 	type DisplayRow = Row | { kind: 'start'; key: string };
 
@@ -58,6 +74,7 @@
 
 	onMount(() => {
 		void chats.open(peer.id);
+		void transfers?.loadPeer(peer.id).catch(() => {});
 		const timer = setInterval(() => (now = Math.floor(Date.now() / 1000)), 60_000);
 		const onFocus = () => markVisibleRead();
 		window.addEventListener('focus', onFocus);
@@ -126,7 +143,22 @@
 				icon: 'reply',
 				onSelect: () => onreply(m)
 			});
-		if (m.deleted_at === null)
+		const file = m.kind === 'file' ? transfers?.byMessage(m.id) : undefined;
+		if (file && m.deleted_at === null) {
+			for (const a of fileActions(file).filter((x) => MENU_FILE_ACTIONS.includes(x)))
+				items.push({
+					id: a,
+					label: t(FILE_ACTION_UI[a].label),
+					icon: FILE_ACTION_UI[a].icon,
+					onSelect: () => void onfile?.(file, a)
+				});
+			items.push({
+				id: 'copy-name',
+				label: t('files.copy_name'),
+				icon: 'copy',
+				onSelect: () => void copyText(file.file_name)
+			});
+		} else if (m.deleted_at === null)
 			items.push({
 				id: 'copy',
 				label: t('chat.copy_text'),
@@ -176,6 +208,8 @@
 			{:else if r.kind === 'day'}
 				<div class="day" role="separator"><span>{r.label}</span></div>
 			{:else}
+				{@const file =
+					r.message.kind === 'file' ? transfers?.byMessage(r.message.id) : undefined}
 				<MessageBubble
 					message={r.message}
 					first={r.first}
@@ -183,6 +217,9 @@
 					style={messageStyle}
 					author={r.message.direction === 'outgoing' ? myName || t('chat.you') : peerName}
 					menu={menuFor(r.message)}
+					transfer={file}
+					rate={file ? (transfers?.rate(file.id) ?? null) : null}
+					{onfile}
 				/>
 			{/if}
 		{/snippet}

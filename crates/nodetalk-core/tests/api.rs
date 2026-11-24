@@ -113,6 +113,22 @@ async fn two_instances_trust_each_other_chat_and_share_a_file() {
     assert_eq!(std::fs::read(&done.local_path).unwrap(), b"file body");
     assert!(!b.events(10).await.unwrap().is_empty());
 
+    // T-805: finished transfers stay listable per peer and can be saved as.
+    let listed = b.peer_transfers(&a_id).await.unwrap();
+    assert_eq!(
+        listed.iter().map(|t| (&t.id, t.state)).collect::<Vec<_>>(),
+        vec![(&offer.id, TransferState::Done)]
+    );
+    assert_eq!(listed[0].message_id, done.message_id);
+    let copy = rb.path().join("copy.txt");
+    b.save_transfer_as(&offer.id, &copy).await.unwrap();
+    assert_eq!(std::fs::read(&copy).unwrap(), b"file body");
+    assert!(b.save_transfer_as("missing", &copy).await.is_err());
+    assert_eq!(
+        b.finished_file(&offer.id).await.unwrap(),
+        Path::new(&done.local_path)
+    );
+
     a.shutdown().await;
     b.shutdown().await;
 }

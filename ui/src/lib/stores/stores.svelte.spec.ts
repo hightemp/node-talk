@@ -6,7 +6,7 @@ import {
 	makeTransfer,
 	type MockBackend
 } from '#lib/ipc/mock.ts';
-import { createStores, type Stores } from './index.svelte.ts';
+import { TransfersStore, createStores, type Stores } from './index.svelte.ts';
 
 describe('stores', () => {
 	let backend: MockBackend;
@@ -152,5 +152,69 @@ describe('stores', () => {
 		stores.stop();
 		backend.emit({ kind: 'peer_updated', peer: makePeer({ id: 'n', nickname: 'new' }) });
 		expect(stores.peers.get('n')).toBeUndefined();
+	});
+});
+
+describe('TransfersStore (T-805)', () => {
+	function setup() {
+		const backend = createMockBackend({
+			transfers: [
+				makeTransfer({ id: 'd', peer_id: 'a', message_id: 'm1', state: 'done' }),
+				makeTransfer({ id: 'p', peer_id: 'a', message_id: 'm2', state: 'pending' }),
+				makeTransfer({ id: 'o', peer_id: 'b', message_id: 'm3', state: 'done' })
+			]
+		});
+		let clock = 0;
+		const store = new TransfersStore(backend, () => clock);
+		const unsub = backend.onCoreEvent((e) => store.handle(e));
+		return { backend, store, unsub, tick: (ms: number) => (clock += ms) };
+	}
+
+	it('loads the transfers of one chat and indexes them by message', async () => {
+		const { store } = setup();
+		await store.loadPeer('a');
+		expect(store.byMessage('m1')?.id).toBe('d');
+		expect(store.byMessage('m2')?.state).toBe('pending');
+		expect(store.byMessage('m3')).toBeUndefined();
+	});
+
+	it('runs actions through the backend and follows the resulting events', async () => {
+		const { backend, store } = setup();
+		await store.loadPeer('a');
+		await store.accept('p', '/chosen');
+		expect(backend.calls.acceptFile).toEqual([['p', '/chosen']]);
+		expect(store.get('p')?.state).toBe('active');
+		await store.pause('p');
+		expect(store.get('p')?.state).toBe('paused');
+		await store.resume('p');
+		expect(store.get('p')?.state).toBe('active');
+		await store.cancel('p');
+		expect(store.get('p')?.state).toBe('cancelled');
+		await store.open('d');
+		await store.reveal('d');
+		await store.saveAs('d', '/copy.bin');
+		expect(backend.calls.openTransfer).toEqual([['d']]);
+		expect(backend.calls.revealTransfer).toEqual([['d']]);
+		expect(backend.calls.saveTransferAs).toEqual([['d', '/copy.bin']]);
+		await store.reject('x');
+		expect(backend.calls.rejectFile).toEqual([['x']]);
+	});
+
+	it('measures speed from progress events and forgets it when done', () => {
+		const { backend, store, tick } = setup();
+		const send = (bytes_done: number, state: 'active' | 'done' = 'active') =>
+			backend.emit({
+				kind: 'transfer_updated',
+				transfer: makeTransfer({ id: 's', file_size: 100_000, bytes_done, state })
+			});
+		send(0);
+		expect(store.rate('s')).toBeNull();
+		for (let i = 1; i <= 5; i++) {
+			tick(1000);
+			send(i * 10_000);
+		}
+		expect(store.rate('s')).toBeGreaterThan(5000);
+		send(100_000, 'done');
+		expect(store.rate('s')).toBeNull();
 	});
 });

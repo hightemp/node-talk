@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One chat: header, timeline and composer (T-802..T-804).
 	import { onMount, untrack } from 'svelte';
-	import { open as openDialog } from '@tauri-apps/plugin-dialog';
+	import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 	import { call, commands } from '#lib/ipc/index.ts';
 	import type { Message, PeerView } from '#lib/ipc/backend.ts';
 	import type { Stores } from '#lib/stores/index.svelte.ts';
@@ -14,6 +14,7 @@
 	import Composer from './Composer.svelte';
 	import type { MessageStyle } from './timeline.ts';
 	import { SEND_KEY_SETTING, type SendKey } from './composer.ts';
+	import { createFileActions, type FilePickers } from '#lib/features/transfers/actions.ts';
 
 	interface Props {
 		peer: PeerView;
@@ -21,10 +22,21 @@
 		myName?: string;
 		/** Native file picker; defaults to the dialog plugin inside Tauri. */
 		pickFiles?: () => Promise<string[]>;
+		/** Native folder and save pickers for file cards (T-805). */
+		pickFolder?: FilePickers['pickFolder'];
+		pickSavePath?: FilePickers['pickSavePath'];
 		onback?: () => void;
 	}
 
-	let { peer, stores, myName = '', pickFiles, onback }: Props = $props();
+	let {
+		peer,
+		stores,
+		myName = '',
+		pickFiles,
+		pickFolder,
+		pickSavePath,
+		onback
+	}: Props = $props();
 
 	const STYLE_SETTING = 'chat.message_style';
 
@@ -43,6 +55,20 @@
 		return picked === null ? [] : Array.isArray(picked) ? picked : [picked];
 	};
 	const picker = $derived(pickFiles ?? (isTauri() ? tauriPicker : undefined));
+
+	const tauriFolder = async (): Promise<string | null> => {
+		const picked = await openDialog({ directory: true, multiple: false });
+		return typeof picked === 'string' ? picked : null;
+	};
+	const tauriSave = (suggested: string): Promise<string | null> =>
+		saveDialog({ defaultPath: suggested });
+	// Pickers are fixed for a mounted view, like the store set.
+	const onfile = untrack(() =>
+		createFileActions(stores.transfers, {
+			pickFolder: pickFolder ?? (isTauri() ? tauriFolder : undefined),
+			pickSavePath: pickSavePath ?? (isTauri() ? tauriSave : undefined)
+		})
+	);
 
 	onMount(() => {
 		void call(commands.getSetting(SEND_KEY_SETTING))
@@ -71,6 +97,8 @@
 		{messageStyle}
 		{myName}
 		onreply={(m: Message) => (replyTo = m)}
+		transfers={stores.transfers}
+		{onfile}
 	/>
 	<Composer
 		{peer}

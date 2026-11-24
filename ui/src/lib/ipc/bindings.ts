@@ -43,6 +43,9 @@ export const commands = {
 	resumeTransfer: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("resume_transfer", { id }, options)),
 	cancelTransfer: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("cancel_transfer", { id }, options)),
 	activeTransfers: (options?: InvokeOptions) => typedError<Transfer_Serialize[], ApiError>(__TAURI_INVOKE("active_transfers", undefined, options)),
+	peerTransfers: (peerId: string, options?: InvokeOptions) => typedError<Transfer_Serialize[], ApiError>(__TAURI_INVOKE("peer_transfers", { peerId }, options)),
+	/**  Copies a finished file to a path picked in the native save dialog. */
+	saveTransferAs: (id: string, dest: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("save_transfer_as", { id, dest }, options)),
 	events: (limit: number, options?: InvokeOptions) => typedError<Event_Serialize[], ApiError>(__TAURI_INVOKE("events", { limit }, options)),
 	titlebarInfo: (options?: InvokeOptions) => typedError<TitlebarInfo, ApiError>(__TAURI_INVOKE("titlebar_info", undefined, options)),
 	/**  Switches between the custom and the system titlebar at runtime. */

@@ -3,7 +3,10 @@
 	// Only the text is selectable; chrome stays out of selections (FR-C15).
 	import { i18n, t } from '#lib/i18n/index.ts';
 	import { Icon } from '#lib/icons/index.ts';
-	import type { Message } from '#lib/ipc/backend.ts';
+	import type { Message, Transfer } from '#lib/ipc/backend.ts';
+	import FileCard from '#lib/features/transfers/FileCard.svelte';
+	import type { RunFileAction } from '#lib/features/transfers/actions.ts';
+	import type { FileAction } from '#lib/features/transfers/progress.ts';
 	import { ContextMenu, type MenuEntry } from '#lib/ui/index.ts';
 	import { formatTime, linkify, statusInfo, type MessageStyle } from './timeline.ts';
 
@@ -14,15 +17,30 @@
 		style: MessageStyle;
 		author: string;
 		menu: MenuEntry[];
+		/** The transfer behind a file message (T-805). */
+		transfer?: Transfer;
+		rate?: number | null;
+		onfile?: RunFileAction;
 	}
 
-	let { message, first, last, style, author, menu }: Props = $props();
+	let {
+		message,
+		first,
+		last,
+		style,
+		author,
+		menu,
+		transfer,
+		rate = null,
+		onfile
+	}: Props = $props();
 
 	const out = $derived(message.direction === 'outgoing');
 	const time = $derived(formatTime(message.ts, i18n.locale));
 	const segments = $derived(linkify(message.body));
 	const status = $derived(out ? statusInfo(message.status) : null);
 	const deleted = $derived(message.deleted_at !== null);
+	const runFile = (tr: Transfer, a: FileAction) => void onfile?.(tr, a);
 </script>
 
 <ContextMenu items={menu}>
@@ -41,10 +59,12 @@
 			</div>
 		{/if}
 		<div class="bubble">
-			{#if message.kind === 'file'}<Icon name="file" size="sm" />{/if}
+			{#if message.kind === 'file' && transfer && !deleted}
+				<FileCard {transfer} {rate} onaction={runFile} />
+			{:else if message.kind === 'file'}<Icon name="file" size="sm" />{/if}
 			{#if deleted}
 				<em class="body deleted">{t('chat.deleted')}</em>
-			{:else}
+			{:else if !(message.kind === 'file' && transfer)}
 				<span class="body" dir="auto">
 					{#each segments as s, i (i)}{#if 'url' in s}<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link, opened by the shell via Rust --><a
 								href={s.url}

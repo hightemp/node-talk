@@ -46,6 +46,10 @@ export interface Backend {
 	pauseTransfer(id: string): Promise<void>;
 	resumeTransfer(id: string): Promise<void>;
 	cancelTransfer(id: string): Promise<void>;
+	peerTransfers(peerId: string): Promise<Transfer[]>;
+	openTransfer(id: string): Promise<void>;
+	revealTransfer(id: string): Promise<void>;
+	saveTransferAs(id: string, dest: string): Promise<void>;
 	events(limit: number): Promise<LogEvent[]>;
 	/** Subscribes to core events; resolves to an unsubscribe function. */
 	onCoreEvent(cb: (event: CoreEvent) => void): Promise<() => void>;
@@ -79,6 +83,10 @@ export const tauriBackend: Backend = {
 	pauseTransfer: (id) => ok(call(commands.pauseTransfer(id))),
 	resumeTransfer: (id) => ok(call(commands.resumeTransfer(id))),
 	cancelTransfer: (id) => ok(call(commands.cancelTransfer(id))),
+	peerTransfers: (id) => call(commands.peerTransfers(id)),
+	openTransfer: (id) => ok(call(commands.openTransfer(id))),
+	revealTransfer: (id) => ok(call(commands.revealTransfer(id))),
+	saveTransferAs: (id, dest) => ok(call(commands.saveTransferAs(id, dest))),
 	events: (limit) => call(commands.events(limit)),
 	onCoreEvent: (cb) => events.coreEventPayload.listen((e) => cb(e.payload))
 };

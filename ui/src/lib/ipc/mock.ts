@@ -121,6 +121,12 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 		(calls[name] ??= []).push(args);
 	};
 	const emit = (e: CoreEvent) => listeners.forEach((l) => l(e));
+	const setState = (xid: string, state: Transfer['state']): Transfer => {
+		const t: Transfer = { ...(transfers.get(xid) ?? makeTransfer({ id: xid })), state };
+		transfers.set(xid, t);
+		emit({ kind: 'transfer_updated', transfer: t });
+		return t;
+	};
 
 	const backend = asAsync<Backend>({
 		identity: () => ({
@@ -228,17 +234,28 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 		},
 		acceptFile: (xid, dir) => {
 			record('acceptFile', [xid, dir]);
-			const t: Transfer = {
-				...(transfers.get(xid) ?? makeTransfer({ id: xid })),
-				state: 'active'
-			};
-			transfers.set(xid, t);
-			return t;
+			return setState(xid, 'active');
 		},
-		rejectFile: (xid) => record('rejectFile', [xid]),
-		pauseTransfer: (xid) => record('pauseTransfer', [xid]),
-		resumeTransfer: (xid) => record('resumeTransfer', [xid]),
-		cancelTransfer: (xid) => record('cancelTransfer', [xid]),
+		rejectFile: (xid) => {
+			record('rejectFile', [xid]);
+			if (transfers.has(xid)) setState(xid, 'cancelled');
+		},
+		pauseTransfer: (xid) => {
+			record('pauseTransfer', [xid]);
+			if (transfers.has(xid)) setState(xid, 'paused');
+		},
+		resumeTransfer: (xid) => {
+			record('resumeTransfer', [xid]);
+			if (transfers.has(xid)) setState(xid, 'active');
+		},
+		cancelTransfer: (xid) => {
+			record('cancelTransfer', [xid]);
+			if (transfers.has(xid)) setState(xid, 'cancelled');
+		},
+		peerTransfers: (peerId) => [...transfers.values()].filter((t) => t.peer_id === peerId),
+		openTransfer: (xid) => record('openTransfer', [xid]),
+		revealTransfer: (xid) => record('revealTransfer', [xid]),
+		saveTransferAs: (xid, dest) => record('saveTransferAs', [xid, dest]),
 		events: (limit) => log.slice(0, limit),
 		onCoreEvent: (cb) => {
 			listeners.add(cb);

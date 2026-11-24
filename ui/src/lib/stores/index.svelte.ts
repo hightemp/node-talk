@@ -12,6 +12,7 @@ import type {
 	Trust
 } from '#lib/ipc/backend.ts';
 import type { TrustReason } from '#lib/ipc/bindings.ts';
+import { SpeedMeter } from '#lib/features/transfers/progress.ts';
 
 const PAGE = 50;
 const TYPING_TIMEOUT_MS = 6000;
@@ -221,8 +222,14 @@ export class ChatStore {
 
 export class TransfersStore {
 	#byId = new SvelteMap<string, Transfer>();
+	#byMessage = new SvelteMap<string, string>();
+	#rates = new SvelteMap<string, number>();
+	#meter = new SpeedMeter();
 
-	constructor(private backend: Backend) {}
+	constructor(
+		private backend: Backend,
+		private now: () => number = () => performance.now()
+	) {}
 
 	list = $derived(
 		[...this.#byId.values()].sort((a, b) => (b.started_at ?? 0) - (a.started_at ?? 0))
@@ -233,22 +240,61 @@ export class TransfersStore {
 	}
 
 	byMessage(msgId: string): Transfer | undefined {
-		return [...this.#byId.values()].find((t) => t.message_id === msgId);
+		const id = this.#byMessage.get(msgId);
+		return id === undefined ? undefined : this.#byId.get(id);
+	}
+
+	/** Smoothed speed in bytes/s while a transfer runs, else null. */
+	rate(id: string): number | null {
+		return this.#rates.get(id) ?? null;
+	}
+
+	#put(t: Transfer): void {
+		this.#byId.set(t.id, t);
+		if (t.message_id && this.#byMessage.get(t.message_id) !== t.id)
+			this.#byMessage.set(t.message_id, t.id);
 	}
 
 	async load(): Promise<void> {
-		for (const t of await this.backend.activeTransfers()) this.#byId.set(t.id, t);
+		for (const t of await this.backend.activeTransfers()) this.#put(t);
+	}
+
+	/** Every transfer of one chat, finished ones included (file cards). */
+	async loadPeer(peerId: string): Promise<void> {
+		for (const t of await this.backend.peerTransfers(peerId)) this.#put(t);
 	}
 
 	/** Offers a local file to a peer. */
 	async send(peerId: string, path: string): Promise<Transfer> {
 		const t = await this.backend.sendFile(peerId, path);
-		this.#byId.set(t.id, t);
+		this.#put(t);
 		return t;
 	}
 
+	async accept(id: string, dir: string | null = null): Promise<void> {
+		this.#put(await this.backend.acceptFile(id, dir));
+	}
+
+	reject = (id: string) => this.backend.rejectFile(id);
+	pause = (id: string) => this.backend.pauseTransfer(id);
+	resume = (id: string) => this.backend.resumeTransfer(id);
+	cancel = (id: string) => this.backend.cancelTransfer(id);
+	open = (id: string) => this.backend.openTransfer(id);
+	reveal = (id: string) => this.backend.revealTransfer(id);
+	saveAs = (id: string, dest: string) => this.backend.saveTransferAs(id, dest);
+
 	handle(e: CoreEvent): void {
-		if (e.kind === 'transfer_updated') this.#byId.set(e.transfer.id, e.transfer);
+		if (e.kind !== 'transfer_updated') return;
+		const t = e.transfer;
+		this.#put(t);
+		if (t.state === 'active') {
+			const r = this.#meter.sample(t.id, t.bytes_done, this.now());
+			if (r === null) this.#rates.delete(t.id);
+			else this.#rates.set(t.id, r);
+		} else {
+			this.#meter.forget(t.id);
+			this.#rates.delete(t.id);
+		}
 	}
 }
 

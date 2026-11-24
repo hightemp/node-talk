@@ -1,0 +1,69 @@
+// What the file card buttons do (T-805). Native pickers are injected so
+// tests and the browser demo can stand in for the dialog plugin.
+import { t } from '#lib/i18n/index.ts';
+import type { Transfer } from '#lib/ipc/backend.ts';
+import type { TransfersStore } from '#lib/stores/index.svelte.ts';
+import { toasts } from '#lib/ui/index.ts';
+import type { FileAction } from './progress.ts';
+
+export interface FilePickers {
+	/** A folder to download into; null when cancelled. */
+	pickFolder?: () => Promise<string | null>;
+	/** A destination path for "save as"; null when cancelled. */
+	pickSavePath?: (suggested: string) => Promise<string | null>;
+}
+
+export type RunFileAction = (t: Transfer, action: FileAction) => Promise<void>;
+
+export function createFileActions(store: TransfersStore, pickers: FilePickers = {}): RunFileAction {
+	const fail = (e: unknown) =>
+		toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' });
+
+	return async (tr, action) => {
+		try {
+			switch (action) {
+				case 'accept':
+					return await store.accept(tr.id);
+				case 'accept_to': {
+					const dir = await pickers.pickFolder?.();
+					if (dir) await store.accept(tr.id, dir);
+					return;
+				}
+				case 'reject':
+					return await store.reject(tr.id);
+				case 'pause':
+					return await store.pause(tr.id);
+				case 'resume':
+					return await store.resume(tr.id);
+				case 'cancel':
+					return await store.cancel(tr.id);
+				case 'open':
+					return await store.open(tr.id);
+				case 'reveal':
+					return await store.reveal(tr.id);
+				case 'save_as': {
+					const dest = await pickers.pickSavePath?.(tr.file_name);
+					if (!dest) return;
+					await store.saveAs(tr.id, dest);
+					toasts.push({ message: t('files.saved'), kind: 'success' });
+					return;
+				}
+			}
+		} catch (e) {
+			fail(e);
+		}
+	};
+}
+
+/** Labels and icons of the actions, shared by the card and menus. */
+export const FILE_ACTION_UI = {
+	accept: { label: 'files.accept', icon: 'download' },
+	accept_to: { label: 'files.accept_to', icon: 'folder' },
+	reject: { label: 'files.reject', icon: 'close' },
+	pause: { label: 'files.pause', icon: 'pause' },
+	resume: { label: 'files.resume', icon: 'resume' },
+	cancel: { label: 'files.cancel', icon: 'close' },
+	open: { label: 'files.open', icon: 'external-link' },
+	reveal: { label: 'files.reveal', icon: 'folder-open' },
+	save_as: { label: 'files.save_as', icon: 'download' }
+} as const;

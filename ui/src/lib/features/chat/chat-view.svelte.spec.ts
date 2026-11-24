@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
-import { createMockBackend, makeMessage, makePeer, type MockBackend } from '#lib/ipc/mock.ts';
+import {
+	createMockBackend,
+	makeMessage,
+	makePeer,
+	makeTransfer,
+	type MockBackend
+} from '#lib/ipc/mock.ts';
 import { createStores, type Stores } from '#lib/stores/index.svelte.ts';
 import ChatView from './ChatView.svelte';
 
@@ -29,6 +35,41 @@ describe('ChatView', () => {
 					ts: NOW - 60,
 					direction: 'incoming',
 					body: 'Lunch at 1?'
+				}),
+				makeMessage({
+					id: 'f1',
+					peer_id: 'a',
+					ts: NOW - 50,
+					direction: 'incoming',
+					kind: 'file',
+					body: '📎 plan.pdf (2048 bytes)'
+				}),
+				makeMessage({
+					id: 'f2',
+					peer_id: 'a',
+					ts: NOW - 40,
+					direction: 'incoming',
+					kind: 'file',
+					body: '📎 photo.jpg (300 bytes)'
+				})
+			],
+			transfers: [
+				makeTransfer({
+					id: 'x1',
+					peer_id: 'a',
+					message_id: 'f1',
+					state: 'pending',
+					file_name: 'plan.pdf',
+					file_size: 2048
+				}),
+				makeTransfer({
+					id: 'x2',
+					peer_id: 'a',
+					message_id: 'f2',
+					state: 'done',
+					file_name: 'photo.jpg',
+					file_size: 300,
+					bytes_done: 300
 				})
 			],
 			drafts: [{ peer_id: 'o', body: 'saved draft', reply_to: null, updated_at: 0 }]
@@ -51,6 +92,35 @@ describe('ChatView', () => {
 		await expect.element(box).toHaveValue('');
 		expect(backend.calls.setTyping?.[0]).toEqual(['a', true]);
 		expect(backend.calls.saveDraft?.at(-1)).toEqual(['a', '', null]);
+	});
+
+	it('shows file cards with live state and their actions (T-805)', async () => {
+		const pickFolder = vi.fn(() => Promise.resolve('/picked'));
+		const pickSavePath = vi.fn((name: string) => Promise.resolve(`/saved/${name}`));
+		await view('a', { pickFolder, pickSavePath });
+		const offer = page.getByRole('group', { name: 'File plan.pdf, 2 kB' });
+		await expect.element(offer).toBeVisible();
+		await offer.getByRole('button', { name: 'Save to…' }).click();
+		await vi.waitFor(() => expect(backend.calls.acceptFile).toEqual([['x1', '/picked']]));
+		await expect.element(offer.getByRole('button', { name: 'Pause' })).toBeVisible();
+		backend.emit({
+			kind: 'transfer_updated',
+			transfer: { ...stores.transfers.get('x1')!, bytes_done: 1024 }
+		});
+		await expect.element(offer.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+
+		await page.getByText('photo.jpg').click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Show in folder' }).click();
+		expect(backend.calls.revealTransfer).toEqual([['x2']]);
+		await page.getByText('photo.jpg').click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Save as…' }).click();
+		await vi.waitFor(() =>
+			expect(backend.calls.saveTransferAs).toEqual([['x2', '/saved/photo.jpg']])
+		);
+		expect(pickSavePath).toHaveBeenCalledWith('photo.jpg');
+		await page.getByText('photo.jpg').click({ button: 'right' });
+		expect(page.getByRole('menuitem', { name: 'Copy text' }).query()).toBeNull();
+		await expect.element(page.getByRole('menuitem', { name: 'Copy file name' })).toBeVisible();
 	});
 
 	it('replies with a quote for v1 peers', async () => {
@@ -91,7 +161,9 @@ describe('ChatView', () => {
 			.element(page.getByRole('textbox', { name: 'Message to alice' }))
 			.toHaveValue('👍');
 		await page.getByRole('button', { name: 'Attach files' }).click();
-		await vi.waitFor(() => expect(stores.transfers.list).toHaveLength(2));
+		await vi.waitFor(() =>
+			expect(stores.transfers.list.filter((t) => t.direction === 'outgoing')).toHaveLength(2)
+		);
 	});
 
 	it('shows the header with presence, encryption and typing', async () => {

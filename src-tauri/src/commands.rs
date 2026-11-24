@@ -7,7 +7,7 @@ use nodetalk_core::model::{Draft, Event, Message, Transfer, Trust};
 use nodetalk_core::peers::PeerView;
 use serde::Serialize;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::State;
 
 type Result<T> = std::result::Result<T, ApiError>;
@@ -251,6 +251,19 @@ pub async fn active_transfers(state: State<'_, AppState>) -> Result<Vec<Transfer
     state.node.active_transfers().await
 }
 
+#[tauri::command]
+#[specta::specta]
+pub async fn peer_transfers(state: State<'_, AppState>, peer_id: String) -> Result<Vec<Transfer>> {
+    state.node.peer_transfers(&peer_id).await
+}
+
+/// Copies a finished file to a path picked in the native save dialog.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_transfer_as(state: State<'_, AppState>, id: String, dest: String) -> Result<()> {
+    state.node.save_transfer_as(&id, Path::new(&dest)).await
+}
+
 // ----------------------------------------------------------------- events
 
 #[tauri::command]
@@ -390,18 +403,8 @@ pub fn set_autostart(app: tauri::AppHandle<crate::AppRuntime>, enabled: bool) ->
 // --------------------------------------------------------------- external
 
 async fn transfer_path(state: &AppState, id: &str) -> Result<PathBuf> {
-    let t =
-        state.node.transfer(id).await?.ok_or_else(|| {
-            ApiError::new(ApiErrorKind::NotFound, format!("unknown transfer {id}"))
-        })?;
-    let path = PathBuf::from(&t.local_path);
-    if !path.exists() {
-        return Err(ApiError::new(
-            ApiErrorKind::NotFound,
-            format!("file is gone: {}", path.display()),
-        ));
-    }
-    Ok(path)
+    // Partial downloads are never opened; outgoing files are their source.
+    state.node.finished_file(id).await
 }
 
 /// Opens a transferred file with its default application. Only files of
@@ -667,6 +670,17 @@ mod tests {
         assert_eq!(err["kind"], "not_found");
         let err = invoke(&w, "reveal_transfer", serde_json::json!({ "id": "nope" })).unwrap_err();
         assert_eq!(err["kind"], "not_found");
+        let err = invoke(
+            &w,
+            "save_transfer_as",
+            serde_json::json!({ "id": "nope", "dest": dir.join("x").to_str() }),
+        )
+        .unwrap_err();
+        assert_eq!(err["kind"], "not_found");
+        assert_eq!(
+            invoke(&w, "peer_transfers", serde_json::json!({ "peerId": "x" })).unwrap(),
+            serde_json::json!([])
+        );
         invoke(
             &w,
             "open_url",

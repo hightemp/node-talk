@@ -1,7 +1,7 @@
 // The app's store instance. Inside Tauri it talks to the core; in a plain
 // browser (`pnpm dev:ui`) it runs on the in-memory demo backend.
 import { tauriBackend, type Backend } from '#lib/ipc/backend.ts';
-import { createMockBackend, makeMessage, makePeer } from '#lib/ipc/mock.ts';
+import { createMockBackend, makeMessage, makePeer, makeTransfer } from '#lib/ipc/mock.ts';
 import { createStores, type Stores } from './index.svelte.ts';
 
 export const isTauri = (): boolean =>
@@ -50,6 +50,29 @@ function demoBackend(): Backend {
 				status: 'read'
 			}),
 			makeMessage({
+				id: 'demo-f1',
+				peer_id: 'alice',
+				direction: 'incoming',
+				kind: 'file',
+				body: '📎 Q3 report.pdf',
+				ts: now - 500
+			}),
+			makeMessage({
+				id: 'demo-f2',
+				peer_id: 'alice',
+				kind: 'file',
+				body: '📎 holiday.mov',
+				ts: now - 300
+			}),
+			makeMessage({
+				id: 'demo-f3',
+				peer_id: 'alice',
+				direction: 'incoming',
+				kind: 'file',
+				body: '📎 photos.zip',
+				ts: now - 120
+			}),
+			makeMessage({
 				peer_id: 'alice',
 				direction: 'incoming',
 				body: 'Lunch at 1?',
@@ -60,6 +83,37 @@ function demoBackend(): Backend {
 				direction: 'incoming',
 				body: 'Привет 👋',
 				ts: now - 3600
+			})
+		],
+		transfers: [
+			makeTransfer({
+				id: 'demo-x1',
+				peer_id: 'alice',
+				message_id: 'demo-f1',
+				file_name: 'Q3 report.pdf',
+				mime: 'application/pdf',
+				file_size: 2_457_600,
+				bytes_done: 2_457_600,
+				state: 'done'
+			}),
+			makeTransfer({
+				id: 'demo-x2',
+				peer_id: 'alice',
+				message_id: 'demo-f2',
+				direction: 'outgoing',
+				file_name: 'holiday.mov',
+				file_size: 734_003_200,
+				bytes_done: 291_000_000,
+				state: 'paused'
+			}),
+			makeTransfer({
+				id: 'demo-x3',
+				peer_id: 'alice',
+				message_id: 'demo-f3',
+				file_name: 'photos.zip',
+				file_size: 48_234_496,
+				state: 'pending',
+				caption: 'From the weekend'
 			})
 		],
 		unread: { alice: 1 },

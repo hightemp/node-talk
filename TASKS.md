@@ -289,9 +289,14 @@ T-301 is done.
   Replies to v1 peers are sent with a `> name: quote` line (FR-C6).
   Emoji: a quick set of 40 (a searchable picker is backlog). Pasting
   files arrives with T-806._
-- [ ] **T-805 Files in chat** _(deps: T-802, T-510)_ — file card with
+- [x] **T-805 Files in chat** _(deps: T-802, T-510)_ — file card with
   progress, speed, ETA, pause/resume/cancel and accept/reject buttons.
   Open, show in folder, save as.
+  _Core: `peer_transfers` (history overlaid with live state),
+  `finished_file` (outgoing source or a finished download; partial files
+  are never opened) and `save_transfer_as`. Speed is smoothed in the UI
+  from progress events. "Save to…" accepts into a picked folder; the
+  message menu adds open/show/save as and "copy file name"._
 - [ ] **T-806 Drag & drop overlay** _(deps: T-805, T-609)_ — covers the
   whole window, "Drop files to send to <peer>", a hint when no peer is
   selected. Pre-send preview with caption.

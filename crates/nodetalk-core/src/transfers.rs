@@ -148,6 +148,7 @@ enum Cmd {
     Cancel(String, Reply<()>),
     Get(String, Reply<Option<Transfer>>),
     Active(Reply<Vec<Transfer>>),
+    ForPeer(String, Reply<Vec<Transfer>>),
 }
 
 enum Internal {
@@ -241,6 +242,32 @@ impl TransferService {
 
     pub async fn active(&self) -> Result<Vec<Transfer>, TransferError> {
         self.ask(Cmd::Active).await
+    }
+
+    /// Every transfer with a peer, oldest first, live state preferred.
+    pub async fn for_peer(&self, peer_id: &str) -> Result<Vec<Transfer>, TransferError> {
+        self.ask(|r| Cmd::ForPeer(peer_id.to_owned(), r)).await
+    }
+
+    /// The file on disk behind a transfer, for "open", "show in folder"
+    /// and "save as": the source of an outgoing one, or a finished
+    /// download. Anything else is `InvalidState`.
+    pub async fn finished_file(&self, id: &str) -> Result<PathBuf, TransferError> {
+        let t = self
+            .get(id)
+            .await?
+            .ok_or_else(|| TransferError::NotFound(id.to_owned()))?;
+        if t.direction == Direction::Incoming && t.state != TransferState::Done {
+            return Err(TransferError::InvalidState(id.to_owned()));
+        }
+        let path = PathBuf::from(&t.local_path);
+        if !path.is_file() {
+            return Err(TransferError::Source {
+                path,
+                reason: "file not found".into(),
+            });
+        }
+        Ok(path)
     }
 }
 
@@ -557,6 +584,32 @@ impl Actor {
                     .collect();
                 all.sort_by(|a, b| (a.started_at, &a.id).cmp(&(b.started_at, &b.id)));
                 let _ = r.send(Ok(all));
+            }
+            Cmd::ForPeer(peer_id, r) => {
+                let pid = peer_id.clone();
+                let result = self
+                    .store
+                    .call(move |c| repo::transfers::for_peer(c, &pid))
+                    .await
+                    .map_err(TransferError::from)
+                    .map(|mut rows| {
+                        for t in rows.iter_mut() {
+                            if let Some(live) = self.transfer(&t.id) {
+                                *t = live.clone();
+                            }
+                        }
+                        let live = self
+                            .outgoing
+                            .values()
+                            .map(|o| &o.t)
+                            .chain(self.incoming.values().map(|i| &i.t))
+                            .filter(|t| t.peer_id == peer_id && !rows.iter().any(|x| x.id == t.id))
+                            .cloned()
+                            .collect::<Vec<_>>();
+                        rows.extend(live);
+                        rows
+                    });
+                let _ = r.send(result);
             }
         }
     }

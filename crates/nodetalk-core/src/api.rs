@@ -541,6 +541,27 @@ impl NodeTalk {
         Ok(self.transfers.active().await?)
     }
 
+    /// Every transfer with a peer (chat file cards, T-805).
+    pub async fn peer_transfers(&self, peer_id: &str) -> Result<Vec<Transfer>, ApiError> {
+        Ok(self.transfers.for_peer(peer_id).await?)
+    }
+
+    /// The file behind a transfer, if it can be opened (see
+    /// [`TransferService::finished_file`]).
+    pub async fn finished_file(&self, id: &str) -> Result<PathBuf, ApiError> {
+        Ok(self.transfers.finished_file(id).await?)
+    }
+
+    /// Copies a finished file to `dest` ("Save as…").
+    pub async fn save_transfer_as(&self, id: &str, dest: &Path) -> Result<(), ApiError> {
+        let src = self.finished_file(id).await?;
+        let dest = dest.to_path_buf();
+        tokio::task::spawn_blocking(move || std::fs::copy(&src, &dest).map(|_| ()))
+            .await
+            .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?
+            .map_err(|e| ApiError::new(ApiErrorKind::Io, e))
+    }
+
     // ------------------------------------------------------------- events
 
     pub async fn events(&self, limit: u32) -> Result<Vec<Event>, ApiError> {

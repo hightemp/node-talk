@@ -6,6 +6,7 @@ mod support;
 use nodetalk_core::CoreEvent;
 use nodetalk_core::model::{Direction, MessageKind, Transfer, TransferState, Trust};
 use nodetalk_core::store::settings;
+use nodetalk_core::transfers::TransferError;
 use std::path::{Path, PathBuf};
 use support::node::{self, TestNode, connected_pair};
 
@@ -143,6 +144,28 @@ async fn accept_into_a_chosen_folder_and_reject() {
         t.id == sent.id && t.state == TransferState::Cancelled
     })
     .await;
+
+    // T-805: the chat lists every transfer with a peer, live ones included;
+    // only finished files can be opened or saved.
+    let listed = b.transfers.for_peer("a").await.unwrap();
+    assert_eq!(
+        listed.iter().map(|t| t.state).collect::<Vec<_>>(),
+        vec![TransferState::Done, TransferState::Cancelled]
+    );
+    assert_eq!(
+        b.transfers.finished_file(&done.id).await.unwrap(),
+        dest.join("x.bin")
+    );
+    assert!(matches!(
+        b.transfers.finished_file(&offer.id).await,
+        Err(TransferError::InvalidState(_))
+    ));
+    assert!(matches!(
+        b.transfers.finished_file("nope").await,
+        Err(TransferError::NotFound(_))
+    ));
+    // Outgoing files are "finished" from the start: they are the source.
+    assert_eq!(a.transfers.finished_file(&sent.id).await.unwrap(), src);
 }
 
 #[tokio::test]

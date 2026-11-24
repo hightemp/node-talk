@@ -177,5 +177,28 @@
 	"composer.over": {
 		"one": "{count} character over the limit",
 		"other": "{count} characters over the limit"
-	}
+	},
+	"files.waiting_accept": "Waiting for you to accept",
+	"files.waiting_peer": "Waiting for the peer to accept",
+	"files.paused": "Paused",
+	"files.received": "Received",
+	"files.sent": "Sent",
+	"files.failed": "Transfer failed",
+	"files.cancelled": "Cancelled",
+	"files.progress": "{done} of {total}",
+	"files.speed": "{speed}/s",
+	"files.eta": "{time} left",
+	"files.progress_label": "Transfer of {name}",
+	"files.accept": "Accept",
+	"files.accept_to": "Save to…",
+	"files.reject": "Decline",
+	"files.pause": "Pause",
+	"files.resume": "Resume",
+	"files.cancel": "Cancel transfer",
+	"files.open": "Open",
+	"files.reveal": "Show in folder",
+	"files.save_as": "Save as…",
+	"files.copy_name": "Copy file name",
+	"files.saved": "Saved",
+	"files.card": "File {name}, {size}"
 }
