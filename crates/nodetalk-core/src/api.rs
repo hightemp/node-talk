@@ -14,6 +14,7 @@ use crate::model::{
 use crate::net::SessionConfig;
 use crate::peers::{PeerError, PeerManager, PeerManagerConfig, PeerView, route_inbound};
 use crate::proto::v1::{Announce, Hello, PROTO_VERSION};
+use crate::proto::v2::StaticKeys;
 use crate::store::{Store, StoreError, repo, settings};
 use crate::transfers::{TransferError, TransferService};
 use crate::{Core, CoreConfig, CoreError, CoreEvent, CorePaths, VERSION};
@@ -160,6 +161,20 @@ impl From<CoreError> for ApiError {
     }
 }
 
+/// Capabilities advertised to v2 peers; grows as M9 features land.
+pub const CAPS: &[&str] = &["noise"];
+
+/// `platform` value of the hello (docs/PROTOCOL.md §9).
+fn platform_name() -> &'static str {
+    match std::env::consts::OS {
+        "macos" => "macos",
+        "windows" => "windows",
+        "android" => "android",
+        "ios" => "ios",
+        _ => "linux",
+    }
+}
+
 /// Settings that must not be changed through the generic setter.
 /// Largest clipboard paste accepted by [`NodeTalk::stage_file`] (32 MiB).
 pub const MAX_STAGED_BYTES: usize = 32 * 1024 * 1024;
@@ -223,6 +238,14 @@ impl NodeTalk {
             fingerprint: identity.fingerprint().to_owned(),
             nick: nick.clone(),
             app_version: Some(VERSION.to_owned()),
+            // Only features this build implements (docs/PROTOCOL.md §11).
+            caps: Some(CAPS.iter().map(|c| (*c).to_owned()).collect()),
+            platform: Some(platform_name().to_owned()),
+            ..Hello::default()
+        });
+        let keys = Arc::new(StaticKeys {
+            secret: identity.secret_bytes(),
+            public: *identity.public_key(),
         });
         let (discovery_tx, discovery_rx) = mpsc::channel(256);
         let (inbound_tx, inbound_rx) = mpsc::channel(512);
@@ -232,7 +255,10 @@ impl NodeTalk {
         let (peers, tcp_port) = PeerManager::start(
             PeerManagerConfig {
                 listen,
-                session: SessionConfig::default(),
+                session: SessionConfig {
+                    keys: Some(keys),
+                    ..SessionConfig::default()
+                },
                 peer_timeout_secs: timeout,
                 sweep_interval: Duration::from_secs(1),
             },

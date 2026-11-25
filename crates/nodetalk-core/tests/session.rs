@@ -18,6 +18,7 @@ fn hello(peer: &str) -> Hello {
         fingerprint: format!("fp-{peer}"),
         nick: format!("nick-{peer}"),
         app_version: Some("1.0.0".into()),
+        ..Hello::default()
     }
 }
 

@@ -569,6 +569,8 @@ impl Actor {
         let remote = session.remote().clone();
         let addr = session.peer_addr();
         let rid = remote.peer_id.clone();
+        // Verified Noise static key (v2), as stored: 64 hex chars.
+        let key = session.remote_key().map(hex::encode);
         if rid.is_empty() || rid == self.own_id() {
             session.sender().close(Some("self".into())).await;
             return Err(PeerError::Handshake(HandshakeError::Protocol(
@@ -581,6 +583,7 @@ impl Actor {
         }
         let now = self.clock.now_secs();
         let mut trust_request = None;
+        let mut upgraded = false;
         match self.peers.get_mut(&rid) {
             None => {
                 self.peers.insert(
@@ -594,6 +597,10 @@ impl Actor {
                         last_seen: Some(now),
                         created_at: now,
                         app_version: remote.app_version.clone(),
+                        pubkey: key.clone(),
+                        proto_max: if key.is_some() { 2 } else { 1 },
+                        caps: remote.caps.clone().unwrap_or_default(),
+                        platform: remote.platform.clone(),
                         ..Peer::default()
                     },
                 );
@@ -607,11 +614,33 @@ impl Actor {
                 trust_request = Some(TrustReason::New);
             }
             Some(p) => {
-                if p.fingerprint != remote.fingerprint && p.trust == Trust::Trusted {
+                let key_changed = match (&p.pubkey, &key) {
+                    // A bound key that differs (FR-I5): ask again. The new
+                    // key replaces the binding; trusting it re-trusts.
+                    (Some(bound), Some(new)) => bound != new,
+                    // v1 sessions are judged by the fingerprint, as in 0.1.x.
+                    (_, None) => p.fingerprint != remote.fingerprint,
+                    (None, Some(_)) => false,
+                };
+                if key.is_some() && p.pubkey.is_none() && p.trust == Trust::Trusted {
+                    // First v2 contact of a trusted v1 peer: bind (TOFU, FR-I6).
+                    upgraded = true;
+                }
+                if key_changed && p.trust == Trust::Trusted {
                     p.trust = Trust::Unknown;
                     trust_request = Some(TrustReason::KeyChanged);
                 } else if p.trust == Trust::Unknown {
                     trust_request = Some(TrustReason::New);
+                }
+                if let Some(k) = &key {
+                    p.pubkey = Some(k.clone());
+                    p.proto_max = p.proto_max.max(2);
+                }
+                if let Some(caps) = &remote.caps {
+                    p.caps.clone_from(caps);
+                }
+                if remote.platform.is_some() {
+                    p.platform.clone_from(&remote.platform);
                 }
                 p.fingerprint.clone_from(&remote.fingerprint);
                 if !remote.nick.is_empty() {
@@ -630,6 +659,10 @@ impl Actor {
         }
         if trust_request == Some(TrustReason::KeyChanged) {
             self.log(EventLevel::Warn, EventKind::KeyChanged, &rid, None)
+                .await;
+        }
+        if upgraded {
+            self.log(EventLevel::Info, EventKind::ProtoUpgraded, &rid, None)
                 .await;
         }
         self.persist(&rid).await;

@@ -37,6 +37,7 @@ tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 specta-typescript = "=0.0.15"
 socket2 = { version = "0.6", features = ["all"] }
 if-addrs = "0.15"
+snow = "0.10"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

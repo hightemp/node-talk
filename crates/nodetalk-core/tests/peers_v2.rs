@@ -1,0 +1,101 @@
+//! T-902: v2 sessions in the peer manager — keys are bound, a different
+//! key re-asks for trust, v1 peers keep working, chat runs encrypted.
+mod support;
+
+use nodetalk_core::CoreEvent;
+use nodetalk_core::model::{Peer, Trust};
+use nodetalk_core::peers::TrustReason;
+use nodetalk_core::proto::v2::StaticKeys;
+use std::sync::Arc;
+use support::node::{self, START_TS};
+use x25519_dalek::{PublicKey, StaticSecret};
+
+fn keys(seed: u8) -> Arc<StaticKeys> {
+    let secret = StaticSecret::from([seed; 32]);
+    Arc::new(StaticKeys {
+        secret: secret.to_bytes(),
+        public: PublicKey::from(&secret).to_bytes(),
+    })
+}
+
+#[tokio::test]
+async fn trusted_v1_peers_bind_their_key_on_the_first_v2_session() {
+    let (ka, kb) = (keys(1), keys(2));
+    let mut a = node::start_v2("a", &["b"], ka.clone()).await;
+    let mut b = node::start_v2("b", &["a"], kb.clone()).await;
+    a.discovery.send(b.announce()).await.unwrap();
+    // The upgrade is logged just before the peer update is published.
+    a.wait_for(|e| match e {
+        CoreEvent::EventLogged { event } if event.kind == "proto_upgraded" => Some(()),
+        _ => None,
+    })
+    .await;
+    let seen_by_a = a.wait_peer("b", |p| p.connected).await;
+    let seen_by_b = b.wait_peer("a", |p| p.connected).await;
+    assert_eq!(seen_by_a.peer.pubkey, Some(hex::encode(kb.public)));
+    assert_eq!(seen_by_a.peer.proto_max, 2);
+    assert_eq!(seen_by_a.peer.trust, Trust::Trusted, "TOFU keeps trust");
+    assert_eq!(seen_by_b.peer.pubkey, Some(hex::encode(ka.public)));
+    // Chat works over the encrypted session.
+    let sent = a.chat.send_text("b", "over noise").await.unwrap();
+    b.wait_for(|e| match e {
+        CoreEvent::MessageUpserted { message } if message.id == sent.id => Some(()),
+        _ => None,
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_different_key_for_a_bound_peer_asks_for_trust_again() {
+    let ka = keys(1);
+    let a = node::start_v2("a", &["b"], ka.clone()).await;
+    // b trusts a, but with another bound key.
+    let stale = Peer {
+        id: "a".into(),
+        fingerprint: "fp-a".into(),
+        nickname: "nick-a".into(),
+        trust: Trust::Trusted,
+        created_at: START_TS,
+        pubkey: Some(hex::encode(keys(9).public)),
+        proto_max: 2,
+        ..Peer::default()
+    };
+    let mut b = node::start_v2_seeded("b", &[], keys(2), vec![stale]).await;
+    a.discovery.send(b.announce()).await.unwrap();
+    b.wait_for(|e| match e {
+        CoreEvent::EventLogged { event } if event.kind == "key_changed" => Some(()),
+        _ => None,
+    })
+    .await;
+    let (peer, reason) = b
+        .wait_for(|e| match e {
+            CoreEvent::TrustRequested { peer, reason } if peer.peer.id == "a" => {
+                Some((peer.clone(), *reason))
+            }
+            _ => None,
+        })
+        .await;
+    assert_eq!(reason, TrustReason::KeyChanged);
+    assert_eq!(peer.peer.trust, Trust::Unknown);
+    assert_eq!(
+        peer.peer.pubkey,
+        Some(hex::encode(ka.public)),
+        "new key awaits trust"
+    );
+}
+
+#[tokio::test]
+async fn v1_peers_still_connect_to_a_v2_node() {
+    let mut a = node::start_v2("a", &["b"], keys(1)).await;
+    let mut b = node::start("b", &["a"]).await;
+    a.discovery.send(b.announce()).await.unwrap();
+    let seen = a.wait_peer("b", |p| p.connected).await;
+    assert_eq!(seen.peer.pubkey, None);
+    assert_eq!(seen.peer.proto_max, 1);
+    let sent = a.chat.send_text("b", "plain").await.unwrap();
+    b.wait_for(|e| match e {
+        CoreEvent::MessageUpserted { message } if message.id == sent.id => Some(()),
+        _ => None,
+    })
+    .await;
+}

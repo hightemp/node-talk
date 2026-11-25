@@ -62,8 +62,11 @@ async fn two_instances_trust_each_other_chat_and_share_a_file() {
     .await;
     a.set_trust(&b_id, Trust::Trusted).await.unwrap();
     b.set_trust(&a_id, Trust::Trusted).await.unwrap();
-    // v1 peers carry no public key, so there is no safety code yet.
-    assert_eq!(a.peer_safety_code(&b_id).await.unwrap(), None);
+    // Both speak v2 (T-902): a sees exactly the code b shows as its own.
+    assert_eq!(
+        a.peer_safety_code(&b_id).await.unwrap(),
+        Some(b.identity().safety_code.clone())
+    );
     assert!(a.peer_safety_code("nobody").await.is_err());
 
     let sent = a.send_text(&b_id, "hello via the facade").await.unwrap();

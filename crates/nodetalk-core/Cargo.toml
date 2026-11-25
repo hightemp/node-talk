@@ -31,6 +31,7 @@ sha2.workspace = true
 specta = { workspace = true, optional = true }
 socket2.workspace = true
 if-addrs.workspace = true
+snow.workspace = true
 
 [lints]
 workspace = true

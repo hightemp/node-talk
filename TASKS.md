@@ -457,10 +457,26 @@ T-301 is done.
   examples are tolerated by it, the safety-code and hex vectors match
   the fixtures. Noise handshake/record vectors with fixed keys come with
   T-902 (`tests/fixtures/v2/`)._
-- [ ] **T-902 Noise upgrade** _(deps: T-901, T-507)_ — `snow`,
+- [x] **T-902 Noise upgrade** _(deps: T-901, T-507)_ — `snow`,
   negotiation inside hello, XX handshake in `0x03` frames, `0x04` record
   layer with fragmentation, key check against hello and binding. Tests:
   v2↔v2, v2↔v1 (no upgrade), key substitution.
+  _`proto::v2` (prologue, `pk`, record layer), optional v2 fields on
+  `Hello` (omitted when unset, so v1 bytes are unchanged; malformed ones
+  read as absent), `SessionConfig.keys`; sessions offer/accept
+  `noise_xx`, run XX with the prologue over the exact hello bytes,
+  check the static key against `pk`, then seal frames into records
+  (a chunk header and its body share records). Peer manager: binds the
+  key on first v2 contact (`proto_upgraded` for trusted v1 peers),
+  a different bound key → untrusted + `key_changed` + trust prompt, the
+  new key replaces the binding; stores `caps`, `platform`,
+  `proto_max`. Hello advertises `caps:["noise"]` only. Tests: record
+  layer units, `session_v2` (v2↔v2 incl. a 1 MiB chunk, both fallbacks,
+  lying key, wire capture shows only records, tampered hello fails),
+  `peers_v2`, fixed-key vectors (`fixtures/v2/noise_xx.txt`); the real
+  0.1.9 (`interop_qt`) still interoperates both ways. Left for later:
+  v2 fields in the UDP announce (T-904), the "ask" TOFU policy and
+  downgrade rejection (T-903)._
 - [ ] **T-903 Key binding and downgrade** _(deps: T-902, T-508)_ — TOFU
   upgrade of trusted v1 peers (auto/ask), rejecting v1 when a key is
   known, `proto_upgraded`/`downgrade_rejected`/`key_changed` events.

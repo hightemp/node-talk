@@ -352,11 +352,18 @@ After the handshake each side checks the remote static key:
 2. If a key is already **bound** to that `peer_id` (PRD FR-I5), it must
    equal the bound key.
 
-A failed check closes the connection without `bye` and logs
-`key_changed`; for check 2 the peer becomes untrusted and the user is
-asked again with a warning. A trusted v1 peer seen with a key for the
-first time gets the key bound (trust on first use, FR-I6; policy in
-T-903) and `proto_upgraded` is logged.
+If check 1 fails the connection is closed without `bye`. Because XX
+ends with the initiator's message, an initiator that lied about its key
+only notices when the responder drops the connection.
+
+If check 2 fails the session is kept but locked: the peer becomes
+untrusted, `key_changed` is logged and the user is asked again with a
+warning. The new key replaces the binding, so trusting the peer again
+trusts the new key.
+
+A peer seen with a key for the first time gets it bound. If it was a
+trusted v1 peer, it stays trusted and `proto_upgraded` is logged (trust
+on first use, FR-I6; an "ask" policy comes with T-903).
 
 ### 10.4 Encrypted records
 
@@ -389,9 +396,10 @@ bytes, unchanged:
 00 00 00 0e 01 7b 22 74 79 70 65 22 3a 22 62 79 65 22 7d
 ```
 
-Noise handshake and record vectors with fixed keys live in
-`crates/nodetalk-core/tests/fixtures/v2/` (added with the
-implementation, T-902) and are checked by its tests.
+Handshake and record vectors with fixed static and ephemeral keys are in
+`crates/nodetalk-core/tests/fixtures/v2/noise_xx.txt` (hello and
+hello_ack bytes, prologue, the three XX messages, the first record in
+each direction), checked by `tests/noise_vectors.rs`.
 
 ## 11. Capabilities
 

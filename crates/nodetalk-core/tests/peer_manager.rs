@@ -48,6 +48,7 @@ async fn node(id: &str, fingerprint: &str) -> Node {
         fingerprint: fingerprint.into(),
         nick: format!("nick-{id}"),
         app_version: Some("1.0.0".into()),
+        ..Hello::default()
     });
     std::mem::forget(local); // keep the watch alive for the test's lifetime
     let (discovery, discovery_rx) = mpsc::channel(64);

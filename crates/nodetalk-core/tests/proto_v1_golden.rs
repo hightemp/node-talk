@@ -43,6 +43,7 @@ fn hello(nick: &str) -> Hello {
         fingerprint: FP.into(),
         nick: nick.into(),
         app_version: Some("0.1.9".into()),
+        ..Hello::default()
     }
 }
 

@@ -9,7 +9,7 @@ mod message;
 
 pub use discovery::{Announce, Datagram};
 pub use frame::{Frame, FrameCodec, FrameKind, MAX_FRAME_PAYLOAD};
-pub use message::{FileOffer, Hello, Message, TextAckStatus};
+pub use message::{FileOffer, Hello, Message, TextAckStatus, Upgrade};
 
 /// Protocol version number advertised by v1 peers.
 pub const PROTO_VERSION: u32 = 1;

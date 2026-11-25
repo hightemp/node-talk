@@ -14,8 +14,18 @@ fn default_chunk_size() -> u32 {
     65_536
 }
 
-/// `hello` / `hello_ack` payload.
+/// `upgrade` in a v2 hello (offered list) or hello_ack (chosen one).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Upgrade {
+    Offer(Vec<String>),
+    Accept(String),
+}
+
+/// `hello` / `hello_ack` payload. The optional v2 fields
+/// (docs/PROTOCOL.md §10.1) are omitted when unset, so a v1 hello is
+/// byte-identical to 0.1.9's.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hello {
     #[serde(default = "default_proto", deserialize_with = "lenient::u32")]
     pub proto: u32,
@@ -26,6 +36,37 @@ pub struct Hello {
     pub nick: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_version: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt_u32"
+    )]
+    pub proto_max: Option<u32>,
+    /// Static X25519 public key, base64.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt"
+    )]
+    pub pk: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt"
+    )]
+    pub upgrade: Option<Upgrade>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt"
+    )]
+    pub caps: Option<Vec<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt"
+    )]
+    pub platform: Option<String>,
 }
 
 /// `file_offer` payload.
@@ -152,6 +193,35 @@ mod tests {
     }
 
     #[test]
+    fn v2_hello_fields_are_optional_and_lenient() {
+        let v1 = parse(r#"{"type":"hello","peer_id":"p","proto":1}"#).unwrap();
+        let Message::Hello(h) = v1 else { panic!() };
+        assert_eq!(
+            (h.pk, h.upgrade, h.caps, h.proto_max),
+            (None, None, None, None)
+        );
+
+        let v2 = parse(
+            r#"{"type":"hello","peer_id":"p","proto":1,"proto_max":2.0,"pk":"k","upgrade":["noise_xx"],"caps":["md"],"platform":"linux"}"#,
+        )
+        .unwrap();
+        let Message::Hello(h) = v2 else { panic!() };
+        assert_eq!(h.proto_max, Some(2));
+        assert_eq!(h.upgrade, Some(Upgrade::Offer(vec!["noise_xx".into()])));
+        assert_eq!(h.caps, Some(vec!["md".into()]));
+
+        let ack = parse(r#"{"type":"hello_ack","peer_id":"p","upgrade":"noise_xx"}"#).unwrap();
+        let Message::HelloAck(h) = ack else { panic!() };
+        assert_eq!(h.upgrade, Some(Upgrade::Accept("noise_xx".into())));
+
+        // Broken extensions read as absent instead of failing the hello.
+        let odd = parse(r#"{"type":"hello","peer_id":"p","caps":"md","upgrade":7,"proto_max":-1}"#)
+            .unwrap();
+        let Message::Hello(h) = odd else { panic!() };
+        assert_eq!((h.caps, h.upgrade, h.proto_max), (None, None, None));
+    }
+
+    #[test]
     fn unknown_types_are_tolerated() {
         assert_eq!(
             parse(r#"{"type":"msg_edit","msg_id":"m","body":"x"}"#).unwrap(),
@@ -234,6 +304,7 @@ mod tests {
                 fingerprint: String::new(),
                 nick: String::new(),
                 app_version: None,
+                ..Hello::default()
             })
         );
         let m = parse(r#"{"type":"file_offer","xfer_id":"x","size":10}"#).unwrap();

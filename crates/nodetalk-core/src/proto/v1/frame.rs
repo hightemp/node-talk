@@ -33,6 +33,16 @@ impl FrameKind {
         }
     }
 
+    /// The kind byte on the wire.
+    pub fn byte(self) -> u8 {
+        self.to_byte()
+    }
+
+    /// Kind for a wire byte (v2 uses `0x03` and `0x04`).
+    pub fn of(byte: u8) -> Self {
+        Self::from_byte(byte)
+    }
+
     fn to_byte(self) -> u8 {
         match self {
             Self::Json => 0x01,

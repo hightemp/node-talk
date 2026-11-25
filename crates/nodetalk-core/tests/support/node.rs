@@ -9,6 +9,7 @@ use nodetalk_core::model::{Peer, Trust};
 use nodetalk_core::net::SessionConfig;
 use nodetalk_core::peers::{PeerManager, PeerManagerConfig, PeerView, route_inbound};
 use nodetalk_core::proto::v1::{Announce, Hello};
+use nodetalk_core::proto::v2::StaticKeys;
 use nodetalk_core::store::{Store, repo};
 use nodetalk_core::transfers::TransferService;
 use nodetalk_core::{Core, CoreConfig, CoreEvent, CorePaths};
@@ -46,8 +47,36 @@ pub async fn start(id: &str, trusted: &[&str]) -> TestNode {
     node
 }
 
+/// Starts a node that speaks v2 with the given static keys (T-902).
+pub async fn start_v2(id: &str, trusted: &[&str], keys: Arc<StaticKeys>) -> TestNode {
+    start_v2_seeded(id, trusted, keys, Vec::new()).await
+}
+
+/// Like [`start_v2`], with extra peer rows in the database.
+pub async fn start_v2_seeded(
+    id: &str,
+    trusted: &[&str],
+    keys: Arc<StaticKeys>,
+    seed: Vec<Peer>,
+) -> TestNode {
+    let dir = TempDir::new(&format!("nt-node2-{id}"));
+    let mut node = start_with(dir.path(), id, trusted, Some(keys), seed).await;
+    node._dir = Some(dir);
+    node
+}
+
 /// Starts (or restarts) a node whose data lives in `root`.
 pub async fn start_in(root: &Path, id: &str, trusted: &[&str]) -> TestNode {
+    start_with(root, id, trusted, None, Vec::new()).await
+}
+
+async fn start_with(
+    root: &Path,
+    id: &str,
+    trusted: &[&str],
+    keys: Option<Arc<StaticKeys>>,
+    seed: Vec<Peer>,
+) -> TestNode {
     let downloads = root.join("dl");
     let core = Core::start(
         CoreConfig::default(),
@@ -70,6 +99,12 @@ pub async fn start_in(root: &Path, id: &str, trusted: &[&str]) -> TestNode {
             .await
             .unwrap();
     }
+    for p in seed {
+        store
+            .call(move |c| repo::peers::insert_if_absent(c, &p))
+            .await
+            .unwrap();
+    }
     let fingerprint = format!("fp-{id}");
     let (local, local_rx) = watch::channel(Hello {
         proto: 1,
@@ -77,6 +112,7 @@ pub async fn start_in(root: &Path, id: &str, trusted: &[&str]) -> TestNode {
         fingerprint: fingerprint.clone(),
         nick: format!("nick-{id}"),
         app_version: Some("1.0.0".into()),
+        ..Hello::default()
     });
     let (discovery, discovery_rx) = mpsc::channel(64);
     let (inbound_tx, inbound_rx) = mpsc::channel(256);
@@ -86,6 +122,7 @@ pub async fn start_in(root: &Path, id: &str, trusted: &[&str]) -> TestNode {
         listen: SocketAddr::new(LOCALHOST, 0),
         session: SessionConfig {
             handshake_timeout: Duration::from_secs(2),
+            keys,
             ..SessionConfig::default()
         },
         peer_timeout_secs: 20,
