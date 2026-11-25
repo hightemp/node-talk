@@ -65,6 +65,8 @@
 	const onTab = (v: string) => (tab = v as PanelTab);
 	const setPinned = (on: boolean) => actions.setPinned(peer, on);
 	const setMuted = (on: boolean) => actions.setMuted(peer, on);
+	const setDowngrade = (on: boolean) =>
+		void stores.peers.setAllowDowngrade(peer.id, on).catch(() => {});
 	const run = (x: Transfer, a: Parameters<RunFileAction>[1]) => void onfile?.(x, a);
 
 	function onkeydown(e: KeyboardEvent): void {
@@ -157,6 +159,14 @@
 				<div class="section toggles">
 					<Switch label={t('peers.pin')} checked={peer.pinned} onchange={setPinned} />
 					<Switch label={t('peers.mute')} checked={peer.muted} onchange={setMuted} />
+					{#if peer.pubkey}
+						<Switch
+							label={t('panel.allow_downgrade')}
+							description={t('panel.allow_downgrade_hint')}
+							checked={peer.allow_downgrade}
+							onchange={setDowngrade}
+						/>
+					{/if}
 				</div>
 				<div class="section actions">
 					<Button size="sm" icon="edit" onclick={() => actions.rename(peer)}>

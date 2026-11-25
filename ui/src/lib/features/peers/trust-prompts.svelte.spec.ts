@@ -82,4 +82,13 @@ describe('TrustPrompts', () => {
 		await page.getByRole('button', { name: 'Open chat' }).click();
 		expect(onopenchat).toHaveBeenCalledWith('n');
 	});
+
+	it('has an "upgraded" variant asking to confirm the new key (T-903)', async () => {
+		await render(TrustPrompts, { peers: stores.peers });
+		backend.emit({ kind: 'trust_requested', peer: newcomer, reason: 'upgraded' });
+		const card = page.getByRole('article', { name: 'nina now uses encryption' });
+		await expect.element(card.getByText(/Compare the safety code once/)).toBeVisible();
+		await card.getByRole('button', { name: 'Trust new key' }).click();
+		expect(backend.calls.setTrust).toEqual([['n', 'trusted']]);
+	});
 });

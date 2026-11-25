@@ -97,6 +97,10 @@ export class PeersStore {
 		return this.backend.removePeer(id);
 	}
 
+	setAllowDowngrade(id: string, allow: boolean): Promise<void> {
+		return this.backend.setAllowDowngrade(id, allow);
+	}
+
 	safetyCode(id: string): Promise<string | null> {
 		return this.backend.peerSafetyCode(id);
 	}

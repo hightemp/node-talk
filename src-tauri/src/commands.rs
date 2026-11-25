@@ -97,6 +97,17 @@ pub async fn set_peer_flags(
     state.node.set_peer_flags(&peer_id, pinned, muted).await
 }
 
+/// Lets a peer known with a key connect without encryption (FR-I7).
+#[tauri::command]
+#[specta::specta]
+pub async fn set_allow_downgrade(
+    state: State<'_, AppState>,
+    peer_id: String,
+    allow: bool,
+) -> Result<()> {
+    state.node.set_allow_downgrade(&peer_id, allow).await
+}
+
 /// Forgets a peer with its history; files on disk stay.
 #[tauri::command]
 #[specta::specta]
@@ -666,6 +677,10 @@ mod tests {
             ),
             ("remove_peer", serde_json::json!({ "peerId": "x" })),
             ("peer_safety_code", serde_json::json!({ "peerId": "x" })),
+            (
+                "set_allow_downgrade",
+                serde_json::json!({ "peerId": "x", "allow": true }),
+            ),
         ] {
             let err = invoke(&w, cmd, body).unwrap_err();
             assert_eq!(err["kind"], "not_found", "{cmd}");

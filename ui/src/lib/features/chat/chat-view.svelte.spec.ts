@@ -258,4 +258,27 @@ describe('ChatView', () => {
 		await page.getByRole('button', { name: 'Shared files' }).click();
 		await expect.element(panel).not.toBeInTheDocument();
 	});
+
+	it('explains a refused downgrade and can allow it (T-903)', async () => {
+		backend.emit({
+			kind: 'peer_updated',
+			peer: { ...stores.peers.get('a')!, pubkey: 'k', proto_max: 2, downgrade_rejected: true }
+		});
+		await view('a');
+		const banner = page.getByRole('alert');
+		await expect
+			.element(banner.getByText('alice tried to connect without encryption'))
+			.toBeVisible();
+		await banner.getByRole('button', { name: 'Allow unencrypted connection' }).click();
+		expect(backend.calls.setAllowDowngrade).toEqual([['a', true]]);
+	});
+
+	it('shows the lock from the live session (T-903)', async () => {
+		backend.emit({
+			kind: 'peer_updated',
+			peer: { ...stores.peers.get('a')!, pubkey: 'k', proto_max: 2, encrypted: false }
+		});
+		await view('a');
+		await expect.element(page.getByRole('img', { name: 'Open connection' })).toBeVisible();
+	});
 });

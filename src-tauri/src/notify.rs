@@ -102,6 +102,7 @@ pub fn notice_for(
             title: match reason {
                 TrustReason::New => tr(locale, "notify.new_peer", &[]),
                 TrustReason::KeyChanged => tr(locale, "notify.key_changed", &[]),
+                TrustReason::Upgraded => tr(locale, "notify.peer_upgraded", &[]),
             },
             body: tr(
                 locale,
@@ -339,6 +340,8 @@ mod tests {
                 },
                 online: true,
                 connected: true,
+                encrypted: false,
+                downgrade_rejected: false,
             },
             reason: TrustReason::KeyChanged,
         };

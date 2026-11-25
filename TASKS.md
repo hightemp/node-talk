@@ -477,9 +477,23 @@ T-301 is done.
   0.1.9 (`interop_qt`) still interoperates both ways. Left for later:
   v2 fields in the UDP announce (T-904), the "ask" TOFU policy and
   downgrade rejection (T-903)._
-- [ ] **T-903 Key binding and downgrade** _(deps: T-902, T-508)_ — TOFU
+- [x] **T-903 Key binding and downgrade** _(deps: T-902, T-508)_ — TOFU
   upgrade of trusted v1 peers (auto/ask), rejecting v1 when a key is
   known, `proto_upgraded`/`downgrade_rejected`/`key_changed` events.
+  _Setting `trust.v1_upgrade` (`auto` default / `ask`): with `ask` a
+  trusted v1 peer's first key makes it untrusted and raises
+  `TrustRequested{reason:"upgraded"}`. A plain v1 session from or to a
+  peer with a bound key is refused with `bye{reason:"downgrade"}`
+  (incoming: before the `hello_ack`), logged once as
+  `downgrade_rejected`, backed off, and flagged on `PeerView`
+  (`downgrade_rejected`); `compat.reject_downgrade` turns the rule off
+  globally, `set_allow_downgrade` per peer (binding kept, session plain).
+  `PeerView.encrypted` reports the live session, so the lock follows it.
+  UI: "upgraded" trust card, chat banner with "Allow unencrypted
+  connection", a switch in the peer card, both policies in Settings →
+  Peers and trust. Tests: `peers_v2` (both downgrade directions, allow,
+  ask policy), command/notification coverage, UI specs; Qt 0.1.9 interop
+  still passes._
 - [ ] **T-904 Capabilities** _(deps: T-902)_ — `caps` exchange, stored in
   `peers.caps`, `peer_supports(cap)` API for the UI.
 - [ ] **T-905 Replies** _(deps: T-904, T-802)_ — `reply_to`, quote in the

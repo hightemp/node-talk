@@ -361,9 +361,10 @@ untrusted, `key_changed` is logged and the user is asked again with a
 warning. The new key replaces the binding, so trusting the peer again
 trusts the new key.
 
-A peer seen with a key for the first time gets it bound. If it was a
-trusted v1 peer, it stays trusted and `proto_upgraded` is logged (trust
-on first use, FR-I6; an "ask" policy comes with T-903).
+A peer seen with a key for the first time gets it bound and
+`proto_upgraded` is logged. A trusted v1 peer stays trusted (trust on
+first use, FR-I6) unless the setting `trust.v1_upgrade` is `ask`: then it
+becomes untrusted and the user confirms the safety code first.
 
 ### 10.4 Encrypted records
 
@@ -427,7 +428,10 @@ Readers ignore unknown caps, so new ones can be added freely.
 
 When a peer has a bound key, a session without the upgrade (a plain v1
 `hello`, or a v1 `hello_ack` to our upgrade) is refused: we send
-`bye{"reason":"downgrade"}`, close, and log `downgrade_rejected`. The
+`bye{"reason":"downgrade"}`, close, and log `downgrade_rejected` (once
+until a good session). The node waits with the usual reconnect backoff
+before dialling that peer again, and the UI says why the peer is not
+connected. The
 user can allow it per peer (`peers.allow_downgrade`, PRD FR-I7), for
 example after the peer went back to 0.1.x. The setting
 `compat.reject_downgrade` (default on) controls the rule globally.

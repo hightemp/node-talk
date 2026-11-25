@@ -192,6 +192,8 @@ mod tests {
                 },
                 online: true,
                 connected: true,
+                encrypted: false,
+                downgrade_rejected: false,
             },
             reason: TrustReason::New,
         };

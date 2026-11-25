@@ -3,6 +3,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { open as openDialog } from '@tauri-apps/plugin-dialog';
 	import { call, commands } from '#lib/ipc/index.ts';
+	import { t } from '#lib/i18n/index.ts';
 	import type { Message, PeerView } from '#lib/ipc/backend.ts';
 	import type { Stores } from '#lib/stores/index.svelte.ts';
 	import { isTauri } from '#lib/stores/app.ts';
@@ -20,7 +21,7 @@
 		type FilePickers
 	} from '#lib/features/transfers/actions.ts';
 	import SendFilesDialog from '#lib/features/transfers/SendFilesDialog.svelte';
-	import { toasts } from '#lib/ui/index.ts';
+	import { Banner, Button, toasts } from '#lib/ui/index.ts';
 	import ChatSearch from '#lib/features/search/ChatSearch.svelte';
 	import PeerPanel from '#lib/features/peers/PeerPanel.svelte';
 	import type { PanelTab } from '#lib/features/peers/panel.ts';
@@ -114,14 +115,21 @@
 			toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' })
 		);
 
+	const allowDowngrade = () =>
+		void stores.peers
+			.setAllowDowngrade(peer.id, true)
+			.catch((e: unknown) =>
+				toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' })
+			);
+
 	/** Loads history up to the message, then lets the timeline scroll. */
 	async function jumpTo(msgId: string): Promise<void> {
 		const found = await stores.chats.reveal(peer.id, msgId).catch(() => false);
 		if (found) hit = { id: msgId };
 	}
 
-	function onresult(m: { id: string } | null, t: string[]): void {
-		terms = t;
+	function onresult(m: { id: string } | null, found: string[]): void {
+		terms = found;
 		if (m) void jumpTo(m.id);
 		else hit = null;
 	}
@@ -178,6 +186,21 @@
 			onfiles={() => togglePanel('files')}
 			panel={panel ? panelTab : null}
 		/>
+		{#if peer.downgrade_rejected}
+			<div class="notice">
+				<Banner
+					kind="warning"
+					title={t('chat.downgrade_title', { name: peer.display_name || peer.nickname })}
+					description={t('chat.downgrade_hint')}
+				>
+					{#snippet actions()}
+						<Button size="sm" onclick={allowDowngrade}>
+							{t('chat.downgrade_allow')}
+						</Button>
+					{/snippet}
+				</Banner>
+			</div>
+		{/if}
 		{#if searchOpen}
 			<ChatSearch
 				bind:this={searchBar}
@@ -265,6 +288,9 @@
 	.narrow .side {
 		inline-size: 100%;
 		box-shadow: none;
+	}
+	.notice {
+		padding: var(--space-2) var(--space-3) 0;
 	}
 	.chat {
 		flex: 1;

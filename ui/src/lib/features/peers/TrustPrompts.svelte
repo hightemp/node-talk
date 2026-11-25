@@ -33,7 +33,9 @@
 			{@const title =
 				reason === 'key_changed'
 					? t('trust.key_changed_title', { name: name(peer) })
-					: t('trust.new_title', { name: name(peer) })}
+					: reason === 'upgraded'
+						? t('trust.upgraded_title', { name: name(peer) })
+						: t('trust.new_title', { name: name(peer) })}
 			{@const address = peerAddress(peer)}
 			<article
 				class="card"
@@ -54,7 +56,11 @@
 					{/if}
 				</header>
 				<p class="hint" role={reason === 'key_changed' ? 'alert' : undefined}>
-					{reason === 'key_changed' ? t('trust.key_changed_hint') : t('trust.new_hint')}
+					{reason === 'key_changed'
+						? t('trust.key_changed_hint')
+						: reason === 'upgraded'
+							? t('trust.upgraded_hint')
+							: t('trust.new_hint')}
 				</p>
 				<dl>
 					{#if peer.nickname !== name(peer)}
@@ -86,7 +92,7 @@
 						{t('trust.reject')}
 					</Button>
 					<Button variant="primary" size="sm" onclick={() => decide(peer.id, 'trusted')}>
-						{reason === 'key_changed' ? t('trust.accept_new_key') : t('trust.accept')}
+						{reason === 'new' ? t('trust.accept') : t('trust.accept_new_key')}
 					</Button>
 				</div>
 			</article>

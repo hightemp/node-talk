@@ -482,5 +482,18 @@
 	},
 	"chat.select_all": "Select all",
 	"chat.copy_transcript": "Copy",
-	"chat.cancel_select": "Cancel selection"
+	"chat.cancel_select": "Cancel selection",
+	"notify.peer_upgraded": "Peer now uses encryption",
+	"panel.allow_downgrade": "Allow unencrypted connections",
+	"panel.allow_downgrade_hint": "Only if this peer went back to NodeTalk 0.1.x. Otherwise someone may be posing as them.",
+	"chat.downgrade_title": "{name} tried to connect without encryption",
+	"chat.downgrade_hint": "This peer used encryption before, so the connection was refused. Allow it only if they went back to NodeTalk 0.1.x.",
+	"chat.downgrade_allow": "Allow unencrypted connection",
+	"trust.upgraded_title": "{name} now uses encryption",
+	"trust.upgraded_hint": "This peer has a new key. Compare the safety code once to make sure it is theirs, then trust it again.",
+	"settings.v1_upgrade": "When a trusted 0.1.x peer starts using encryption",
+	"settings.v1_upgrade_auto": "Keep trusting it",
+	"settings.v1_upgrade_ask": "Ask me to confirm the safety code",
+	"settings.reject_downgrade": "Refuse unencrypted connections from peers that used encryption before",
+	"settings.reject_downgrade_hint": "Protects against someone posing as a known peer. Individual peers can be allowed in their info panel."
 }

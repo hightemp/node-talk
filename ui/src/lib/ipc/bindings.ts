@@ -20,6 +20,8 @@ export const commands = {
 	renamePeer: (peerId: string, name: string | null, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("rename_peer", { peerId, name }, options)),
 	/**  Pin to the top of the list / mute notifications (T-801). */
 	setPeerFlags: (peerId: string, pinned: boolean, muted: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_peer_flags", { peerId, pinned, muted }, options)),
+	/**  Lets a peer known with a key connect without encryption (FR-I7). */
+	setAllowDowngrade: (peerId: string, allow: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_allow_downgrade", { peerId, allow }, options)),
 	/**  Forgets a peer with its history; files on disk stay. */
 	removePeer: (peerId: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("remove_peer", { peerId }, options)),
 	/**  The peer's safety code, `null` while its key is unknown (v1 peers). */
@@ -315,6 +317,14 @@ export type PeerView_Deserialize = {
 	online: boolean,
 	/**  Has a live TCP session. */
 	connected: boolean,
+	/**  The live session is encrypted (v2). False while disconnected. */
+	encrypted: boolean,
+	/**
+	 *  The last connection was refused because the peer, known with a
+	 *  key, came back without encryption (FR-I7); cleared by a good
+	 *  session or by allowing downgrades.
+	 */
+	downgrade_rejected: boolean,
 } & Peer_Deserialize;
 
 /**  A peer as shown to the UI: stored data plus live state. */
@@ -323,6 +333,14 @@ export type PeerView_Serialize = {
 	online: boolean,
 	/**  Has a live TCP session. */
 	connected: boolean,
+	/**  The live session is encrypted (v2). False while disconnected. */
+	encrypted: boolean,
+	/**
+	 *  The last connection was refused because the peer, known with a
+	 *  key, came back without encryption (FR-I7); cleared by a good
+	 *  session or by allowing downgrades.
+	 */
+	downgrade_rejected: boolean,
 } & Peer_Serialize;
 
 export type Peer_Deserialize = {
@@ -428,7 +446,9 @@ export type Transfer_Serialize = {
 /**  Local trust decision about a peer. */
 export type Trust = "unknown" | "trusted" | "blocked";
 
-export type TrustReason = "new" | "key_changed";
+export type TrustReason = "new" | "key_changed" | 
+/**  A trusted v1 peer now uses a key, and the policy is "ask". */
+"upgraded";
 
 /**  Unread messages of one peer. */
 export type UnreadCount = {

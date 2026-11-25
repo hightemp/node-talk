@@ -98,7 +98,7 @@
 			'tcp_port',
 			'peer_timeout'
 		],
-		peers: ['trusted', 'blocked'],
+		peers: ['trusted', 'blocked', 'v1_upgrade', 'reject_downgrade'],
 		language: ['language'],
 		about: ['version']
 	};
@@ -223,6 +223,7 @@
 		return opts;
 	});
 	const setSendKey = (v: string) => save('chat.send_key', v);
+	const setV1Upgrade = (v: string) => save('trust.v1_upgrade', v);
 	const setTtl = (v: string) => save('chat.queue_ttl_secs', v);
 
 	// -------------------------------------------------------------- files
@@ -732,6 +733,29 @@
 									</div>
 								{/if}
 							{/each}
+							{#if show('v1_upgrade')}
+								<div class="row" data-row="v1_upgrade">
+									<RadioGroup
+										label={t('settings.v1_upgrade')}
+										options={[
+											{ value: 'auto', label: t('settings.v1_upgrade_auto') },
+											{ value: 'ask', label: t('settings.v1_upgrade_ask') }
+										]}
+										value={store.get('trust.v1_upgrade')}
+										onchange={setV1Upgrade}
+									/>
+								</div>
+							{/if}
+							{#if show('reject_downgrade')}
+								<div class="row" data-row="reject_downgrade">
+									<Switch
+										label={t('settings.reject_downgrade')}
+										description={t('settings.reject_downgrade_hint')}
+										checked={store.flag('compat.reject_downgrade')}
+										onchange={flag('compat.reject_downgrade')}
+									/>
+								</div>
+							{/if}
 						{:else if s.id === 'language'}
 							{#if show('language')}
 								<div class="row narrow" data-row="language">

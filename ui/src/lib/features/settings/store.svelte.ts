@@ -26,7 +26,9 @@ export const DEFAULTS = {
 	'net.tcp_port': '0',
 	'net.peer_timeout': '20',
 	'i18n.language': 'en',
-	'ui.titlebar': 'auto'
+	'ui.titlebar': 'auto',
+	'trust.v1_upgrade': 'auto',
+	'compat.reject_downgrade': '1'
 } as const;
 
 export type SettingKey = keyof typeof DEFAULTS;

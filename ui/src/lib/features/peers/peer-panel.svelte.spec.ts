@@ -148,4 +148,10 @@ describe('PeerPanel', () => {
 		expect(actions.setTrust).toHaveBeenCalledWith(legacy, 'trusted');
 		st.stop();
 	});
+
+	it('lets a keyed peer downgrade on request (T-903)', async () => {
+		await view();
+		await page.getByRole('switch', { name: 'Allow unencrypted connections' }).click();
+		expect(backend.calls.setAllowDowngrade).toEqual([['a', true]]);
+	});
 });

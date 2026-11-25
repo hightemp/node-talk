@@ -5,7 +5,7 @@
 	import { Icon } from '#lib/icons/index.ts';
 	import type { PeerView } from '#lib/ipc/backend.ts';
 	import { Avatar, IconButton, Menu, Tooltip, type MenuEntry } from '#lib/ui/index.ts';
-	import { relativeTime } from '#lib/features/peers/peers.ts';
+	import { isEncrypted, relativeTime } from '#lib/features/peers/peers.ts';
 
 	interface Props {
 		peer: PeerView;
@@ -36,7 +36,7 @@
 	}: Props = $props();
 
 	const name = $derived(peer.display_name || peer.nickname);
-	const encrypted = $derived(peer.proto_max >= 2 && !!peer.pubkey);
+	const encrypted = $derived(isEncrypted(peer));
 	const status = $derived(
 		typing
 			? t('chat.typing')

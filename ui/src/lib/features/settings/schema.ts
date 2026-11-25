@@ -84,6 +84,12 @@ export const ROWS: RowDef[] = [
 	row('network', 'peer_timeout', 'settings.peer_timeout', ['offline', 'seconds']),
 	row('peers', 'trusted', 'settings.trusted_peers', ['trust', 'revoke']),
 	row('peers', 'blocked', 'settings.blocked_peers', ['block', 'unblock']),
+	row('peers', 'v1_upgrade', 'settings.v1_upgrade', ['encryption', 'key', 'tofu', 'upgrade']),
+	row('peers', 'reject_downgrade', 'settings.reject_downgrade', [
+		'encryption',
+		'downgrade',
+		'v1'
+	]),
 	row('language', 'language', 'settings.language', ['locale', 'english', 'russian']),
 	row('about', 'version', 'settings.version', ['about', 'build'])
 ];

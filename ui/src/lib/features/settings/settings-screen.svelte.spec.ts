@@ -166,4 +166,12 @@ describe('SettingsScreen', () => {
 		scrolled.mockRestore();
 		st.stop();
 	});
+
+	it('saves the key upgrade policy and the downgrade rule (T-903)', async () => {
+		await view();
+		await page.getByRole('radio', { name: 'Ask me to confirm the safety code' }).click();
+		expect(api.values.get('trust.v1_upgrade')).toBe('ask');
+		await page.getByRole('switch', { name: /Refuse unencrypted connections/ }).click();
+		expect(api.values.get('compat.reject_downgrade')).toBe('0');
+	});
 });

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { makePeer } from '#lib/ipc/mock.ts';
 import {
 	filterPeers,
+	isEncrypted,
 	peerAddress,
 	peerMenu,
 	presenceLines,
@@ -161,5 +162,17 @@ describe('safetyRows', () => {
 	it('groups the code by three', () => {
 		expect(safetyRows('1 2 3 4 5 6 7')).toEqual(['1 2 3', '4 5 6', '7']);
 		expect(safetyRows(' ')).toEqual([]);
+	});
+});
+
+describe('isEncrypted', () => {
+	it('follows the live session, else the bound key', () => {
+		const keyed = { pubkey: 'k', proto_max: 2 };
+		expect(isEncrypted({ ...keyed, connected: true, encrypted: true })).toBe(true);
+		expect(isEncrypted({ ...keyed, connected: true, encrypted: false })).toBe(false);
+		expect(isEncrypted({ ...keyed, connected: false, encrypted: false })).toBe(true);
+		expect(
+			isEncrypted({ pubkey: null, proto_max: 1, connected: false, encrypted: false })
+		).toBe(false);
 	});
 });

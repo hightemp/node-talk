@@ -13,7 +13,7 @@ use crate::net::{
     SessionEvent, SessionSender,
 };
 use crate::proto::v1::{Announce, Hello, Message};
-use crate::store::{Store, StoreError, repo};
+use crate::store::{Store, StoreError, repo, settings};
 use crate::{Core, CoreEvent};
 use bytes::Bytes;
 use serde::Serialize;
@@ -42,6 +42,12 @@ pub struct PeerView {
     pub online: bool,
     /// Has a live TCP session.
     pub connected: bool,
+    /// The live session is encrypted (v2). False while disconnected.
+    pub encrypted: bool,
+    /// The last connection was refused because the peer, known with a
+    /// key, came back without encryption (FR-I7); cleared by a good
+    /// session or by allowing downgrades.
+    pub downgrade_rejected: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -50,6 +56,8 @@ pub struct PeerView {
 pub enum TrustReason {
     New,
     KeyChanged,
+    /// A trusted v1 peer now uses a key, and the policy is "ask".
+    Upgraded,
 }
 
 /// Traffic from trusted peers for the chat / transfer services.
@@ -88,6 +96,7 @@ enum Cmd {
     SetTrust(String, Trust, Reply<Result<(), PeerError>>),
     Rename(String, Option<String>, Reply<Result<(), PeerError>>),
     SetFlags(String, bool, bool, Reply<Result<(), PeerError>>),
+    AllowDowngrade(String, bool, Reply<Result<(), PeerError>>),
     Remove(String, Reply<Result<(), PeerError>>),
     Sender(String, Reply<Option<SessionSender>>),
     ConnectManual(SocketAddr, Reply<Result<PeerView, PeerError>>),
@@ -186,6 +195,7 @@ impl PeerManager {
             peers,
             sessions: HashMap::new(),
             connecting: HashSet::new(),
+            downgraded: HashSet::new(),
             backoff: HashMap::new(),
             next_sid: 0,
             registry: registry.clone(),
@@ -225,6 +235,12 @@ impl PeerManager {
     }
 
     /// Pins a peer to the top of the list and/or mutes its notifications.
+    /// Lets a peer with a bound key connect without encryption (FR-I7).
+    pub async fn set_allow_downgrade(&self, id: &str, allow: bool) -> Result<(), PeerError> {
+        self.ask(|r| Cmd::AllowDowngrade(id.to_owned(), allow, r))
+            .await?
+    }
+
     pub async fn set_flags(&self, id: &str, pinned: bool, muted: bool) -> Result<(), PeerError> {
         self.ask(|r| Cmd::SetFlags(id.to_owned(), pinned, muted, r))
             .await?
@@ -276,6 +292,7 @@ async fn accept_loop(
 struct Live {
     sid: u64,
     sender: SessionSender,
+    encrypted: bool,
     /// SessionUp was delivered to the services.
     up: bool,
 }
@@ -292,6 +309,8 @@ struct Actor {
     presence: Presence,
     sessions: HashMap<String, Live>,
     connecting: HashSet<String>,
+    /// Peers whose last connection was refused as a downgrade.
+    downgraded: HashSet<String>,
     backoff: HashMap<String, (Backoff, i64)>,
     next_sid: u64,
     registry: SessionRegistry,
@@ -329,11 +348,14 @@ impl Actor {
 
     fn view(&self, id: &str) -> Option<PeerView> {
         self.peers.get(id).map(|p| {
-            let connected = self.sessions.contains_key(id);
+            let live = self.sessions.get(id);
+            let connected = live.is_some();
             PeerView {
                 peer: p.clone(),
                 online: connected || self.presence.is_online(id),
                 connected,
+                encrypted: live.is_some_and(|l| l.encrypted),
+                downgrade_rejected: self.downgraded.contains(id),
             }
         })
     }
@@ -406,6 +428,23 @@ impl Actor {
                 };
                 let _ = r.send(result);
             }
+            Cmd::AllowDowngrade(id, allow, r) => {
+                let result = match self.peers.get_mut(&id) {
+                    Some(p) => {
+                        p.allow_downgrade = allow;
+                        self.persist(&id).await;
+                        if allow {
+                            // Try again now instead of waiting for the backoff.
+                            self.downgraded.remove(&id);
+                            self.backoff.remove(&id);
+                        }
+                        self.publish(&id);
+                        Ok(())
+                    }
+                    None => Err(PeerError::NotFound(id)),
+                };
+                let _ = r.send(result);
+            }
             Cmd::Remove(id, r) => {
                 let result = self.remove(&id).await;
                 let _ = r.send(result);
@@ -415,6 +454,40 @@ impl Actor {
             }
             Cmd::ConnectManual(addr, r) => self.spawn_connect(addr, None, Some(r)),
         }
+    }
+
+    /// A plain v1 session from a peer known with a key is refused unless
+    /// downgrades are allowed for it or globally (FR-I7, PROTOCOL.md §12).
+    async fn refuses_downgrade(&self, id: &str) -> bool {
+        let Some(p) = self.peers.get(id).filter(|p| p.pubkey.is_some()) else {
+            return false;
+        };
+        if p.allow_downgrade {
+            return false;
+        }
+        self.store
+            .call(|c| settings::get(c, &settings::COMPAT_REJECT_DOWNGRADE))
+            .await
+            .unwrap_or(true)
+    }
+
+    /// Records a refused downgrade: event, UI flag, and a backoff so the
+    /// peer is not redialled every announce.
+    async fn note_downgrade(&mut self, id: &str) {
+        self.connecting.remove(id);
+        let first = self.downgraded.insert(id.to_owned());
+        let now = self.clock.now_secs();
+        let entry = self
+            .backoff
+            .entry(id.to_owned())
+            .or_insert_with(|| (Backoff::default(), now));
+        let delay = entry.0.next_delay().as_secs();
+        entry.1 = now + i64::try_from(delay).unwrap_or(i64::MAX);
+        if first {
+            self.log(EventLevel::Warn, EventKind::DowngradeRejected, id, None)
+                .await;
+        }
+        self.publish(id);
     }
 
     async fn set_trust(&mut self, id: &str, trust: Trust) -> Result<(), PeerError> {
@@ -528,6 +601,11 @@ impl Actor {
                     pending.reject("blocked").await;
                     return;
                 }
+                if !pending.will_encrypt() && self.refuses_downgrade(&remote.peer_id).await {
+                    pending.reject("downgrade").await;
+                    self.note_downgrade(&remote.peer_id).await;
+                    return;
+                }
                 let local = self.local.borrow().clone();
                 match pending.accept(local).await {
                     Ok(session) => {
@@ -577,10 +655,24 @@ impl Actor {
                 "connected to self".into(),
             )));
         }
+        if key.is_none() && self.refuses_downgrade(&rid).await {
+            session.sender().close(Some("downgrade".into())).await;
+            self.note_downgrade(&rid).await;
+            return Err(PeerError::Handshake(HandshakeError::Rejected(Some(
+                "downgrade".into(),
+            ))));
+        }
         self.connecting.remove(&rid);
+        self.downgraded.remove(&rid);
         if let Some(b) = self.backoff.get_mut(&rid) {
             b.0.reset();
         }
+        let ask_upgrade = key.is_some()
+            && self
+                .store
+                .call(|c| settings::get(c, &settings::TRUST_V1_UPGRADE))
+                .await
+                .is_ok_and(|v| v == "ask");
         let now = self.clock.now_secs();
         let mut trust_request = None;
         let mut upgraded = false;
@@ -629,6 +721,10 @@ impl Actor {
                 if key_changed && p.trust == Trust::Trusted {
                     p.trust = Trust::Unknown;
                     trust_request = Some(TrustReason::KeyChanged);
+                } else if upgraded && ask_upgrade {
+                    // Policy "ask": the new key needs a fresh decision.
+                    p.trust = Trust::Unknown;
+                    trust_request = Some(TrustReason::Upgraded);
                 } else if p.trust == Trust::Unknown {
                     trust_request = Some(TrustReason::New);
                 }
@@ -685,6 +781,7 @@ impl Actor {
         }
         self.next_sid += 1;
         let sid = self.next_sid;
+        let encrypted = session.is_encrypted();
         let (_, _, sender, mut events) = session.into_parts();
         let internal = self.internal.clone();
         let peer_id = rid.clone();
@@ -703,7 +800,15 @@ impl Actor {
         if up {
             self.registry.insert(&rid, sender.clone());
         }
-        self.sessions.insert(rid.clone(), Live { sid, sender, up });
+        self.sessions.insert(
+            rid.clone(),
+            Live {
+                sid,
+                sender,
+                encrypted,
+                up,
+            },
+        );
         if up {
             self.deliver(&rid, InboundEvent::SessionUp).await;
         }

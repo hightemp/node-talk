@@ -149,3 +149,14 @@ export function safetyRows(code: string, perRow = 3): string[] {
 		rows.push(groups.slice(i, i + perRow).join(' '));
 	return rows;
 }
+
+/**
+ * Whether chatting with the peer is encrypted: the live session when
+ * connected (a peer allowed to downgrade talks plain v1), else whether a
+ * key is bound (the next session will be v2).
+ */
+export function isEncrypted(
+	p: Pick<PeerView, 'connected' | 'encrypted' | 'pubkey' | 'proto_max'>
+): boolean {
+	return p.connected ? p.encrypted : p.proto_max >= 2 && !!p.pubkey;
+}

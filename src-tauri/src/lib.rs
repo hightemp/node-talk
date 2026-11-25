@@ -36,6 +36,7 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::set_trust,
             commands::rename_peer,
             commands::set_peer_flags,
+            commands::set_allow_downgrade,
             commands::remove_peer,
             commands::peer_safety_code,
             commands::connect_manual,

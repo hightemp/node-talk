@@ -109,6 +109,9 @@ keys! {
     // Compatibility (1.0, PRD §5.10)
     COMPAT_V1_ENABLED: bool = "compat.v1_enabled", true;
     COMPAT_REJECT_DOWNGRADE: bool = "compat.reject_downgrade", true;
+    /// A trusted v1 peer first seen with a v2 key: `"auto"` binds it and
+    /// keeps trust (TOFU), `"ask"` asks the user again (FR-I6).
+    TRUST_V1_UPGRADE: String = "trust.v1_upgrade", "auto".to_owned();
 }
 
 fn default_display_name() -> String {
@@ -158,6 +161,10 @@ pub fn validate(key: &str, value: &str) -> Result<(), String> {
         k if k == MULTICAST_GROUP.name => match value.parse::<std::net::Ipv4Addr>() {
             Ok(ip) if ip.is_multicast() => Ok(()),
             _ => Err("expected an IPv4 multicast address (224.0.0.0 to 239.255.255.255)".into()),
+        },
+        k if k == TRUST_V1_UPGRADE.name => match value {
+            "auto" | "ask" => Ok(()),
+            _ => Err("expected auto or ask".into()),
         },
         k if k == UI_TITLEBAR.name => match value {
             "auto" | "custom" | "system" => Ok(()),
@@ -223,6 +230,8 @@ mod tests {
         assert!(validate(UI_TITLEBAR.name, "system").is_ok());
         assert!(validate(UI_TITLEBAR.name, "fancy").is_err());
         assert!(validate(CHAT_QUEUE_TTL_SECS.name, "0").is_ok());
+        assert!(validate(TRUST_V1_UPGRADE.name, "ask").is_ok());
+        assert!(validate(TRUST_V1_UPGRADE.name, "never").is_err());
         // Keys the core does not know (UI preferences) are free-form.
         assert!(validate("ui.list_width", "anything").is_ok());
     }

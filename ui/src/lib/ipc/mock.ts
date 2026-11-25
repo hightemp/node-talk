@@ -36,6 +36,8 @@ export function makePeer(p: Partial<PeerView> & { id: string; nickname: string }
 		allow_downgrade: false,
 		online: false,
 		connected: false,
+		encrypted: false,
+		downgrade_rejected: false,
 		...p
 	};
 }
@@ -168,6 +170,15 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			if (!peers.delete(peerId)) return;
 			delete unread[peerId];
 			emit({ kind: 'peer_removed', peer_id: peerId });
+		},
+		setAllowDowngrade: (peerId: string, allow: boolean) => {
+			record('setAllowDowngrade', [peerId, allow]);
+			const p = peers.get(peerId);
+			if (p) {
+				const next = { ...p, allow_downgrade: allow, downgrade_rejected: false };
+				peers.set(peerId, next);
+				emit({ kind: 'peer_updated', peer: next });
+			}
 		},
 		peerSafetyCode: (peerId) => {
 			const p = peers.get(peerId);

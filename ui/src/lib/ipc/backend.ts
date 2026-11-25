@@ -33,6 +33,8 @@ export interface Backend {
 	setTrust(peerId: string, trust: Trust): Promise<void>;
 	renamePeer(peerId: string, name: string | null): Promise<void>;
 	setPeerFlags(peerId: string, pinned: boolean, muted: boolean): Promise<void>;
+	/** Allows unencrypted sessions with a peer known with a key (FR-I7). */
+	setAllowDowngrade(peerId: string, allow: boolean): Promise<void>;
 	removePeer(peerId: string): Promise<void>;
 	peerSafetyCode(peerId: string): Promise<string | null>;
 	connectManual(address: string): Promise<PeerView>;
@@ -83,6 +85,7 @@ export const tauriBackend: Backend = {
 	setTrust: (id, trust) => ok(call(commands.setTrust(id, trust))),
 	renamePeer: (id, name) => ok(call(commands.renamePeer(id, name))),
 	setPeerFlags: (id, pinned, muted) => ok(call(commands.setPeerFlags(id, pinned, muted))),
+	setAllowDowngrade: (id, allow) => ok(call(commands.setAllowDowngrade(id, allow))),
 	removePeer: (id) => ok(call(commands.removePeer(id))),
 	peerSafetyCode: (id) => call(commands.peerSafetyCode(id)),
 	connectManual: (address) => call(commands.connectManual(address)),

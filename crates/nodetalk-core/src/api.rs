@@ -457,6 +457,12 @@ impl NodeTalk {
         Ok(self.peers.rename(peer_id, name).await?)
     }
 
+    /// Allows (or forbids again) unencrypted sessions with a peer that is
+    /// known with a key (FR-I7).
+    pub async fn set_allow_downgrade(&self, peer_id: &str, allow: bool) -> Result<(), ApiError> {
+        Ok(self.peers.set_allow_downgrade(peer_id, allow).await?)
+    }
+
     pub async fn set_peer_flags(
         &self,
         peer_id: &str,

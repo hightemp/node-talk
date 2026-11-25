@@ -6,6 +6,7 @@ use nodetalk_core::CoreEvent;
 use nodetalk_core::model::{Peer, Trust};
 use nodetalk_core::peers::TrustReason;
 use nodetalk_core::proto::v2::StaticKeys;
+use nodetalk_core::store::settings;
 use std::sync::Arc;
 use support::node::{self, START_TS};
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -35,6 +36,7 @@ async fn trusted_v1_peers_bind_their_key_on_the_first_v2_session() {
     assert_eq!(seen_by_a.peer.pubkey, Some(hex::encode(kb.public)));
     assert_eq!(seen_by_a.peer.proto_max, 2);
     assert_eq!(seen_by_a.peer.trust, Trust::Trusted, "TOFU keeps trust");
+    assert!(seen_by_a.encrypted && seen_by_b.encrypted);
     assert_eq!(seen_by_b.peer.pubkey, Some(hex::encode(ka.public)));
     // Chat works over the encrypted session.
     let sent = a.chat.send_text("b", "over noise").await.unwrap();
@@ -92,10 +94,107 @@ async fn v1_peers_still_connect_to_a_v2_node() {
     let seen = a.wait_peer("b", |p| p.connected).await;
     assert_eq!(seen.peer.pubkey, None);
     assert_eq!(seen.peer.proto_max, 1);
+    assert!(!seen.encrypted);
     let sent = a.chat.send_text("b", "plain").await.unwrap();
     b.wait_for(|e| match e {
         CoreEvent::MessageUpserted { message } if message.id == sent.id => Some(()),
         _ => None,
     })
     .await;
+}
+
+/// `a` as b knows it: trusted, with a bound key.
+fn bound_a() -> Peer {
+    Peer {
+        id: "a".into(),
+        fingerprint: "fp-a".into(),
+        nickname: "nick-a".into(),
+        trust: Trust::Trusted,
+        created_at: START_TS,
+        pubkey: Some(hex::encode(keys(1).public)),
+        proto_max: 2,
+        ..Peer::default()
+    }
+}
+
+async fn downgrade_logged(n: &mut support::node::TestNode) {
+    n.wait_for(|e| match e {
+        CoreEvent::EventLogged { event } if event.kind == "downgrade_rejected" => Some(()),
+        _ => None,
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_bound_peer_coming_back_as_v1_is_refused_until_allowed() {
+    // a went back to a v1-only build; b remembers its key.
+    let mut a = node::start("a", &["b"]).await;
+    let mut b = node::start_v2_seeded("b", &[], keys(2), vec![bound_a()]).await;
+    a.discovery.send(b.announce()).await.unwrap();
+    downgrade_logged(&mut b).await;
+    let refused = b.wait_peer("a", |p| p.downgrade_rejected).await;
+    assert!(!refused.connected);
+    assert_eq!(refused.peer.trust, Trust::Trusted, "trust is untouched");
+
+    b.peers.set_allow_downgrade("a", true).await.unwrap();
+    let allowed = b.wait_peer("a", |p| !p.downgrade_rejected).await;
+    assert!(allowed.peer.allow_downgrade);
+    // a backs off after the refusal; let that pass, then it dials again.
+    a.clock.advance(3600);
+    a.discovery.send(b.announce()).await.unwrap();
+    let up = b.wait_peer("a", |p| p.connected).await;
+    assert!(!up.encrypted, "the allowed session is plain v1");
+    assert_eq!(
+        up.peer.pubkey,
+        Some(hex::encode(keys(1).public)),
+        "binding kept"
+    );
+    let _ = a.wait_peer("b", |p| p.connected).await;
+}
+
+#[tokio::test]
+async fn dialling_a_bound_peer_that_answers_v1_is_refused_too() {
+    // The lower peer id dials, so here the v2 node is "a" and remembers
+    // a key for "b", which answers as v1.
+    let bound_b = Peer {
+        id: "b".into(),
+        fingerprint: "fp-b".into(),
+        nickname: "nick-b".into(),
+        trust: Trust::Trusted,
+        created_at: START_TS,
+        pubkey: Some(hex::encode(keys(2).public)),
+        proto_max: 2,
+        ..Peer::default()
+    };
+    let mut a = node::start_v2_seeded("a", &[], keys(1), vec![bound_b]).await;
+    let b = node::start("b", &["a"]).await;
+    a.discovery.send(b.announce()).await.unwrap();
+    downgrade_logged(&mut a).await;
+    let refused = a.wait_peer("b", |p| p.downgrade_rejected).await;
+    assert!(!refused.connected);
+}
+
+#[tokio::test]
+async fn the_ask_policy_asks_before_trusting_an_upgraded_peer() {
+    let mut a = node::start_v2("a", &["b"], keys(1)).await;
+    let mut b = node::start_v2("b", &["a"], keys(2)).await;
+    b.store
+        .call(|c| settings::set(c, &settings::TRUST_V1_UPGRADE, &"ask".to_owned()))
+        .await
+        .unwrap();
+    a.discovery.send(b.announce()).await.unwrap();
+    let (peer, reason) = b
+        .wait_for(|e| match e {
+            CoreEvent::TrustRequested { peer, reason } if peer.peer.id == "a" => {
+                Some((peer.clone(), *reason))
+            }
+            _ => None,
+        })
+        .await;
+    assert_eq!(reason, TrustReason::Upgraded);
+    assert_eq!(peer.peer.trust, Trust::Unknown);
+    assert_eq!(peer.peer.pubkey, Some(hex::encode(keys(1).public)));
+    // a kept the default policy and trusts b's new key.
+    let seen = a.wait_peer("b", |p| p.connected).await;
+    assert_eq!(seen.peer.trust, Trust::Trusted);
 }
