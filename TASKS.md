@@ -408,7 +408,7 @@ T-301 is done.
   `ui.panel_width`), an overlay at 720–1100 px, a full sheet below;
   it takes focus, Escape and the shell's back close it. Image
   thumbnails come with T-909._
-- [ ] **T-816 Copying text in chat** _(deps: T-802, T-609)_ — PRD
+- [x] **T-816 Copying text in chat** _(deps: T-802, T-609)_ — PRD
   FR-C15: selection within and across messages (chrome excluded),
   custom `copy` handler producing plain text or a `[HH:MM] Name: text`
   transcript, Ctrl/Cmd+A scoped to the timeline, context menu items
@@ -416,6 +416,20 @@ T-301 is done.
   path), code block copy button, multi-select mode, "Copied" toast,
   Android action sheet + selectable view. Unit tests for the
   transcript serializer and Markdown stripping come first.
+  _Selection works within and across messages; only `.body` text
+  counts. Ctrl/Cmd+C on a selection inside one message copies that
+  text; across messages it copies a `[HH:MM] Name: text` transcript
+  (with the date when the messages span days, extra lines indented,
+  deleted messages skipped). Menu: Copy selection (when there is one),
+  Copy text (Markdown markers stripped), Copy as Markdown (source), Copy
+  link (the one right-clicked, else the first), Select; files: Copy file
+  name, Copy path. Multi-select: Shift+click or "Select", click toggles,
+  Shift+click picks a range, a bar with count / Select all / Copy /
+  cancel; Ctrl/Cmd+C copies, Escape leaves. Ctrl/Cmd+A after clicking in
+  the timeline selects its loaded messages only. Clipboard via the
+  plugin with the "Copied" toast. The code block copy button comes with
+  T-908 (no code blocks are rendered yet); the Android action sheet and
+  selectable view with T-1106._
 - [ ] **T-817 Remaining settings** _(deps: T-812)_ — PRD §5.8 items
   without a backend yet: identity export/import (encrypted file), font
   and animations, spellcheck, notification sound, network interfaces and
@@ -497,7 +511,8 @@ T-301 is done.
 - [ ] **T-1106 Mobile layout** _(deps: T-710)_ — "list → chat" stack,
   bottom navigation, back gesture/button, safe-area insets, keyboard
   handling (`visualViewport`), larger touch targets, long-press instead
-  of context menu, swipe to reply.
+  of context menu, swipe to reply. From T-816: the long-press message
+  action sheet (Copy, Select text) and the selectable message view.
 - [ ] **T-1107 Android notifications** _(deps: T-607, T-1103)_ —
   channels (messages, files, service), "Reply" (inline reply) and "Mark
   read" actions, grouping by peer.

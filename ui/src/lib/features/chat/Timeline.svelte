@@ -10,7 +10,9 @@
 	import { copyText } from '#lib/shell/clipboard.ts';
 	import {
 		Badge,
+		Button,
 		Dialog,
+		IconButton,
 		Spinner,
 		VirtualList,
 		toasts,
@@ -19,6 +21,8 @@
 	} from '#lib/ui/index.ts';
 	import type { VisibleState } from '#lib/ui/virtual.ts';
 	import { clearHits, paintHits } from '#lib/features/search/highlight.ts';
+	import { firstLink, plainText, transcript } from './copy.ts';
+	import { idRange, selectedParts } from './selection.ts';
 	import MessageBubble from './MessageBubble.svelte';
 	import { FILE_ACTION_UI, type RunFileAction } from '#lib/features/transfers/actions.ts';
 	import { fileActions, type FileAction } from '#lib/features/transfers/progress.ts';
@@ -68,12 +72,119 @@
 	let newBelow = $state(0);
 	let info = $state<Message | null>(null);
 	let root = $state<HTMLElement>();
+
+	// ------------------------------------------------ copying (T-816)
+	/** Multi-select mode and the picked message ids. */
+	let selecting = $state(false);
+	let picked = $state<string[]>([]);
+	let anchor: string | null = null;
+	/** Selected text per message while a DOM selection is in the timeline. */
+	let selection = $state<Map<string, string>>(new Map());
+	/** Link under the last right-click, for "Copy link". */
+	let ctxLink = $state<{ msg: string; href: string } | null>(null);
+	/** The timeline was the last thing clicked (scopes Ctrl/Cmd+A). */
+	let active = false;
+
+	const authorOf = (m: Message) =>
+		m.direction === 'outgoing' ? myName || t('chat.you') : peerName;
+
+	function readSelection(): void {
+		const sel = window.getSelection();
+		if (!root || !sel || sel.isCollapsed || sel.rangeCount === 0) {
+			if (selection.size) selection = new Map<string, string>();
+			return;
+		}
+		const range = sel.getRangeAt(0);
+		selection = root.contains(range.commonAncestorContainer)
+			? selectedParts(range, root)
+			: new Map<string, string>();
+	}
+
+	/** Text for the clipboard from a DOM selection, or null to let it be. */
+	function selectionText(): string | null {
+		readSelection();
+		if (selection.size === 0) return null;
+		if (selection.size === 1) return [...selection.values()][0];
+		const chosen = messages.filter((m) => selection.has(m.id));
+		return transcript(chosen, authorOf, selection);
+	}
+
+	function oncopy(e: ClipboardEvent): void {
+		if (selecting) return;
+		const text = selectionText();
+		if (text === null || !e.clipboardData) return;
+		e.clipboardData.setData('text/plain', text);
+		e.preventDefault();
+	}
+
+	function startSelecting(id: string): void {
+		window.getSelection()?.removeAllRanges();
+		selecting = true;
+		picked = [id];
+		anchor = id;
+	}
+	function stopSelecting(): void {
+		selecting = false;
+		picked = [];
+		anchor = null;
+	}
+	function pick(m: Message, e: MouseEvent): void {
+		if (m.deleted_at !== null) return;
+		if (!selecting) return startSelecting(m.id);
+		if (e.shiftKey && anchor) {
+			const span = idRange(pickable, anchor, m.id);
+			picked = [...new Set([...picked, ...span])];
+		} else {
+			picked = picked.includes(m.id) ? picked.filter((x) => x !== m.id) : [...picked, m.id];
+			anchor = m.id;
+		}
+		if (!picked.length) stopSelecting();
+	}
+	function selectAll(): void {
+		window.getSelection()?.removeAllRanges();
+		selecting = true;
+		picked = [...pickable];
+	}
+	function copyPicked(): void {
+		const chosen = messages.filter((m) => picked.includes(m.id));
+		if (chosen.length) void copyText(transcript(chosen, authorOf));
+	}
+
+	const editable = (t: EventTarget | null) =>
+		t instanceof HTMLElement &&
+		(t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+	function onWindowKey(e: KeyboardEvent): void {
+		const mod = e.ctrlKey || e.metaKey;
+		if (editable(e.target)) return;
+		if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a' && active) {
+			e.preventDefault();
+			selectAll();
+		} else if (selecting && mod && e.key.toLowerCase() === 'c') {
+			e.preventDefault();
+			copyPicked();
+		} else if (selecting && e.key === 'Escape') {
+			e.preventDefault();
+			stopSelecting();
+		}
+	}
+	function onWindowPointer(e: PointerEvent): void {
+		active = !!root && e.target instanceof Node && root.contains(e.target);
+	}
+	function onContextCapture(e: MouseEvent): void {
+		const a = (e.target as Element | null)?.closest?.('a[href]');
+		const msg = (e.target as Element | null)?.closest?.<HTMLElement>('[data-msg-id]');
+		ctxLink =
+			a && msg ? { msg: msg.dataset.msgId ?? '', href: a.getAttribute('href') ?? '' } : null;
+		readSelection();
+	}
 	let loading = false;
 	// Bookkeeping of in-flight receipts, not UI state.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const reading = new Set<string>();
 
 	const messages = $derived(chats.messages(peer.id));
+	const pickable = $derived(messages.filter((m) => m.deleted_at === null).map((m) => m.id));
 	const peerName = $derived(peer.display_name || peer.nickname);
 	const rows = $derived<DisplayRow[]>([
 		{ kind: 'start', key: 'start' },
@@ -188,12 +299,50 @@
 				icon: 'copy',
 				onSelect: () => void copyText(file.file_name)
 			});
-		} else if (m.deleted_at === null)
+			if (file.local_path)
+				items.push({
+					id: 'copy-path',
+					label: t('chat.copy_path'),
+					icon: 'copy',
+					onSelect: () => void copyText(file.local_path)
+				});
+		} else if (m.deleted_at === null) {
+			const part = selection.get(m.id);
+			if (part)
+				items.push({
+					id: 'copy-selection',
+					label: t('chat.copy_selection'),
+					icon: 'copy',
+					onSelect: () => void copyText(selectionText() ?? part)
+				});
 			items.push({
 				id: 'copy',
 				label: t('chat.copy_text'),
 				icon: 'copy',
+				onSelect: () => void copyText(plainText(m))
+			});
+			items.push({
+				id: 'copy-markdown',
+				label: t('chat.copy_markdown'),
+				icon: 'copy',
 				onSelect: () => void copyText(m.body)
+			});
+			const link = ctxLink?.msg === m.id ? ctxLink.href : firstLink(m.body);
+			if (link)
+				items.push({
+					id: 'copy-link',
+					label: t('chat.copy_link'),
+					icon: 'external-link',
+					onSelect: () => void copyText(link)
+				});
+		}
+		if (m.deleted_at === null)
+			items.push({
+				id: 'select',
+				label: t('chat.select'),
+				icon: 'success',
+				onSelect: () =>
+					selecting ? pick(m, new MouseEvent('click')) : startSelecting(m.id)
 			});
 		if (m.status === 'queued' && m.direction === 'outgoing')
 			items.push({
@@ -214,7 +363,16 @@
 		);
 </script>
 
-<div class="timeline" bind:this={root}>
+<svelte:window onkeydown={onWindowKey} onpointerdown={onWindowPointer} />
+<svelte:document onselectionchange={readSelection} />
+
+<div
+	class="timeline"
+	class:selecting
+	bind:this={root}
+	{oncopy}
+	oncontextmenucapture={onContextCapture}
+>
 	<VirtualList
 		bind:this={list}
 		items={rows}
@@ -261,10 +419,29 @@
 					rate={file ? (transfers?.rate(file.id) ?? null) : null}
 					{onfile}
 					focused={focus?.id === r.message.id}
+					{selecting}
+					selected={picked.includes(r.message.id)}
+					onpick={(e: MouseEvent) => pick(r.message, e)}
 				/>
 			{/if}
 		{/snippet}
 	</VirtualList>
+	{#if selecting}
+		<div class="select-bar" role="toolbar" aria-label={t('chat.selection_bar')}>
+			<span aria-live="polite">{t('chat.selected', { count: picked.length })}</span>
+			<span class="spacer"></span>
+			<Button size="sm" variant="ghost" onclick={selectAll}>{t('chat.select_all')}</Button>
+			<Button size="sm" variant="primary" icon="copy" onclick={copyPicked}>
+				{t('chat.copy_transcript')}
+			</Button>
+			<IconButton
+				icon="close"
+				size="sm"
+				label={t('chat.cancel_select')}
+				onclick={stopSelecting}
+			/>
+		</div>
+	{/if}
 	{#if !visible.atBottom}
 		<button
 			type="button"
@@ -350,6 +527,24 @@
 		background: var(--surface-2);
 		color: var(--text-muted);
 		font-size: var(--text-xs);
+	}
+	.select-bar {
+		position: absolute;
+		inset-block-start: var(--space-2);
+		inset-inline: var(--space-4);
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		background: var(--surface-1);
+		box-shadow: 0 4px 16px var(--shadow);
+		font-size: var(--text-sm);
+	}
+	.spacer {
+		flex: 1;
 	}
 	.jump {
 		position: absolute;

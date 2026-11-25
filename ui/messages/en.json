@@ -469,5 +469,18 @@
 	"panel.show_in_chat": "Show in chat",
 	"panel.remove": "Remove peer…",
 	"chat.peer_info": "Peer info",
-	"chat.peer_files": "Shared files"
+	"chat.peer_files": "Shared files",
+	"chat.copy_selection": "Copy selection",
+	"chat.copy_markdown": "Copy as Markdown",
+	"chat.copy_link": "Copy link",
+	"chat.copy_path": "Copy path",
+	"chat.select": "Select",
+	"chat.selection_bar": "Selected messages",
+	"chat.selected": {
+		"one": "{count} message selected",
+		"other": "{count} messages selected"
+	},
+	"chat.select_all": "Select all",
+	"chat.copy_transcript": "Copy",
+	"chat.cancel_select": "Cancel selection"
 }

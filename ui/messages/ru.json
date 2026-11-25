@@ -489,5 +489,20 @@
 	"panel.show_in_chat": "Показать в чате",
 	"panel.remove": "Удалить пира…",
 	"chat.peer_info": "Сведения о пире",
-	"chat.peer_files": "Общие файлы"
+	"chat.peer_files": "Общие файлы",
+	"chat.copy_selection": "Скопировать выделенное",
+	"chat.copy_markdown": "Скопировать как Markdown",
+	"chat.copy_link": "Скопировать ссылку",
+	"chat.copy_path": "Скопировать путь",
+	"chat.select": "Выбрать",
+	"chat.selection_bar": "Выбранные сообщения",
+	"chat.selected": {
+		"one": "Выбрано {count} сообщение",
+		"few": "Выбрано {count} сообщения",
+		"many": "Выбрано {count} сообщений",
+		"other": "Выбрано {count} сообщения"
+	},
+	"chat.select_all": "Выбрать все",
+	"chat.copy_transcript": "Скопировать",
+	"chat.cancel_select": "Отменить выбор"
 }

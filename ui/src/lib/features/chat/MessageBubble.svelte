@@ -23,6 +23,11 @@
 		onfile?: RunFileAction;
 		/** The current search hit (T-811). */
 		focused?: boolean;
+		/** Multi-select mode (T-816): clicks pick messages. */
+		selecting?: boolean;
+		selected?: boolean;
+		/** Click while selecting, or Shift+click to start selecting. */
+		onpick?: (e: MouseEvent) => void;
 	}
 
 	let {
@@ -35,8 +40,19 @@
 		transfer,
 		rate = null,
 		onfile,
-		focused = false
+		focused = false,
+		selecting = false,
+		selected = false,
+		onpick
 	}: Props = $props();
+
+	function onclick(e: MouseEvent): void {
+		if (!onpick || (!selecting && !e.shiftKey)) return;
+		// Text selection with Shift+click inside a message is not a pick.
+		if (!selecting && (window.getSelection()?.toString() ?? '') !== '') return;
+		e.preventDefault();
+		onpick(e);
+	}
 
 	const out = $derived(message.direction === 'outgoing');
 	const time = $derived(formatTime(message.ts, i18n.locale));
@@ -47,6 +63,8 @@
 </script>
 
 <ContextMenu items={menu}>
+	<!-- Picking is a pointer shortcut; the keyboard uses the menu's "Select" and Ctrl+A. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
 		class="msg {style}"
 		class:out
@@ -54,7 +72,10 @@
 		class:last
 		class:failed={message.status === 'failed'}
 		class:focused
+		class:selecting
+		class:selected
 		data-msg-id={message.id}
+		{onclick}
 	>
 		{#if style === 'list' && first}
 			<div class="meta">
@@ -134,6 +155,15 @@
 	.bubbles.out:not(.last) .bubble {
 		border-end-start-radius: var(--radius-lg);
 		border-end-end-radius: var(--radius-sm);
+	}
+	.selecting {
+		cursor: pointer;
+	}
+	.selecting .body {
+		user-select: none;
+	}
+	.selected {
+		background: var(--accent-soft);
 	}
 	.focused .bubble {
 		outline: 2px solid var(--warning);
