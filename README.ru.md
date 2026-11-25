@@ -51,6 +51,20 @@ cmake --build build --parallel
 Нужны **Qt 6.4+** и компилятор C++17. Подробные инструкции для каждой
 ОС — в [docs/BUILD.md](docs/BUILD.md) (на английском).
 
+### Разработка 1.0 (Tauri, в работе)
+
+Нужны Rust (см. `rust-toolchain.toml`), Node 24 (`.nvmrc`, подхватывается
+через nvm, если он установлен) и pnpm (`corepack enable pnpm`). Основные
+команды собраны в `Makefile`; `make` выводит их список:
+
+```bash
+make install      # JS-зависимости
+make dev          # десктопное приложение
+make dev-ui       # только интерфейс в браузере, на демо-данных
+make dev-sandbox  # приложение с временной папкой данных и без LAN (Linux)
+make check        # lint и все тесты, как в CI
+```
+
 ## Документация
 
 | Документ | Тема |

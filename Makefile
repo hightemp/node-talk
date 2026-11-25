@@ -1,0 +1,93 @@
+# NodeTalk developer commands. Thin wrappers over the pnpm / cargo scripts
+# in package.json, so CI and `make` run the same thing.
+#
+#   make            list targets
+#   make dev        run the desktop app (Tauri + Vite)
+#   make check      everything CI checks: lint + tests
+#
+# Node comes from .nvmrc through nvm when nvm is installed; otherwise the
+# Node on PATH is used (it must match `engines` in package.json).
+
+SHELL := bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := help
+
+NVM_SH ?= $(HOME)/.nvm/nvm.sh
+NODE_ENV_SETUP := if [ -s "$(NVM_SH)" ]; then . "$(NVM_SH)" >/dev/null && nvm use >/dev/null; fi;
+PNPM := $(NODE_ENV_SETUP) pnpm
+
+# Isolated, network-free run: separate data dir, no LAN discovery.
+SANDBOX ?= $(CURDIR)/target/sandbox
+
+ARGS ?=
+
+.PHONY: help install dev dev-ui dev-sandbox build build-ui \
+	test test-rust test-ui test-scripts lint format check coverage \
+	bindings icons deny version-check cli legacy clean
+
+help: ## Show this help
+	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z0-9_-]+:.*## / { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+install: ## Install JS dependencies (pnpm via corepack)
+	$(PNPM) install
+
+dev: ## Run the desktop app in development mode
+	$(PNPM) dev
+
+dev-ui: ## Run only the UI in a browser, on the demo backend
+	$(PNPM) dev:ui
+
+dev-sandbox: ## Run the app with a throwaway data dir and no LAN (SANDBOX=dir)
+	mkdir -p "$(SANDBOX)"
+	$(NODE_ENV_SETUP) NODETALK_NO_LAN=1 XDG_DATA_HOME="$(SANDBOX)" pnpm dev
+
+build: ## Build release bundles for this platform
+	$(PNPM) build
+
+build-ui: ## Build the static UI only
+	$(PNPM) --filter ui build
+
+test: ## Run all tests (scripts, Rust, UI)
+	$(PNPM) test
+
+test-rust: ## Run the Rust workspace tests
+	cargo test --workspace
+
+test-ui: ## Run the UI tests (Vitest, Chromium)
+	$(PNPM) test:ui
+
+test-scripts: ## Run the tests of the repo scripts
+	$(PNPM) test:scripts
+
+lint: ## fmt, clippy, cargo deny, prettier, eslint, svelte-check, i18n, CSS
+	$(PNPM) lint
+
+format: ## Format Rust and UI code
+	$(PNPM) format
+
+check: lint test ## Everything CI checks
+
+coverage: ## Coverage for the core and the UI (with thresholds)
+	$(PNPM) coverage
+
+bindings: ## Regenerate ui/src/lib/ipc/bindings.ts from the Tauri commands
+	$(PNPM) bindings
+
+icons: ## Regenerate app icons from assets/
+	$(PNPM) icons
+
+deny: ## Check dependency licenses and advisories
+	cargo deny check
+
+version-check: ## Check that all manifests carry the same version
+	$(PNPM) version:check
+
+cli: ## Run the nodetalk CLI (ARGS="...")
+	cargo run -p nodetalk-cli -- $(ARGS)
+
+legacy: ## Build the Qt 0.1.x reference implementation
+	$(PNPM) legacy:build
+
+clean: ## Remove build output (target/, ui/build, ui/.svelte-kit)
+	cargo clean
+	rm -rf ui/build ui/.svelte-kit
