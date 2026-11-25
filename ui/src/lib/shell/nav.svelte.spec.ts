@@ -13,6 +13,17 @@ describe('navigation', () => {
 		expect(nav.peerId).toBe('alice');
 	});
 
+	it('carries a message to focus when opening a chat (T-811)', () => {
+		const nav = new NavState();
+		nav.openChat('alice', 'm1');
+		const first = nav.focus;
+		expect(first).toEqual({ peerId: 'alice', msgId: 'm1' });
+		nav.openChat('alice', 'm1');
+		expect(nav.focus).not.toBe(first);
+		nav.openChat('bob');
+		expect(nav.focus).toBeNull();
+	});
+
 	it('back closes the chat first, then returns to chats', () => {
 		const nav = new NavState();
 		nav.openChat('bob');

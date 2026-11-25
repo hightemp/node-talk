@@ -36,6 +36,7 @@ import Smile from '~icons/lucide/smile';
 import ChevronLeft from '~icons/lucide/chevron-left';
 import ChevronRight from '~icons/lucide/chevron-right';
 import ChevronDown from '~icons/lucide/chevron-down';
+import ChevronUp from '~icons/lucide/chevron-up';
 import ArrowDown from '~icons/lucide/arrow-down';
 import Menu from '~icons/lucide/menu';
 import Sun from '~icons/lucide/sun';
@@ -103,6 +104,8 @@ export const ICONS = {
 	back: ChevronLeft,
 	forward: ChevronRight,
 	expand: ChevronDown,
+	'match-prev': ChevronUp,
+	'match-next': ChevronDown,
 	'jump-latest': ArrowDown,
 	menu: Menu,
 	'theme-light': Sun,

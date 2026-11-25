@@ -21,6 +21,8 @@
 		transfer?: Transfer;
 		rate?: number | null;
 		onfile?: RunFileAction;
+		/** The current search hit (T-811). */
+		focused?: boolean;
 	}
 
 	let {
@@ -32,7 +34,8 @@
 		menu,
 		transfer,
 		rate = null,
-		onfile
+		onfile,
+		focused = false
 	}: Props = $props();
 
 	const out = $derived(message.direction === 'outgoing');
@@ -50,6 +53,7 @@
 		class:first
 		class:last
 		class:failed={message.status === 'failed'}
+		class:focused
 		data-msg-id={message.id}
 	>
 		{#if style === 'list' && first}
@@ -130,6 +134,10 @@
 	.bubbles.out:not(.last) .bubble {
 		border-end-start-radius: var(--radius-lg);
 		border-end-end-radius: var(--radius-sm);
+	}
+	.focused .bubble {
+		outline: 2px solid var(--warning);
+		outline-offset: 2px;
 	}
 	.list .bubble {
 		max-inline-size: 100%;

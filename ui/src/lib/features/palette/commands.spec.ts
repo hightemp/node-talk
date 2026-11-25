@@ -12,6 +12,8 @@ function ctx(over: Partial<CommandContext> = {}): CommandContext {
 		openPalette: vi.fn(),
 		openHelp: vi.fn(),
 		openAddPeer: vi.fn(),
+		openChatSearch: vi.fn(),
+		openGlobalSearch: vi.fn(),
 		dnd: () => dnd,
 		setDnd: (on) => (dnd = on),
 		dark: () => dark,
@@ -53,6 +55,22 @@ describe('commands', () => {
 		expect(keys).toEqual(
 			expect.arrayContaining(['Mod+K', 'Mod+/', 'Mod+,', 'Ctrl+Tab', 'Mod+N'])
 		);
+	});
+
+	it('offer in-chat search only with an open chat (T-811)', () => {
+		const c = ctx();
+		const cmds = buildCommands(c);
+		const chat = cmds.find((x) => x.id === 'search.chat')!;
+		expect(chat.keys).toEqual(['Mod+F']);
+		expect(chat.when!()).toBe(false);
+		c.nav.openChat('a');
+		expect(chat.when!()).toBe(true);
+		chat.run();
+		expect(c.openChatSearch).toHaveBeenCalled();
+		const all = cmds.find((x) => x.id === 'search.global')!;
+		expect(all.keys).toEqual(['Mod+Shift+F']);
+		all.run();
+		expect(c.openGlobalSearch).toHaveBeenCalled();
 	});
 
 	it('drive navigation, DND, theme and zoom', () => {

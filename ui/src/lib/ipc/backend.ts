@@ -36,6 +36,8 @@ export interface Backend {
 	peerSafetyCode(peerId: string): Promise<string | null>;
 	connectManual(address: string): Promise<PeerView>;
 	messages(peerId: string, before: string | null, limit: number): Promise<Message[]>;
+	/** Full-text search in one chat or all (`null`), newest first. */
+	search(peerId: string | null, query: string, limit: number): Promise<Message[]>;
 	sendText(peerId: string, body: string): Promise<Message>;
 	markRead(peerId: string, msgId: string): Promise<void>;
 	draft(peerId: string): Promise<Draft | null>;
@@ -82,6 +84,7 @@ export const tauriBackend: Backend = {
 	peerSafetyCode: (id) => call(commands.peerSafetyCode(id)),
 	connectManual: (address) => call(commands.connectManual(address)),
 	messages: (id, before, limit) => call(commands.messages(id, before, limit)),
+	search: (id, query, limit) => call(commands.search(id, query, limit)),
 	sendText: (id, body) => call(commands.sendText(id, body)),
 	markRead: (id, msg) => ok(call(commands.markRead(id, msg))),
 	draft: (id) => call(commands.draft(id)),

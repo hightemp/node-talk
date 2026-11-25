@@ -6,14 +6,18 @@ export class NavState {
 	peerId = $state<string | null>(null);
 	/** Right panel (peer info) open. */
 	panelOpen = $state(false);
+	/** Message to scroll to after opening a chat (search hit, T-811). */
+	focus = $state<{ peerId: string; msgId: string } | null>(null);
 
 	go(section: Section): void {
 		this.section = section;
 	}
 
-	openChat(peerId: string): void {
+	openChat(peerId: string, msgId?: string): void {
 		this.section = 'chats';
 		this.peerId = peerId;
+		// A fresh object each time, so jumping to the same hit scrolls again.
+		this.focus = msgId ? { peerId, msgId } : null;
 	}
 
 	/** Back gesture / Escape on narrow layouts. Returns whether it moved. */

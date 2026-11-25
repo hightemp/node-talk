@@ -120,6 +120,31 @@ describe('stores', () => {
 		st.stop();
 	});
 
+	it('searches and reveals old messages (T-811)', async () => {
+		const many = Array.from({ length: 700 }, (_, i) =>
+			makeMessage({
+				id: `m${i}`,
+				peer_id: 'a',
+				ts: i + 1,
+				body: i === 3 ? 'find the needle' : 'hay'
+			})
+		);
+		const b = createMockBackend({
+			peers: [makePeer({ id: 'a', nickname: 'a' })],
+			messages: many
+		});
+		const st = createStores(b);
+		await st.start();
+		expect((await st.chats.search('a', 'NEEDLE')).map((m) => m.id)).toEqual(['m3']);
+		expect(await st.chats.search(null, 'nothing')).toEqual([]);
+		await st.chats.open('a');
+		expect(st.chats.messages('a').some((m) => m.id === 'm3')).toBe(false);
+		expect(await st.chats.reveal('a', 'm3')).toBe(true);
+		expect(st.chats.messages('a')[0].id).toBe('m0');
+		expect(await st.chats.reveal('a', 'gone')).toBe(false);
+		st.stop();
+	});
+
 	it('typing indicators expire', () => {
 		backend.emit({ kind: 'typing', peer_id: 'a', active: true });
 		expect(stores.chats.isTyping('a')).toBe(true);

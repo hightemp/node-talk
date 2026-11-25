@@ -18,6 +18,9 @@ import { Outbox } from './outbox.svelte.ts';
 export { Outbox };
 
 const PAGE = 50;
+/** History page size while looking for a search hit. */
+const REVEAL_PAGE = 500;
+const SEARCH_LIMIT = 200;
 const TYPING_TIMEOUT_MS = 6000;
 const UNREAD_REFRESH_MS = 100;
 /** Events the log screen keeps in memory (virtualized). */
@@ -157,12 +160,25 @@ export class ChatStore {
 		this.#more.set(peerId, page.length === PAGE);
 	}
 
-	async loadOlder(peerId: string): Promise<void> {
+	async loadOlder(peerId: string, size = PAGE): Promise<void> {
 		const current = this.messages(peerId);
 		if (!current.length || !this.hasMore(peerId)) return;
-		const page = await this.backend.messages(peerId, current[0].id, PAGE);
+		const page = await this.backend.messages(peerId, current[0].id, size);
 		this.#messages.set(peerId, [...page, ...current]);
-		this.#more.set(peerId, page.length === PAGE);
+		this.#more.set(peerId, page.length === size);
+	}
+
+	/** Full-text search (T-811) in one chat or all (`null`), newest first. */
+	search(peerId: string | null, query: string, limit = SEARCH_LIMIT): Promise<Message[]> {
+		return this.backend.search(peerId, query, limit);
+	}
+
+	/** Loads history until `msgId` is in memory (jump to a search hit). */
+	async reveal(peerId: string, msgId: string): Promise<boolean> {
+		await this.open(peerId);
+		const has = () => this.messages(peerId).some((m) => m.id === msgId);
+		while (!has() && this.hasMore(peerId)) await this.loadOlder(peerId, REVEAL_PAGE);
+		return has();
 	}
 
 	async send(peerId: string, body: string): Promise<Message> {

@@ -218,4 +218,30 @@ describe('ChatView', () => {
 		await expect.element(page.getByText('1 character over the limit')).toBeVisible();
 		await expect.element(page.getByRole('button', { name: 'Send' })).toBeDisabled();
 	});
+
+	it('searches in the chat from the header and marks the hit (T-811)', async () => {
+		await view('a');
+		await page.getByRole('button', { name: 'Search in chat' }).click();
+		const box = page.getByRole('searchbox', { name: 'Search in chat' });
+		await expect.element(box).toHaveFocus();
+		await userEvent.keyboard('lunch');
+		await expect.element(page.getByText('1 of 1')).toBeVisible();
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-msg-id="m1"]')?.classList).toContain('focused')
+		);
+		await vi.waitFor(() => expect(CSS.highlights.get('nt-search-current')?.size).toBe(1));
+		await page.getByRole('button', { name: 'Close search' }).click();
+		await expect.element(box).not.toBeInTheDocument();
+		expect(document.querySelector('.focused')).toBeNull();
+	});
+
+	it('opens or refocuses the search on request and jumps to a focused message', async () => {
+		const { rerender } = await view('a', { searchRequest: 0 });
+		await rerender({ searchRequest: 1 });
+		await expect.element(page.getByRole('searchbox', { name: 'Search in chat' })).toHaveFocus();
+		await rerender({ focus: { msgId: 'm1' } });
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-msg-id="m1"]')?.classList).toContain('focused')
+		);
+	});
 });

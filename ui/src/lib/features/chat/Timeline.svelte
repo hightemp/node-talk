@@ -18,6 +18,7 @@
 		type VirtualListApi
 	} from '#lib/ui/index.ts';
 	import type { VisibleState } from '#lib/ui/virtual.ts';
+	import { clearHits, paintHits } from '#lib/features/search/highlight.ts';
 	import MessageBubble from './MessageBubble.svelte';
 	import { FILE_ACTION_UI, type RunFileAction } from '#lib/features/transfers/actions.ts';
 	import { fileActions, type FileAction } from '#lib/features/transfers/progress.ts';
@@ -38,6 +39,10 @@
 		/** File cards (T-805); file messages show as text without it. */
 		transfers?: TransfersStore;
 		onfile?: RunFileAction;
+		/** Scroll to this message and mark it (search hit, T-811). */
+		focus?: { id: string } | null;
+		/** Search terms to highlight. */
+		highlight?: string[];
 	}
 
 	let {
@@ -47,7 +52,9 @@
 		myName = '',
 		onreply,
 		transfers,
-		onfile
+		onfile,
+		focus = null,
+		highlight = []
 	}: Props = $props();
 
 	/** File actions that also appear in the message menu. */
@@ -60,6 +67,7 @@
 	let visible = $state<VisibleState>({ start: 0, end: 0, atBottom: true });
 	let newBelow = $state(0);
 	let info = $state<Message | null>(null);
+	let root = $state<HTMLElement>();
 	let loading = false;
 	// Bookkeeping of in-flight receipts, not UI state.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -85,6 +93,28 @@
 			document.removeEventListener('visibilitychange', onFocus);
 		};
 	});
+
+	// Jump to the focused message once it is loaded (the caller reveals it).
+	$effect(() => {
+		const f = focus;
+		if (!f || !list) return;
+		const index = rows.findIndex((r) => r.kind === 'msg' && r.message.id === f.id);
+		if (index === -1) return;
+		untrack(() => list?.scrollToIndex(index, 'center'));
+	});
+
+	// Repaint hits whenever the rendered window or the terms change.
+	$effect(() => {
+		const terms = highlight;
+		const current = focus?.id ?? null;
+		void rows;
+		void visible;
+		if (!root) return;
+		const el = root;
+		const frame = requestAnimationFrame(() => paintHits(el, terms, current));
+		return () => cancelAnimationFrame(frame);
+	});
+	onMount(() => clearHits);
 
 	// Count incoming messages that arrive while the reader is scrolled up.
 	let seen = 0;
@@ -184,7 +214,7 @@
 		);
 </script>
 
-<div class="timeline">
+<div class="timeline" bind:this={root}>
 	<VirtualList
 		bind:this={list}
 		items={rows}
@@ -220,6 +250,7 @@
 					transfer={file}
 					rate={file ? (transfers?.rate(file.id) ?? null) : null}
 					{onfile}
+					focused={focus?.id === r.message.id}
 				/>
 			{/if}
 		{/snippet}

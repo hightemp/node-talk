@@ -25,6 +25,7 @@
 	import PeerList from '#lib/features/peers/PeerList.svelte';
 	import AddPeerDialog from '#lib/features/peers/AddPeerDialog.svelte';
 	import TrustPrompts from '#lib/features/peers/TrustPrompts.svelte';
+	import GlobalSearch from '#lib/features/search/GlobalSearch.svelte';
 	import ChatView from '#lib/features/chat/ChatView.svelte';
 	import DropZone from '#lib/features/transfers/DropZone.svelte';
 	import TransfersScreen from '#lib/features/transfers/TransfersScreen.svelte';
@@ -46,6 +47,9 @@
 	let paletteOpen = $state(false);
 	let helpOpen = $state(false);
 	let addPeerOpen = $state(false);
+	/** Bumped by Ctrl+F; the open chat shows or refocuses its search. */
+	let chatSearch = $state(0);
+	let globalSearchOpen = $state(false);
 
 	const commandList = buildCommands({
 		nav,
@@ -61,6 +65,14 @@
 		openAddPeer: () => {
 			paletteOpen = false;
 			addPeerOpen = true;
+		},
+		openChatSearch: () => {
+			paletteOpen = false;
+			chatSearch++;
+		},
+		openGlobalSearch: () => {
+			paletteOpen = false;
+			globalSearchOpen = true;
 		},
 		dnd: () => dnd,
 		setDnd: (on) => setDnd(on),
@@ -126,6 +138,7 @@
 	});
 
 	const openChat = (id: string) => nav.openChat(id);
+	const openAt = (id: string, msgId: string) => nav.openChat(id, msgId);
 
 	function setDnd(on: boolean) {
 		dnd = on;
@@ -186,6 +199,8 @@
 								stores={app}
 								myName={me.name}
 								onback={mode === 'narrow' ? () => nav.back() : undefined}
+								searchRequest={chatSearch}
+								focus={nav.focus?.peerId === peer.id ? nav.focus : null}
 							/>
 						{/key}
 					{:else}
@@ -226,6 +241,12 @@
 	/>
 	<ShortcutsHelp bind:open={helpOpen} commands={commandList} platform={titlebar.platform} />
 	<TrustPrompts peers={app.peers} onopenchat={openChat} />
+	<GlobalSearch
+		bind:open={globalSearchOpen}
+		chats={app.chats}
+		peers={app.peers}
+		onopen={openAt}
+	/>
 	<DropZone peer={dropPeer} ondrop={onDrop} />
 	{#if isTauri() && titlebar.custom && titlebar.platform === 'linux'}
 		<ResizeHandles />

@@ -21,6 +21,7 @@
 	} from '#lib/features/transfers/actions.ts';
 	import SendFilesDialog from '#lib/features/transfers/SendFilesDialog.svelte';
 	import { toasts } from '#lib/ui/index.ts';
+	import ChatSearch from '#lib/features/search/ChatSearch.svelte';
 
 	interface Props {
 		peer: PeerView;
@@ -32,6 +33,10 @@
 		pickFolder?: FilePickers['pickFolder'];
 		pickSavePath?: FilePickers['pickSavePath'];
 		onback?: () => void;
+		/** Changes to open (or refocus) the in-chat search (T-811). */
+		searchRequest?: number;
+		/** A message to scroll to (global search hit). */
+		focus?: { msgId: string } | null;
 	}
 
 	let {
@@ -41,7 +46,9 @@
 		pickFiles,
 		pickFolder,
 		pickSavePath,
-		onback
+		onback,
+		searchRequest = 0,
+		focus = null
 	}: Props = $props();
 
 	const STYLE_SETTING = 'chat.message_style';
@@ -50,6 +57,10 @@
 	let sendKey = $state<SendKey>('enter');
 	let messageStyle = $state<MessageStyle>('bubbles');
 	const dialogs = new PeerDialogState();
+	let searchOpen = $state(false);
+	let hit = $state<{ id: string } | null>(null);
+	let terms = $state<string[]>([]);
+	let searchBar = $state<{ focus(): void }>();
 	// The store set never changes for a mounted view.
 	const actions = createPeerActions(
 		untrack(() => stores.peers),
@@ -75,6 +86,41 @@
 			toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' })
 		);
 
+	/** Loads history up to the message, then lets the timeline scroll. */
+	async function jumpTo(msgId: string): Promise<void> {
+		const found = await stores.chats.reveal(peer.id, msgId).catch(() => false);
+		if (found) hit = { id: msgId };
+	}
+
+	function onresult(m: { id: string } | null, t: string[]): void {
+		terms = t;
+		if (m) void jumpTo(m.id);
+		else hit = null;
+	}
+
+	function closeSearch(): void {
+		searchOpen = false;
+		terms = [];
+		hit = null;
+	}
+
+	// A global search hit for this chat.
+	$effect(() => {
+		const f = focus;
+		if (f) untrack(() => void jumpTo(f.msgId));
+	});
+
+	// Ctrl+F: open the bar, or select its text when it is already open.
+	// The value at mount is an old request (from another chat).
+	const firstRequest = untrack(() => searchRequest);
+	$effect(() => {
+		if (searchRequest === firstRequest) return;
+		untrack(() => {
+			if (searchOpen) searchBar?.focus();
+			else searchOpen = true;
+		});
+	});
+
 	onMount(() => {
 		void call(commands.getSetting(SEND_KEY_SETTING))
 			.then((v) => {
@@ -95,7 +141,17 @@
 		typing={stores.chats.isTyping(peer.id)}
 		menu={peerMenu(peer, actions)}
 		{onback}
+		onsearch={() => (searchOpen = true)}
 	/>
+	{#if searchOpen}
+		<ChatSearch
+			bind:this={searchBar}
+			chats={stores.chats}
+			peerId={peer.id}
+			{onresult}
+			onclose={closeSearch}
+		/>
+	{/if}
 	<Timeline
 		{peer}
 		chats={stores.chats}
@@ -104,6 +160,8 @@
 		onreply={(m: Message) => (replyTo = m)}
 		transfers={stores.transfers}
 		{onfile}
+		focus={hit}
+		highlight={terms}
 	/>
 	<Composer
 		{peer}

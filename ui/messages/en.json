@@ -308,5 +308,18 @@
 	"trust.accept_new_key": "Trust new key",
 	"trust.reject": "Reject",
 	"trust.block": "Block",
-	"trust.open_chat": "Open chat"
+	"trust.open_chat": "Open chat",
+	"search.in_chat": "Search in chat",
+	"search.position": "{current} of {total}",
+	"search.no_results": "No matches",
+	"search.older": "Previous (older) match",
+	"search.newer": "Next (newer) match",
+	"search.close": "Close search",
+	"search.all": "Search all chats",
+	"search.all_placeholder": "Search messages in all chats",
+	"search.all_hint": "Type to search all chats",
+	"search.you": "You",
+	"cmd.search_chat": "Search in this chat",
+	"cmd.search_all": "Search all chats",
+	"chat.search": "Search in chat"
 }

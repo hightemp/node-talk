@@ -147,3 +147,12 @@ a {
 ::-webkit-scrollbar-track {
 	background: transparent;
 }
+
+/* Search hits (T-811), painted with the CSS Custom Highlight API. */
+::highlight(nt-search) {
+	background-color: color-mix(in srgb, var(--warning) 30%, transparent);
+}
+::highlight(nt-search-current) {
+	background-color: var(--warning);
+	color: var(--bg);
+}

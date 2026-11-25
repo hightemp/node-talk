@@ -14,9 +14,18 @@
 		now?: number;
 		/** Narrow layouts: back to the peer list. */
 		onback?: () => void;
+		/** Opens the in-chat search (T-811). */
+		onsearch?: () => void;
 	}
 
-	let { peer, typing, menu, now = Math.floor(Date.now() / 1000), onback }: Props = $props();
+	let {
+		peer,
+		typing,
+		menu,
+		now = Math.floor(Date.now() / 1000),
+		onback,
+		onsearch
+	}: Props = $props();
 
 	const name = $derived(peer.display_name || peer.nickname);
 	const encrypted = $derived(peer.proto_max >= 2 && !!peer.pubkey);
@@ -49,6 +58,7 @@
 			</button>
 		{/snippet}
 	</Tooltip>
+	{#if onsearch}<IconButton icon="search" label={t('chat.search')} onclick={onsearch} />{/if}
 	<Menu items={menu} label={t('peers.more', { name })}>
 		{#snippet trigger(props)}
 			<IconButton {...props} icon="more" label={t('peers.more', { name })} />

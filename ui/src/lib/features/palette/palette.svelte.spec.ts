@@ -15,6 +15,8 @@ function setup() {
 		openPalette: vi.fn(),
 		openHelp: vi.fn(),
 		openAddPeer: vi.fn(),
+		openChatSearch: vi.fn(),
+		openGlobalSearch: vi.fn(),
 		dnd: () => dnd,
 		setDnd: (on) => (dnd = on),
 		dark: () => true,

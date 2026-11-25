@@ -278,8 +278,8 @@ T-301 is done.
   typing, encryption marker (lock / "open connection"), buttons: in-chat
   search, info, files.
   _Done: avatar, name, online/last seen/typing, lock marker with tooltip,
-  the peer menu, back button on narrow layouts. The search, info and
-  files buttons arrive with T-811, T-815 and T-807._
+  the peer menu, back button on narrow layouts, the search button
+  (T-811). The info and files buttons arrive with T-815 and T-807._
 - [x] **T-804 Composer** _(deps: T-802)_ — auto-grow up to ~8 lines,
   configurable send key, length counter near the limit, drafts,
   clipboard paste, attach button (native dialog), emoji picker, locked
@@ -338,9 +338,17 @@ T-301 is done.
   _IP literal and port required (the core listens on a random port by
   default). Ctrl/Cmd+N and a palette command open it; success opens the
   chat._
-- [ ] **T-811 Search** _(deps: T-802)_ — inline in-chat search
+- [x] **T-811 Search** _(deps: T-802)_ — inline in-chat search
   (highlight, ↑↓) and global (Ctrl+Shift+F), results jump to the
   message.
+  _Both use the core FTS5 search (prefix match per word, `LIKE`
+  fallback). In-chat: bar under the header (Ctrl+F or the header
+  button), hits newest first, Enter / ↑ = older, Shift+Enter / ↓ =
+  newer, Esc closes. Hits are painted with the CSS Custom Highlight API
+  (no DOM changes; unpainted where unsupported) and the current message
+  gets an outline. Jumping loads history in 500-message pages until the
+  message is in memory. Global: palette-style dialog with peer, time and
+  a marked snippet; choosing a result opens the chat at the message._
 - [ ] **T-812 Settings screen** _(deps: T-709, T-703)_ — all sections
   of PRD §5.8, settings search, live apply, network field validation,
   theme preview.

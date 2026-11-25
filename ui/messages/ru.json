@@ -328,5 +328,18 @@
 	"trust.accept_new_key": "Доверять новому ключу",
 	"trust.reject": "Отклонить",
 	"trust.block": "Заблокировать",
-	"trust.open_chat": "Открыть чат"
+	"trust.open_chat": "Открыть чат",
+	"search.in_chat": "Поиск в чате",
+	"search.position": "{current} из {total}",
+	"search.no_results": "Ничего не найдено",
+	"search.older": "Предыдущее (более старое) совпадение",
+	"search.newer": "Следующее (более новое) совпадение",
+	"search.close": "Закрыть поиск",
+	"search.all": "Поиск по всем чатам",
+	"search.all_placeholder": "Искать сообщения во всех чатах",
+	"search.all_hint": "Начните вводить, чтобы искать по всем чатам",
+	"search.you": "Вы",
+	"cmd.search_chat": "Поиск в этом чате",
+	"cmd.search_all": "Поиск по всем чатам",
+	"chat.search": "Поиск в чате"
 }

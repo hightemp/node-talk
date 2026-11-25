@@ -1,5 +1,6 @@
 // In-memory backend: deterministic fixtures for tests and a usable UI in a
 // plain browser (`pnpm dev:ui`).
+import { matchRanges, searchTerms } from '#lib/features/search/search.ts';
 import type {
 	Backend,
 	CoreEvent,
@@ -183,6 +184,19 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			});
 			peers.set(p.id, p);
 			return p;
+		},
+		search: (peerId, query, limit) => {
+			const terms = searchTerms(query);
+			if (!terms.length) return [];
+			return messages
+				.filter(
+					(m) =>
+						(peerId === null || m.peer_id === peerId) &&
+						m.deleted_at === null &&
+						terms.every((t) => matchRanges(m.body, [t]).length > 0)
+				)
+				.sort((a, b) => b.ts - a.ts)
+				.slice(0, limit);
 		},
 		messages: (peerId, before, limit) => {
 			const all = messages.filter((m) => m.peer_id === peerId).sort((a, b) => a.ts - b.ts);

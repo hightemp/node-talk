@@ -42,6 +42,9 @@ export interface CommandContext {
 	openPalette: () => void;
 	openHelp: () => void;
 	openAddPeer: () => void;
+	/** In-chat search (T-811); only offered while a chat is open. */
+	openChatSearch: () => void;
+	openGlobalSearch: () => void;
 	dnd: () => boolean;
 	setDnd: (on: boolean) => void;
 	dark: () => boolean;
@@ -130,6 +133,23 @@ export function buildCommands(c: CommandContext): Command[] {
 			icon: 'add-peer',
 			keys: ['Mod+N'],
 			run: c.openAddPeer
+		},
+		{
+			id: 'search.chat',
+			group: 'actions',
+			title: () => t('cmd.search_chat'),
+			icon: 'search',
+			keys: ['Mod+F'],
+			run: c.openChatSearch,
+			when: () => c.nav.section === 'chats' && !!c.nav.peerId
+		},
+		{
+			id: 'search.global',
+			group: 'actions',
+			title: () => t('cmd.search_all'),
+			icon: 'search',
+			keys: ['Mod+Shift+F'],
+			run: c.openGlobalSearch
 		},
 		{
 			id: 'dnd.toggle',
