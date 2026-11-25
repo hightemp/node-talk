@@ -547,9 +547,9 @@
 ## 7. Сетевой протокол
 
 ### 7.1 v1 (заморожен)
-Описание — [docs/PROTOCOL.md](docs/PROTOCOL.md) (требует исправления:
-поле там названо `fp`, а должно быть `fingerprint`, и bye должен
-описываться как `subtype:"bye"`). Фрейм: `u32 BE длина payload | u8 тип |
+Описание — [docs/PROTOCOL.md](docs/PROTOCOL.md), часть I (исправлено в
+T-901 по коду 0.1.9: `fingerprint`, bye обнаружения как
+`subtype:"bye"`, `app_version`; примеры проверяются тестами). Фрейм: `u32 BE длина payload | u8 тип |
 payload` (длина не включает байт типа), `0x01` JSON, `0x02` BIN, максимум 1 МиБ. Сообщения: `hello`,
 `hello_ack`, `bye`, `text`, `text_ack`, `typing`, `file_offer`,
 `file_accept`, `file_reject`, `file_chunk_req`, `file_chunk_meta` +
@@ -574,7 +574,9 @@ BIN, `file_pause`, `file_resume`, `file_complete`.
    `caps`. Ответ клиента 0.1.x — обычный v1 `hello_ack`, и сессия
    остаётся v1.
 3. После `upgrade` обе стороны выполняют рукопожатие
-   `Noise_XX_25519_ChaChaPoly_BLAKE2s` во фреймах типа `0x03`.
+   `Noise_XX_25519_ChaChaPoly_BLAKE2s` во фреймах типа `0x03`. В prologue
+   входят точные байты `hello` и `hello_ack`, поэтому подмена открытого
+   согласования проваливает рукопожатие.
 4. Проверки после рукопожатия:
    - remote static key совпадает с `pk` из hello;
    - ключ совпадает с привязанным к `peer_id`, если привязка уже есть.
@@ -587,6 +589,9 @@ BIN, `file_pause`, `file_resume`, `file_complete`.
    записей.
 6. Ответ 0.1.x-пира на v2-инициатора при выключенной совместимости →
    `bye{reason:"proto_unsupported"}`.
+7. Пир с привязанным ключом, пришедший без апгрейда, получает
+   `bye{reason:"downgrade"}` (FR-I7). Подробности, диаграммы и тестовые
+   векторы — [docs/PROTOCOL.md](docs/PROTOCOL.md), часть II.
 
 ### 7.4 Новые сообщения v2
 - `text { msg_id, ts, body, format: "plain"|"md", reply_to?, queued? }`

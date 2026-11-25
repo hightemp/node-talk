@@ -436,13 +436,27 @@ T-301 is done.
   diagnostics (socket state, discovery test; own addresses and the
   discovery state are shown since T-814), About:
   licenses, open log folder, export diagnostics.
+  _Not done: postponed after M8 (decided 2026-11-25). Each item needs
+  core work first; pick it up when the matching backend exists._
 
 ## M9 — Protocol v2 and new features
 
-- [ ] **T-901 v2 specification** _(deps: T-505)_ — `docs/PROTOCOL.md`:
+- [x] **T-901 v2 specification** _(deps: T-505)_ — `docs/PROTOCOL.md`:
   fix v1 (`fingerprint`, `subtype:"bye"`, `app_version`, the frame
   length covers the payload only — not the kind byte), add the v2
   section (PRD §7.2–7.4), handshake diagrams, and test vectors.
+  _Part I describes v1 from the 0.1.9 code (fields, defaults, the
+  discovery bye, bye reasons, timeouts); Part II specifies v2: keys and
+  safety codes, announce/hello fields, negotiation rules, Noise XX with
+  a prologue over the exact hello/hello_ack bytes, the `0x04` record
+  layer (a plaintext stream of v1-format inner frames ≤ 4 MiB), key
+  checks, capabilities with v1 fallbacks, downgrade protection
+  (`bye{reason:"downgrade"}`), the compatibility switch, every new
+  message and the limits. `tests/protocol_doc.rs` checks the document:
+  v1 examples round-trip byte for byte through the frozen codec, v2
+  examples are tolerated by it, the safety-code and hex vectors match
+  the fixtures. Noise handshake/record vectors with fixed keys come with
+  T-902 (`tests/fixtures/v2/`)._
 - [ ] **T-902 Noise upgrade** _(deps: T-901, T-507)_ — `snow`,
   negotiation inside hello, XX handshake in `0x03` frames, `0x04` record
   layer with fragmentation, key check against hello and binding. Tests:

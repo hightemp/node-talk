@@ -525,9 +525,9 @@ immediately; there is no "Save" button.
 ## 7. Network Protocol
 
 ### 7.1 v1 (frozen)
-Described in [docs/PROTOCOL.md](docs/PROTOCOL.md). That document needs
-fixing: it names the field `fp` instead of `fingerprint`, and bye
-should be described as `subtype:"bye"`. Frame: `u32 BE payload length | u8 type
+Described in [docs/PROTOCOL.md](docs/PROTOCOL.md) Part I (corrected in
+T-901 against the 0.1.9 code: `fingerprint`, discovery bye as
+`subtype:"bye"`, `app_version`; examples are checked by tests). Frame: `u32 BE payload length | u8 type
 | payload` (the length does not include the type byte), `0x01` JSON, `0x02` BIN, max 1 MiB. Messages: `hello`,
 `hello_ack`, `bye`, `text`, `text_ack`, `typing`, `file_offer`,
 `file_accept`, `file_reject`, `file_chunk_req`, `file_chunk_meta` + BIN,
@@ -553,7 +553,9 @@ should be described as `subtype:"bye"`. Frame: `u32 BE payload length | u8 type
    with a plain v1 `hello_ack`, and the session stays v1.
 3. After `upgrade`, both sides run a
    `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake in frames of type
-   `0x03`.
+   `0x03`. The prologue contains the exact `hello` and `hello_ack`
+   bytes, so tampering with the plaintext negotiation fails the
+   handshake.
 4. Checks after the handshake:
    - the remote static key matches `pk` from the hello;
    - the key matches the one bound to `peer_id`, if a binding exists.
@@ -564,6 +566,9 @@ should be described as `subtype:"bye"`. Frame: `u32 BE payload length | u8 type
    inner frame is ≤ 4 MiB and is split across records when needed.
 6. With compatibility off, a 0.1.x peer contacting a v2 node gets
    `bye{reason:"proto_unsupported"}`.
+7. A peer with a bound key that arrives without the upgrade gets
+   `bye{reason:"downgrade"}` (FR-I7). Full details, diagrams and test
+   vectors: [docs/PROTOCOL.md](docs/PROTOCOL.md) Part II.
 
 ### 7.4 New v2 messages
 - `text { msg_id, ts, body, format: "plain"|"md", reply_to?, queued? }`
