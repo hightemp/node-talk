@@ -85,7 +85,7 @@ fn bind_udp(port: u16) -> std::io::Result<UdpSocket> {
 }
 
 /// Non-loopback IPv4 interfaces with their broadcast addresses.
-fn lan_interfaces() -> Vec<(Ipv4Addr, Option<Ipv4Addr>)> {
+pub(crate) fn lan_interfaces() -> Vec<(Ipv4Addr, Option<Ipv4Addr>)> {
     if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()

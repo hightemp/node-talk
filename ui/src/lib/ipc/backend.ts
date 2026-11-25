@@ -11,6 +11,7 @@ import type {
 	IdentityInfo,
 	LocalFile,
 	Message_Serialize,
+	NetworkStatus,
 	PeerView_Serialize,
 	Transfer_Serialize,
 	Trust,
@@ -23,7 +24,7 @@ export type Transfer = Transfer_Serialize;
 export type LogEvent = Event_Serialize;
 export type CoreEvent = CoreEvent_Serialize;
 export type Draft = Draft_Serialize;
-export type { IdentityInfo, LocalFile, Trust, UnreadCount };
+export type { IdentityInfo, LocalFile, NetworkStatus, Trust, UnreadCount };
 
 export interface Backend {
 	identity(): Promise<IdentityInfo>;
@@ -61,6 +62,8 @@ export interface Backend {
 	/** Writes pasted data to a file to send; resolves to its path. */
 	stageFile(name: string, data: Uint8Array): Promise<string>;
 	localFiles(paths: string[]): Promise<LocalFile[]>;
+	/** Discovery, port, own addresses, downloads folder health (T-814). */
+	networkStatus(): Promise<NetworkStatus>;
 	events(limit: number): Promise<LogEvent[]>;
 	filteredEvents(filter: EventFilter, limit: number): Promise<LogEvent[]>;
 	/** Writes matching events to `dest`; resolves to how many. */
@@ -106,6 +109,7 @@ export const tauriBackend: Backend = {
 	saveTransferAs: (id, dest) => ok(call(commands.saveTransferAs(id, dest))),
 	stageFile: (name, data) => call(commands.stageFile(name, Array.from(data))),
 	localFiles: (paths) => call(commands.localFiles(paths)),
+	networkStatus: () => call(commands.networkStatus()),
 	events: (limit) => call(commands.events(limit)),
 	filteredEvents: (filter, limit) => call(commands.filteredEvents(filter, limit)),
 	exportEvents: (dest, format, filter) => call(commands.exportEvents(dest, format, filter)),

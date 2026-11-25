@@ -120,6 +120,9 @@
 	onMount(() => {
 		const offKeys = shortcuts.install(window);
 		const offBind = bindShortcuts(shortcuts, commandList);
+		// Folder permissions and interfaces change while the app runs.
+		const refreshHealth = () => void app.health.load();
+		window.addEventListener('focus', refreshHealth);
 		void call(commands.titlebarInfo())
 			.then(
 				(info) => (titlebar = { custom: info.custom, platform: info.platform as Platform })
@@ -136,6 +139,7 @@
 			.then((id) => (me = { id: id.peer_id, name: id.nick }))
 			.catch(() => {});
 		return () => {
+			window.removeEventListener('focus', refreshHealth);
 			offBind();
 			offKeys();
 		};
@@ -182,6 +186,8 @@
 					selected={nav.peerId}
 					onopen={(id: string) => nav.openChat(id)}
 					onadd={() => (addPeerOpen = true)}
+					health={app.health}
+					onnetwork={() => nav.openSettings('network')}
 				/>
 			</aside>
 			{#if mode !== 'narrow'}
@@ -219,7 +225,11 @@
 						/>
 					{/if}
 				{:else if nav.section === 'transfers'}
-					<TransfersScreen stores={app} onopenchat={(id: string) => nav.openChat(id)} />
+					<TransfersScreen
+						stores={app}
+						onopenchat={(id: string) => nav.openChat(id)}
+						onsettings={(section: string) => nav.openSettings(section)}
+					/>
 				{:else if nav.section === 'events'}
 					<EventsScreen stores={app} />
 				{:else}
@@ -231,6 +241,7 @@
 						{dnd}
 						ondnd={setDnd}
 						ontitlebar={onTitlebar}
+						section={nav.settingsSection}
 					/>
 				{/if}
 			</main>

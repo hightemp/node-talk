@@ -7,6 +7,9 @@ import { createStores, type Stores } from './index.svelte.ts';
 export const isTauri = (): boolean =>
 	typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+const demoFlag = (name: string) =>
+	typeof location !== 'undefined' && new URLSearchParams(location.search).has(name);
+
 function demoBackend(): Backend {
 	const now = Math.floor(Date.now() / 1000);
 	const dmitry = makePeer({
@@ -178,7 +181,14 @@ function demoBackend(): Backend {
 			}
 		],
 		unread: { alice: 1 },
-		identity: { nick: 'me@desk' }
+		identity: { nick: 'me@desk' },
+		// Demo knobs for the error states (T-814).
+		network: {
+			...(demoFlag('discovery-failed')
+				? { discovery: { state: 'failed', error: 'Address already in use (os error 98)' } }
+				: {}),
+			...(demoFlag('downloads-blocked') ? { downloads_writable: false } : {})
+		}
 	});
 	// Shows the trust prompt (T-809) once the shell has subscribed; not in
 	// tests, where a card appearing mid-test would cover what they click.

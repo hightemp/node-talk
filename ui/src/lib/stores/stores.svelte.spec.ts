@@ -342,3 +342,30 @@ describe('EventsStore filters (T-808)', () => {
 		stores.stop();
 	});
 });
+
+describe('HealthStore (T-814)', () => {
+	it('loads network status and flags problems', async () => {
+		const backend = createMockBackend({
+			network: {
+				discovery: { state: 'failed', error: 'port busy' },
+				downloads_writable: false
+			}
+		});
+		const stores = createStores(backend);
+		expect(stores.health.discoveryFailed).toBe(false);
+		await stores.start();
+		expect(stores.health.status?.tcp_port).toBe(45823);
+		expect(stores.health.discoveryFailed).toBe(true);
+		expect(stores.health.downloadsBlocked).toBe(true);
+		stores.stop();
+	});
+
+	it('keeps the last status when the core cannot answer', async () => {
+		const backend = createMockBackend();
+		const stores = createStores(backend);
+		await stores.health.load();
+		backend.networkStatus = () => Promise.reject(new Error('down'));
+		await stores.health.load();
+		expect(stores.health.status?.discovery.state).toBe('active');
+	});
+});

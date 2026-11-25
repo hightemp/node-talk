@@ -231,6 +231,16 @@
 				<div class="start">
 					{#if chats.hasMore(peer.id)}
 						<Spinner decorative />
+					{:else if messages.length === 0}
+						<div class="empty">
+							<span class="empty-icon"><Icon name="chats" size="lg" /></span>
+							<h3>{t('chat.empty_title')}</h3>
+							<p>
+								{peer.trust === 'trusted'
+									? t('chat.empty_trusted', { name: peerName })
+									: t('chat.empty_untrusted', { name: peerName })}
+							</p>
+						</div>
 					{:else}
 						<p>{t('chat.beginning', { name: peerName })}</p>
 					{/if}
@@ -307,6 +317,26 @@
 	}
 	.start p {
 		margin: 0;
+	}
+	.empty {
+		display: grid;
+		justify-items: center;
+		gap: var(--space-2);
+		max-inline-size: 360px;
+		padding-block: var(--space-8);
+	}
+	.empty-icon {
+		display: grid;
+		place-items: center;
+		inline-size: 56px;
+		block-size: 56px;
+		border-radius: var(--radius-full);
+		background: var(--surface-2);
+	}
+	.empty h3 {
+		margin: 0;
+		color: var(--text);
+		font-size: var(--text-md);
 	}
 	.day {
 		display: flex;

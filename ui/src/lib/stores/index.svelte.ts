@@ -11,7 +11,7 @@ import type {
 	Transfer,
 	Trust
 } from '#lib/ipc/backend.ts';
-import type { EventFilter, ExportFormat, TrustReason } from '#lib/ipc/bindings.ts';
+import type { EventFilter, ExportFormat, NetworkStatus, TrustReason } from '#lib/ipc/bindings.ts';
 import { SpeedMeter } from '#lib/features/transfers/progress.ts';
 import { Outbox } from './outbox.svelte.ts';
 
@@ -387,8 +387,28 @@ export class EventsStore {
 	}
 }
 
+/** Network and storage health for empty and error states (T-814). */
+export class HealthStore {
+	status = $state<NetworkStatus | null>(null);
+
+	constructor(private backend: Backend) {}
+
+	discoveryFailed = $derived(this.status?.discovery.state === 'failed');
+	downloadsBlocked = $derived(this.status ? !this.status.downloads_writable : false);
+
+	/** Re-reads the status; failures keep the last known one. */
+	async load(): Promise<void> {
+		try {
+			this.status = await this.backend.networkStatus();
+		} catch {
+			// Older core or not running: no health info, no banners.
+		}
+	}
+}
+
 export interface Stores {
 	backend: Backend;
+	health: HealthStore;
 	peers: PeersStore;
 	chats: ChatStore;
 	transfers: TransfersStore;
@@ -400,6 +420,7 @@ export interface Stores {
 
 export function createStores(backend: Backend): Stores {
 	const peers = new PeersStore(backend);
+	const health = new HealthStore(backend);
 	const chats = new ChatStore(backend);
 	const transfers = new TransfersStore(backend);
 	const events = new EventsStore(backend);
@@ -408,6 +429,7 @@ export function createStores(backend: Backend): Stores {
 	let stopped = false;
 	return {
 		backend,
+		health,
 		peers,
 		chats,
 		transfers,
@@ -424,7 +446,7 @@ export function createStores(backend: Backend): Stores {
 			});
 			if (stopped) off();
 			else unsubscribe = off;
-			await Promise.all([peers.load(), transfers.load(), events.load()]);
+			await Promise.all([peers.load(), transfers.load(), events.load(), health.load()]);
 		},
 		stop() {
 			stopped = true;

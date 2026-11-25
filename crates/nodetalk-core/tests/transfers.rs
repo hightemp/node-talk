@@ -367,3 +367,25 @@ async fn sending_requires_a_trusted_peer_and_a_readable_file() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn downloads_folder_setting_applies_without_a_restart() {
+    let (a, mut b) = connected_pair().await;
+    let chosen = b.downloads.join("chosen");
+    let value = chosen.to_string_lossy().into_owned();
+    b.store
+        .call(move |c| settings::set(c, &settings::DOWNLOADS_DIR, &value))
+        .await
+        .unwrap();
+    let src = write_file(&a.downloads.join("out"), "moved.txt", 1_000);
+    a.transfers.send_file("b", &src).await.unwrap();
+    let offer = offer_at(&mut b).await;
+    assert_eq!(Path::new(&offer.local_path), chosen.join("moved.txt"));
+    b.transfers.accept(&offer.id, None).await.unwrap();
+    let done = wait_transfer(&mut b, |t| {
+        t.id == offer.id && t.state == TransferState::Done
+    })
+    .await;
+    assert!(Path::new(&done.local_path).starts_with(&chosen));
+    assert!(chosen.join("moved.txt").exists());
+}

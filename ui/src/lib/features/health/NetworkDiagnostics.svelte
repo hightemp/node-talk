@@ -1,0 +1,78 @@
+<script lang="ts">
+	// What a stuck user needs (T-814): is discovery running, and which
+	// address can a peer type into "Add by IP" to reach this device.
+	import { t } from '#lib/i18n/index.ts';
+	import type { NetworkStatus } from '#lib/ipc/backend.ts';
+	import { copyText } from '#lib/shell/clipboard.ts';
+	import { IconButton } from '#lib/ui/index.ts';
+	import { discoveryLabel, ownAddresses } from './health.ts';
+
+	let { status }: { status: NetworkStatus } = $props();
+	const addresses = $derived(ownAddresses(status));
+</script>
+
+<dl class="diag">
+	<dt>{t('health.discovery')}</dt>
+	<dd class={status.discovery.state}>{discoveryLabel(status.discovery)}</dd>
+	<dt>{t('health.your_address')}</dt>
+	<dd>
+		{#if addresses.length}
+			<ul>
+				{#each addresses as a (a)}
+					<li>
+						<code>{a}</code>
+						<IconButton
+							icon="copy"
+							size="sm"
+							label={t('health.copy_address', { address: a })}
+							onclick={() => void copyText(a)}
+						/>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			{t('health.no_address')}
+		{/if}
+	</dd>
+</dl>
+
+<style>
+	.diag {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: var(--space-1) var(--space-3);
+		margin: 0;
+		font-size: var(--text-sm);
+		text-align: start;
+	}
+	dt {
+		color: var(--text-muted);
+	}
+	dd {
+		margin: 0;
+		min-inline-size: 0;
+		color: var(--text);
+	}
+	dd.failed {
+		color: var(--danger);
+	}
+	dd.disabled {
+		color: var(--warning);
+	}
+	ul {
+		display: grid;
+		gap: 2px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+	code {
+		font-family: var(--font-mono);
+		user-select: text;
+	}
+</style>

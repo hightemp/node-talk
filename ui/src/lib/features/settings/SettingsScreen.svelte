@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Settings screen (T-812, PRD §5.8): sections with a search over every
 	// row. Every change applies and saves at once; there is no Save button.
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { LOCALES, t, type MessageKey } from '#lib/i18n/index.ts';
 	import { Icon } from '#lib/icons/index.ts';
 	import type { AppInfo, IdentityInfo, TitlebarInfo, TitlebarMode } from '#lib/ipc/bindings.ts';
@@ -30,6 +30,7 @@
 	import { searchRows, visibleSections, type SectionId } from './schema.ts';
 	import PalettePicker from './PalettePicker.svelte';
 	import NetworkSettings from './NetworkSettings.svelte';
+	import NetworkDiagnostics from '#lib/features/health/NetworkDiagnostics.svelte';
 
 	interface Props {
 		api: SettingsApi;
@@ -43,6 +44,8 @@
 		ontitlebar?: (info: TitlebarInfo) => void;
 		/** Overrides the platform check (tests). */
 		desktop?: boolean;
+		/** Section to scroll to when the screen opens. */
+		section?: string | null;
 	}
 
 	let {
@@ -53,7 +56,8 @@
 		dnd = false,
 		ondnd,
 		ontitlebar,
-		desktop
+		desktop,
+		section = null
 	}: Props = $props();
 
 	const store = untrack(() => new SettingsStore(api));
@@ -101,7 +105,16 @@
 	const shownSections = $derived(sections.filter((s) => ROWS_OF[s.id].some(show)));
 
 	onMount(() => {
-		void store.load().catch(() => {});
+		const start = untrack(() => section);
+		void store
+			.load()
+			.catch(() => {})
+			.then(async () => {
+				if (!start || !sections.some((s) => s.id === start)) return;
+				await tick();
+				jump(start as SectionId);
+			});
+		void stores.health.load();
 		void api
 			.identity()
 			.then((id) => {
@@ -214,9 +227,17 @@
 
 	// -------------------------------------------------------------- files
 
+	async function setDownloads(dir: string): Promise<void> {
+		try {
+			await store.save('downloads_dir', dir);
+		} catch (e) {
+			fail(e);
+		}
+		await stores.health.load();
+	}
 	async function changeDownloads(): Promise<void> {
 		const dir = await pickFolder?.();
-		if (dir) save('downloads_dir', dir);
+		if (dir) await setDownloads(dir);
 	}
 	const setMaxMb = (v: number) => save('files.auto_accept_max_mb', String(v));
 	const setParallel = (v: number) => save('net.max_parallel_transfers', String(v));
@@ -533,10 +554,17 @@
 										<Button
 											size="sm"
 											variant="ghost"
-											onclick={() => save('downloads_dir', '')}
+											onclick={() => void setDownloads('')}
 										>
 											{t('settings.reset')}
 										</Button>
+									{/if}
+									{#if stores.health.downloadsBlocked}
+										<p class="error wide" role="alert">
+											{t('health.downloads_hint', {
+												dir: stores.health.status?.downloads_dir ?? ''
+											})}
+										</p>
 									{/if}
 								</div>
 							{/if}
@@ -648,6 +676,9 @@
 								</div>
 							{/if}
 						{:else if s.id === 'network'}
+							{#if stores.health.status && !hits}
+								<NetworkDiagnostics status={stores.health.status} />
+							{/if}
 							{#if store.loaded}
 								<NetworkSettings {store} {show} />
 							{/if}
@@ -851,6 +882,11 @@
 	}
 	.wide {
 		flex-basis: 100%;
+	}
+	.error {
+		margin: 0;
+		color: var(--danger);
+		font-size: var(--text-sm);
 	}
 	.path {
 		flex: 1 1 200px;

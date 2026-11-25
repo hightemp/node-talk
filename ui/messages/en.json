@@ -430,5 +430,21 @@
 	"onboarding.skip": "Skip setup",
 	"onboarding.back": "Back",
 	"onboarding.next": "Next",
-	"onboarding.start": "Start"
+	"onboarding.start": "Start",
+	"health.discovery": "Automatic discovery",
+	"health.discovery_active": "Working",
+	"health.discovery_disabled": "Off for this session",
+	"health.discovery_failed": "Not working: {error}",
+	"health.your_address": "Your address",
+	"health.copy_address": "Copy {address}",
+	"health.no_address": "No network connection",
+	"health.discovery_down_title": "Peers can’t be found automatically",
+	"health.discovery_down_hint": "LAN discovery could not start ({error}). Another program may be using the discovery port. You can still add peers by IP address.",
+	"health.network_settings": "Network settings",
+	"health.downloads_title": "Received files can’t be saved",
+	"health.downloads_hint": "NodeTalk cannot write to {dir}. Choose another downloads folder or check its permissions.",
+	"health.choose_folder": "Change downloads folder",
+	"chat.empty_title": "No messages yet",
+	"chat.empty_trusted": "Say hello to {name}. Messages to an offline peer wait and are sent when they come back.",
+	"chat.empty_untrusted": "Trust {name} first; until then the chat is locked."
 }

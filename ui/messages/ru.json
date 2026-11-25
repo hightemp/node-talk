@@ -450,5 +450,21 @@
 	"onboarding.skip": "Пропустить",
 	"onboarding.back": "Назад",
 	"onboarding.next": "Далее",
-	"onboarding.start": "Начать"
+	"onboarding.start": "Начать",
+	"health.discovery": "Автоматический поиск",
+	"health.discovery_active": "Работает",
+	"health.discovery_disabled": "Выключен в этом сеансе",
+	"health.discovery_failed": "Не работает: {error}",
+	"health.your_address": "Ваш адрес",
+	"health.copy_address": "Копировать {address}",
+	"health.no_address": "Нет подключения к сети",
+	"health.discovery_down_title": "Пиры не находятся автоматически",
+	"health.discovery_down_hint": "Не удалось запустить поиск в сети ({error}). Возможно, порт обнаружения занят другой программой. Пиров по-прежнему можно добавить по IP-адресу.",
+	"health.network_settings": "Настройки сети",
+	"health.downloads_title": "Полученные файлы негде сохранить",
+	"health.downloads_hint": "NodeTalk не может записывать в {dir}. Выберите другую папку загрузок или проверьте права доступа.",
+	"health.choose_folder": "Сменить папку загрузок",
+	"chat.empty_title": "Сообщений пока нет",
+	"chat.empty_trusted": "Поздоровайтесь с {name}. Сообщения пиру не в сети подождут и уйдут, когда он появится.",
+	"chat.empty_untrusted": "Сначала доверьтесь {name}: до этого чат закрыт."
 }

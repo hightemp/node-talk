@@ -8,6 +8,7 @@ import type {
 	IdentityInfo,
 	LogEvent,
 	Message,
+	NetworkStatus,
 	PeerView,
 	Transfer,
 	Trust
@@ -87,6 +88,7 @@ export interface MockSeed {
 	drafts?: Draft[];
 	/** Sizes reported by `localFiles` (default 1 KiB). */
 	fileSizes?: Record<string, number>;
+	network?: Partial<NetworkStatus>;
 }
 
 export interface MockBackend extends Backend {
@@ -299,6 +301,14 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 					name: p.split(/[\\/]/).pop() ?? p,
 					size: seed.fileSizes?.[p] ?? 1024
 				})),
+		networkStatus: () => ({
+			discovery: { state: 'active' },
+			tcp_port: 45823,
+			addresses: ['192.168.1.5'],
+			downloads_dir: '/home/me/Downloads',
+			downloads_writable: true,
+			...seed.network
+		}),
 		events: (limit) => log.slice(0, limit),
 		filteredEvents: (f, limit) =>
 			log

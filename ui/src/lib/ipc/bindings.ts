@@ -56,6 +56,11 @@ export const commands = {
 	clearTransfers: (ids: string[] | null, options?: InvokeOptions) => typedError<number, ApiError>(__TAURI_INVOKE("clear_transfers", { ids }, options)),
 	/**  Names and sizes of dropped or picked files for the pre-send preview. */
 	localFiles: (paths: string[], options?: InvokeOptions) => typedError<LocalFile[], ApiError>(__TAURI_INVOKE("local_files", { paths }, options)),
+	/**
+	 *  Discovery state, listening port, own addresses and downloads folder
+	 *  health (empty and error states, T-814).
+	 */
+	networkStatus: (options?: InvokeOptions) => typedError<NetworkStatus, ApiError>(__TAURI_INVOKE("network_status", undefined, options)),
 	events: (limit: number, options?: InvokeOptions) => typedError<Event_Serialize[], ApiError>(__TAURI_INVOKE("events", { limit }, options)),
 	filteredEvents: (filter: EventFilter_Deserialize, limit: number, options?: InvokeOptions) => typedError<Event_Serialize[], ApiError>(__TAURI_INVOKE("filtered_events", { filter, limit }, options)),
 	/**  Writes the matching events to a file picked in the save dialog. */
@@ -168,6 +173,13 @@ export type CoreEvent_Serialize =
 /**  Direction of a message or transfer relative to this device. */
 export type Direction = "outgoing" | "incoming";
 
+/**  LAN discovery state (T-814: "discovery down" banner). */
+export type DiscoveryStatus = { state: "active" } | 
+/**  Turned off for this run (`NODETALK_NO_LAN`, tests). */
+{ state: "disabled" } | 
+/**  The sockets could not be opened; manual add still works. */
+{ state: "failed"; error: string };
+
 export type Draft = Draft_Serialize | Draft_Deserialize;
 
 export type Draft_Deserialize = {
@@ -277,6 +289,19 @@ export type Message_Serialize = {
 	reply_to: string | null,
 	edited_at: number | null,
 	deleted_at: number | null,
+};
+
+/**  Network and storage health for empty/error states and diagnostics. */
+export type NetworkStatus = {
+	discovery: DiscoveryStatus,
+	/**  TCP port this node listens on. */
+	tcp_port: number,
+	/**  Own non-loopback IPv4 addresses (to give to a peer for "add by IP"). */
+	addresses: string[],
+	/**  Effective downloads folder. */
+	downloads_dir: string,
+	/**  The folder exists (or can be created) and accepts new files. */
+	downloads_writable: boolean,
 };
 
 export type Peer = Peer_Serialize | Peer_Deserialize;

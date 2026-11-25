@@ -153,4 +153,19 @@ describe('Timeline', () => {
 		await expect.element(page.getByText('alice').first()).toBeVisible();
 		await expect.element(page.getByText('me', { exact: true }).first()).toBeVisible();
 	});
+
+	it('explains an empty chat depending on trust (T-814)', async () => {
+		const quiet = makePeer({ id: 'q', nickname: 'quinn' });
+		const strange = makePeer({ id: 's', nickname: 'sam', trust: 'unknown' });
+		const b = createMockBackend({ peers: [quiet, strange] });
+		const st = createStores(b);
+		await st.start();
+		const first = await render(Timeline, { peer: quiet, chats: st.chats });
+		await expect.element(page.getByText('No messages yet')).toBeVisible();
+		await expect.element(page.getByText(/Say hello to quinn/)).toBeVisible();
+		await first.unmount();
+		await render(Timeline, { peer: strange, chats: st.chats });
+		await expect.element(page.getByText(/Trust sam first/)).toBeVisible();
+		st.stop();
+	});
 });

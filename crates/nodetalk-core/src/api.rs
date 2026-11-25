@@ -8,7 +8,8 @@ use crate::discovery::{Discovery, DiscoveryConfig};
 use crate::events::EventKind;
 use crate::identity::{Identity, IdentityError};
 use crate::model::{
-    Draft, Event, EventFilter, EventLevel, ExportFormat, LocalFile, Message, Transfer, Trust,
+    DiscoveryStatus, Draft, Event, EventFilter, EventLevel, ExportFormat, LocalFile, Message,
+    NetworkStatus, Transfer, Trust,
 };
 use crate::net::SessionConfig;
 use crate::peers::{PeerError, PeerManager, PeerManagerConfig, PeerView, route_inbound};
@@ -173,6 +174,8 @@ pub struct NodeTalk {
     chat: ChatService,
     transfers: TransferService,
     discovery: Option<Discovery>,
+    discovery_status: DiscoveryStatus,
+    default_downloads: PathBuf,
     hello: watch::Sender<Hello>,
     announce: watch::Sender<Announce>,
     identity: IdentityInfo,
@@ -252,18 +255,23 @@ impl NodeTalk {
             ts: 0,
             app_version: Some(VERSION.to_owned()),
         });
-        let discovery = if config.lan_discovery {
+        let (discovery, discovery_status) = if config.lan_discovery {
             let group = group.parse().unwrap_or(Ipv4Addr::new(239, 255, 42, 99));
             let cfg = DiscoveryConfig::lan(discovery_port, group, mcast_port);
             match Discovery::start(cfg, announce_rx, discovery_tx, core.cancellation()).await {
-                Ok(d) => Some(d),
+                Ok(d) => (Some(d), DiscoveryStatus::Active),
                 Err(e) => {
                     tracing::warn!(error = %e, "LAN discovery unavailable; manual add still works");
-                    None
+                    (
+                        None,
+                        DiscoveryStatus::Failed {
+                            error: e.to_string(),
+                        },
+                    )
                 }
             }
         } else {
-            None
+            (None, DiscoveryStatus::Disabled)
         };
 
         let (chat_rx, xfer_rx) = route_inbound(inbound_rx);
@@ -299,6 +307,8 @@ impl NodeTalk {
             chat,
             transfers,
             discovery,
+            discovery_status,
+            default_downloads: paths.downloads_dir().to_path_buf(),
             hello,
             announce,
             identity,
@@ -351,6 +361,39 @@ impl NodeTalk {
             d.announce_now();
         }
         Ok(())
+    }
+
+    /// Discovery, listening port, own addresses and the downloads folder
+    /// (empty/error states and diagnostics, T-814).
+    pub async fn network_status(&self) -> Result<NetworkStatus, ApiError> {
+        let configured = self
+            .store
+            .call(|c| settings::get(c, &settings::DOWNLOADS_DIR))
+            .await?;
+        let downloads = if configured.is_empty() {
+            self.default_downloads.clone()
+        } else {
+            PathBuf::from(configured)
+        };
+        let (addresses, writable) = {
+            let dir = downloads.clone();
+            tokio::task::spawn_blocking(move || {
+                let addrs = crate::discovery::lan_interfaces()
+                    .into_iter()
+                    .map(|(ip, _)| ip.to_string())
+                    .collect::<Vec<_>>();
+                (addrs, dir_writable(&dir))
+            })
+            .await
+            .unwrap_or_default()
+        };
+        Ok(NetworkStatus {
+            discovery: self.discovery_status.clone(),
+            tcp_port: self.tcp_port,
+            addresses,
+            downloads_dir: downloads.to_string_lossy().into_owned(),
+            downloads_writable: writable,
+        })
     }
 
     pub async fn setting(&self, key: &str) -> Result<Option<String>, ApiError> {
@@ -706,6 +749,21 @@ impl NodeTalk {
             .store
             .call(move |c| repo::events::recent(c, &repo::events::Filter::default(), limit))
             .await?)
+    }
+}
+
+/// Whether new files can be created in `dir` (created if missing).
+fn dir_writable(dir: &Path) -> bool {
+    if std::fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let probe = dir.join(format!(".nodetalk-probe-{}", uuid::Uuid::new_v4().simple()));
+    match std::fs::File::create(&probe) {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
     }
 }
 

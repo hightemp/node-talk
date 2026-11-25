@@ -145,4 +145,49 @@ describe('AddPeerDialog', () => {
 		await expect.element(page.getByRole('textbox', { name: 'Address' })).toBeVisible();
 		stores.stop();
 	});
+
+	it('warns when discovery failed and offers a way out (T-814)', async () => {
+		const failing = createMockBackend({
+			peers: [makePeer({ id: 'a', nickname: 'alice' })],
+			network: { discovery: { state: 'failed', error: 'address in use' } }
+		});
+		const st = createStores(failing);
+		await st.start();
+		const onadd = vi.fn();
+		const onnetwork = vi.fn();
+		await render(PeerList, {
+			peers: st.peers,
+			selected: null,
+			onopen: vi.fn(),
+			onadd,
+			health: st.health,
+			onnetwork
+		});
+		const banner = page.getByRole('alert');
+		await expect.element(banner.getByText(/address in use/)).toBeVisible();
+		await banner.getByRole('button', { name: 'Network settings' }).click();
+		expect(onnetwork).toHaveBeenCalled();
+		st.stop();
+	});
+
+	it('shows diagnostics in the empty state (T-814)', async () => {
+		const empty = createMockBackend({ network: { addresses: ['10.0.0.9'], tcp_port: 4000 } });
+		const st = createStores(empty);
+		await st.start();
+		await render(PeerList, {
+			peers: st.peers,
+			selected: null,
+			onopen: vi.fn(),
+			onadd: vi.fn(),
+			health: st.health
+		});
+		await expect.element(page.getByText('No peers yet')).toBeVisible();
+		await expect.element(page.getByText('Working')).toBeVisible();
+		await expect.element(page.getByText('10.0.0.9:4000')).toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Copy 10.0.0.9:4000' }))
+			.toBeVisible();
+		expect(page.getByRole('alert').query()).toBeNull();
+		st.stop();
+	});
 });

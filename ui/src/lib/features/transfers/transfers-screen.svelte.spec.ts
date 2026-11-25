@@ -119,4 +119,20 @@ describe('TransfersScreen', () => {
 		await page.getByRole('button', { name: 'Clear finished' }).click();
 		await expect.element(page.getByText('No transfers yet')).toBeVisible();
 	});
+
+	it('warns when the downloads folder is not writable (T-814)', async () => {
+		expect(document.querySelector('[role="alert"]')).toBeNull();
+		const blocked = createMockBackend({
+			network: { downloads_dir: '/mnt/gone', downloads_writable: false }
+		});
+		const st = createStores(blocked);
+		await st.start();
+		const onsettings = vi.fn();
+		await render(TransfersScreen, { stores: st, onopenchat: vi.fn(), onsettings });
+		const banner = page.getByRole('alert');
+		await expect.element(banner.getByText(/cannot write to \/mnt\/gone/)).toBeVisible();
+		await banner.getByRole('button', { name: 'Change downloads folder' }).click();
+		expect(onsettings).toHaveBeenCalledWith('files');
+		st.stop();
+	});
 });

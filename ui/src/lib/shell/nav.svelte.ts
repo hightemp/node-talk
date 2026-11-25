@@ -9,8 +9,16 @@ export class NavState {
 	/** Message to scroll to after opening a chat (search hit, T-811). */
 	focus = $state<{ peerId: string; msgId: string } | null>(null);
 
+	/** Settings section to scroll to when the screen opens. */
+	settingsSection = $state<string | null>(null);
+
 	go(section: Section): void {
 		this.section = section;
+	}
+
+	openSettings(section: string): void {
+		this.settingsSection = section;
+		this.section = 'settings';
 	}
 
 	openChat(peerId: string, msgId?: string): void {

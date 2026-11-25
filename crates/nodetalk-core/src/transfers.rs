@@ -734,8 +734,22 @@ impl Actor {
         Ok(t)
     }
 
+    /// The downloads folder from the settings (read on use, so a change
+    /// applies to the next offer), else the platform default.
+    async fn downloads_dir(&self) -> PathBuf {
+        self.store
+            .call(|c| settings::get(c, &settings::DOWNLOADS_DIR))
+            .await
+            .ok()
+            .filter(|d| !d.is_empty())
+            .map_or_else(|| self.default_dir.clone(), PathBuf::from)
+    }
+
     async fn accept(&mut self, id: &str, dir: Option<PathBuf>) -> Result<Transfer, TransferError> {
-        let dir = dir.unwrap_or_else(|| self.default_dir.clone());
+        let dir = match dir {
+            Some(d) => d,
+            None => self.downloads_dir().await,
+        };
         let input = self
             .incoming
             .get_mut(id)
@@ -1438,6 +1452,7 @@ impl Actor {
             return;
         }
         let name = sanitize_file_name(&offer.name);
+        let downloads = self.downloads_dir().await;
         let now = self.clock.now_secs();
         let message = Message {
             id: uuid::Uuid::new_v4().hyphenated().to_string(),
@@ -1454,7 +1469,7 @@ impl Actor {
             message_id: Some(message.id.clone()),
             peer_id: peer_id.to_owned(),
             direction: Direction::Incoming,
-            local_path: self.default_dir.join(&name).to_string_lossy().into_owned(),
+            local_path: downloads.join(&name).to_string_lossy().into_owned(),
             file_name: name.clone(),
             file_size: offer.size,
             mime: Some(offer.mime).filter(|m| !m.is_empty()),

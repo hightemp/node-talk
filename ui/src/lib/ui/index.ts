@@ -7,6 +7,7 @@ export { default as Checkbox } from './Checkbox.svelte';
 export { default as ContextMenu } from './ContextMenu.svelte';
 export { default as Dialog } from './Dialog.svelte';
 export { default as EmptyState } from './EmptyState.svelte';
+export { default as Banner } from './Banner.svelte';
 export { default as IconButton } from './IconButton.svelte';
 export { default as Input } from './Input.svelte';
 export { default as Kbd } from './Kbd.svelte';

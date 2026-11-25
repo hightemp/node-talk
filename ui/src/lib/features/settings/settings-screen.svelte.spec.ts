@@ -126,8 +126,7 @@ describe('SettingsScreen', () => {
 
 	it('lists trusted and blocked peers with actions', async () => {
 		await view();
-		const trusted = page.getByRole('list').nth(0);
-		await expect.element(trusted.getByText('alice')).toBeVisible();
+		await expect.element(page.getByRole('listitem').filter({ hasText: 'alice' })).toBeVisible();
 		await page.getByRole('button', { name: 'Unblock' }).click();
 		await vi.waitFor(() => expect(backend.calls.setTrust).toEqual([['b', 'unknown']]));
 	});
@@ -141,5 +140,30 @@ describe('SettingsScreen', () => {
 		await page.getByRole('combobox', { name: 'Language' }).click();
 		await page.getByRole('option', { name: 'Русский' }).click();
 		await vi.waitFor(() => expect(api.calls.setLanguage).toEqual([['ru']]));
+	});
+
+	it('opens at a section and shows network and folder health (T-814)', async () => {
+		const blocked = createMockBackend({
+			network: {
+				downloads_dir: '/mnt/gone',
+				downloads_writable: false,
+				addresses: ['10.1.1.1']
+			}
+		});
+		const st = createStores(blocked);
+		await st.start();
+		const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+		await render(SettingsScreen, { api, stores: st, theme, desktop: true, section: 'network' });
+		await vi.waitFor(() =>
+			expect(
+				scrolled.mock.contexts.some((el) => (el as Element).id === 'settings-network')
+			).toBe(true)
+		);
+		await expect.element(page.getByText('10.1.1.1:45823')).toBeVisible();
+		await expect
+			.element(page.getByRole('alert').getByText(/cannot write to \/mnt\/gone/))
+			.toBeVisible();
+		scrolled.mockRestore();
+		st.stop();
 	});
 });

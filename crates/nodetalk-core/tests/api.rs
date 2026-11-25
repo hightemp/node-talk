@@ -2,7 +2,7 @@
 mod support;
 
 use nodetalk_core::api::{ApiErrorKind, NodeTalk, NodeTalkConfig};
-use nodetalk_core::model::{Direction, MessageStatus, TransferState, Trust};
+use nodetalk_core::model::{Direction, DiscoveryStatus, MessageStatus, TransferState, Trust};
 use nodetalk_core::store::settings;
 use nodetalk_core::{CoreEvent, CorePaths};
 use std::net::{Ipv4Addr, SocketAddr};
@@ -164,6 +164,29 @@ async fn identity_and_settings_survive_a_restart() {
         Some("45")
     );
     second.shutdown().await;
+}
+
+#[tokio::test]
+async fn network_status_reports_discovery_port_and_downloads() {
+    let root = support::TempDir::new("nt-api-netstatus");
+    let node = NodeTalk::start(config(root.path())).await.unwrap();
+    let st = node.network_status().await.unwrap();
+    assert_eq!(st.discovery, DiscoveryStatus::Disabled);
+    assert_ne!(st.tcp_port, 0);
+    assert!(st.addresses.iter().all(|a| a.parse::<Ipv4Addr>().is_ok()));
+    assert_eq!(Path::new(&st.downloads_dir), root.path().join("downloads"));
+    assert!(st.downloads_writable);
+
+    // A file where the folder should be: not writable.
+    let blocker = root.path().join("not-a-dir");
+    std::fs::write(&blocker, b"x").unwrap();
+    node.set_setting(settings::DOWNLOADS_DIR.name, blocker.to_str().unwrap())
+        .await
+        .unwrap();
+    let st = node.network_status().await.unwrap();
+    assert_eq!(Path::new(&st.downloads_dir), blocker);
+    assert!(!st.downloads_writable);
+    node.shutdown().await;
 }
 
 #[tokio::test]

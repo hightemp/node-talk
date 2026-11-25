@@ -381,9 +381,20 @@ T-301 is done.
   buttons). The step list is built in `onboarding.ts`; update mode
   (T-1210), 0.1.x import (T-1002) and Android permissions (T-1103,
   T-1107) add their steps there. Browser demo: `?onboarding`._
-- [ ] **T-814 Empty and error states** _(deps: T-801, T-802)_ — no peers
+- [x] **T-814 Empty and error states** _(deps: T-801, T-802)_ — no peers
   (add-by-IP button + diagnostics), empty chat, discovery down, no
   access to the downloads folder.
+  _Core: `network_status` (discovery `active`/`disabled`/`failed` with
+  the error, TCP port, own IPv4 addresses, effective downloads folder
+  and whether it accepts files). The downloads folder setting is now
+  read on each offer, so changing it applies without a restart. UI:
+  `HealthStore` (loaded on start, on window focus and after a folder
+  change), a `Banner` component; peer list: discovery-down banner (add
+  by IP, network settings) and diagnostics with copyable `ip:port` in
+  the empty state; empty chat explains what to do (trusted / not yet);
+  transfers screen and Settings → Files warn about an unwritable
+  folder; Settings → Network shows the diagnostics and can be opened at
+  a section. Demo: `?discovery-failed`, `?downloads-blocked`._
 - [ ] **T-815 Peer card (right panel)** _(deps: T-803)_ — name, safety
   code, version/platform/protocol, shared files and images, actions.
 - [ ] **T-816 Copying text in chat** _(deps: T-802, T-609)_ — PRD
@@ -397,7 +408,8 @@ T-301 is done.
 - [ ] **T-817 Remaining settings** _(deps: T-812)_ — PRD §5.8 items
   without a backend yet: identity export/import (encrypted file), font
   and animations, spellcheck, notification sound, network interfaces and
-  diagnostics (own addresses, socket state, discovery test), About:
+  diagnostics (socket state, discovery test; own addresses and the
+  discovery state are shown since T-814), About:
   licenses, open log folder, export diagnostics.
 
 ## M9 — Protocol v2 and new features

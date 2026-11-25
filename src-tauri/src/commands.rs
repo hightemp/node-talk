@@ -4,7 +4,7 @@
 use crate::state::AppState;
 use nodetalk_core::api::{ApiError, ApiErrorKind, IdentityInfo, UnreadCount};
 use nodetalk_core::model::{
-    Draft, Event, EventFilter, ExportFormat, LocalFile, Message, Transfer, Trust,
+    Draft, Event, EventFilter, ExportFormat, LocalFile, Message, NetworkStatus, Transfer, Trust,
 };
 use nodetalk_core::peers::PeerView;
 use serde::Serialize;
@@ -287,6 +287,14 @@ pub async fn stage_file(state: State<'_, AppState>, name: String, data: Vec<u8>)
 pub async fn local_files(state: State<'_, AppState>, paths: Vec<String>) -> Result<Vec<LocalFile>> {
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     Ok(state.node.local_files(&paths).await)
+}
+
+/// Discovery state, listening port, own addresses and downloads folder
+/// health (empty and error states, T-814).
+#[tauri::command]
+#[specta::specta]
+pub async fn network_status(state: State<'_, AppState>) -> Result<NetworkStatus> {
+    state.node.network_status().await
 }
 
 /// Copies a finished file to a path picked in the native save dialog.
@@ -780,6 +788,9 @@ mod tests {
             serde_json::json!({ "name": "clip.png", "data": [1, 2, 3] }),
         )
         .unwrap();
+        let net = invoke(&w, "network_status", serde_json::json!({})).unwrap();
+        assert_eq!(net["discovery"]["state"], "disabled");
+        assert_eq!(net["downloads_writable"], true);
         let listed = invoke(&w, "local_files", serde_json::json!({ "paths": [staged] })).unwrap();
         assert_eq!(listed[0]["name"], "clip.png");
         assert_eq!(listed[0]["size"], 3);

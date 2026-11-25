@@ -5,10 +5,12 @@
 	import { i18n, t } from '#lib/i18n/index.ts';
 	import { Icon } from '#lib/icons/index.ts';
 	import type { PeerView } from '#lib/ipc/backend.ts';
-	import type { PeersStore } from '#lib/stores/index.svelte.ts';
+	import type { HealthStore, PeersStore } from '#lib/stores/index.svelte.ts';
+	import NetworkDiagnostics from '#lib/features/health/NetworkDiagnostics.svelte';
 	import {
 		Avatar,
 		Badge,
+		Banner,
 		Button,
 		ContextMenu,
 		EmptyState,
@@ -35,9 +37,16 @@
 		onopen: (peerId: string) => void;
 		/** Opens "add by IP" (T-810); the button hides without it. */
 		onadd?: () => void;
+		/** Discovery state for the banner and the empty state (T-814). */
+		health?: HealthStore;
+		/** Opens Settings → Network. */
+		onnetwork?: () => void;
 	}
 
-	let { peers, selected, onopen, onadd }: Props = $props();
+	let { peers, selected, onopen, onadd, health, onnetwork }: Props = $props();
+	const discoveryError = $derived(
+		health?.status?.discovery.state === 'failed' ? health.status.discovery.error : null
+	);
 
 	const FILTER_LABELS = {
 		all: 'peers.filter_all',
@@ -132,11 +141,34 @@
 		{/each}
 	</div>
 
+	{#if discoveryError !== null}
+		<div class="banner">
+			<Banner
+				kind="warning"
+				title={t('health.discovery_down_title')}
+				description={t('health.discovery_down_hint', { error: discoveryError })}
+			>
+				{#snippet actions()}
+					{#if onadd}
+						<Button size="sm" icon="add-peer" onclick={onadd}>{t('peers.add')}</Button>
+					{/if}
+					{#if onnetwork}
+						<Button size="sm" variant="ghost" onclick={onnetwork}>
+							{t('health.network_settings')}
+						</Button>
+					{/if}
+				{/snippet}
+			</Banner>
+		</div>
+	{/if}
 	{#if peers.sorted.length === 0}
 		<EmptyState icon="peer" title={t('peers.empty_title')} description={t('peers.empty_hint')}>
 			{#snippet action()}
 				{#if onadd}
 					<Button icon="add-peer" onclick={onadd}>{t('peers.add')}</Button>
+				{/if}
+				{#if health?.status}
+					<div class="diag"><NetworkDiagnostics status={health.status} /></div>
 				{/if}
 			{/snippet}
 		</EmptyState>
@@ -210,6 +242,15 @@
 <PeerDialogs {peers} {dialogs} />
 
 <style>
+	.banner {
+		padding: 0 var(--space-3) var(--space-2);
+	}
+	.diag {
+		margin-block-start: var(--space-4);
+		padding: var(--space-3);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+	}
 	.peers {
 		display: flex;
 		flex-direction: column;

@@ -211,6 +211,35 @@ pub struct LocalFile {
     pub size: u64,
 }
 
+/// LAN discovery state (T-814: "discovery down" banner).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum DiscoveryStatus {
+    Active,
+    /// Turned off for this run (`NODETALK_NO_LAN`, tests).
+    Disabled,
+    /// The sockets could not be opened; manual add still works.
+    Failed {
+        error: String,
+    },
+}
+
+/// Network and storage health for empty/error states and diagnostics.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct NetworkStatus {
+    pub discovery: DiscoveryStatus,
+    /// TCP port this node listens on.
+    pub tcp_port: u16,
+    /// Own non-loopback IPv4 addresses (to give to a peer for "add by IP").
+    pub addresses: Vec<String>,
+    /// Effective downloads folder.
+    pub downloads_dir: String,
+    /// The folder exists (or can be created) and accepts new files.
+    pub downloads_writable: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

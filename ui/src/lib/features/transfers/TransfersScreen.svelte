@@ -9,6 +9,7 @@
 	import type { Stores } from '#lib/stores/index.svelte.ts';
 	import { isTauri } from '#lib/stores/app.ts';
 	import {
+		Banner,
 		Button,
 		Checkbox,
 		EmptyState,
@@ -50,9 +51,11 @@
 		onopenchat: (peerId: string) => void;
 		pickFolder?: FilePickers['pickFolder'];
 		pickSavePath?: FilePickers['pickSavePath'];
+		/** Opens a settings section (downloads folder problem, T-814). */
+		onsettings?: (section: string) => void;
 	}
 
-	let { stores, onopenchat, pickFolder, pickSavePath }: Props = $props();
+	let { stores, onopenchat, pickFolder, pickSavePath, onsettings }: Props = $props();
 
 	const STATE_LABELS = {
 		all: 'transfers.filter_all',
@@ -181,6 +184,23 @@
 				<span class="summary">{t('transfers.running', { count: summary.running })}</span>
 			{/if}
 		</div>
+		{#if stores.health.downloadsBlocked && stores.health.status}
+			<Banner
+				kind="error"
+				title={t('health.downloads_title')}
+				description={t('health.downloads_hint', {
+					dir: stores.health.status.downloads_dir
+				})}
+			>
+				{#snippet actions()}
+					{#if onsettings}
+						<Button size="sm" icon="folder-open" onclick={() => onsettings('files')}>
+							{t('health.choose_folder')}
+						</Button>
+					{/if}
+				{/snippet}
+			</Banner>
+		{/if}
 		{#if summary.running && summary.total}
 			<Progress value={summary.done / summary.total} label={t('transfers.title')} />
 		{/if}
