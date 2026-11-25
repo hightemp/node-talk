@@ -8,22 +8,25 @@
 		/** App draws its own titlebar (false = system decorations). */
 		custom: boolean;
 		platform: Platform;
-		online: number;
-		dnd: boolean;
-		ondnd: (on: boolean) => void;
-		onpalette: () => void;
+		online?: number;
+		dnd?: boolean;
+		ondnd?: (on: boolean) => void;
+		onpalette?: () => void;
 		/** Native window buttons (needs the Tauri window API). */
 		windowControls?: boolean;
+		/** Only the brand, drag area and window buttons (first-run wizard). */
+		minimal?: boolean;
 	}
 
 	let {
 		custom,
 		platform,
-		online,
-		dnd,
+		online = 0,
+		dnd = false,
 		ondnd,
 		onpalette,
-		windowControls = true
+		windowControls = true,
+		minimal = false
 	}: Props = $props();
 	const mac = $derived(platform === 'macos');
 	const drag = $derived(custom ? '' : undefined);
@@ -38,24 +41,30 @@
 	{#if custom}
 		<span class="brand" data-tauri-drag-region>{t('app.name')}</span>
 	{/if}
-	<button class="palette" onclick={onpalette}>
-		<Icon name="search" size="sm" />
-		<span>{t('titlebar.palette')}</span>
-		<Kbd shortcut="Mod+K" {platform} />
-	</button>
-	<div class="status" data-tauri-drag-region={drag}>
-		<span class="network" class:none={online === 0}>
-			<Icon name={online > 0 ? 'online' : 'offline'} size="sm" />
-			{online > 0 ? t('network.peers_online', { count: online }) : t('network.nobody_online')}
-		</span>
-		<IconButton
-			icon={dnd ? 'dnd' : 'notifications'}
-			label={dnd ? t('titlebar.dnd_on') : t('titlebar.dnd_off')}
-			pressed={dnd}
-			size="sm"
-			onclick={() => ondnd(!dnd)}
-		/>
-	</div>
+	{#if minimal}
+		<span class="fill" data-tauri-drag-region={drag}></span>
+	{:else}
+		<button class="palette" onclick={onpalette}>
+			<Icon name="search" size="sm" />
+			<span>{t('titlebar.palette')}</span>
+			<Kbd shortcut="Mod+K" {platform} />
+		</button>
+		<div class="status" data-tauri-drag-region={drag}>
+			<span class="network" class:none={online === 0}>
+				<Icon name={online > 0 ? 'online' : 'offline'} size="sm" />
+				{online > 0
+					? t('network.peers_online', { count: online })
+					: t('network.nobody_online')}
+			</span>
+			<IconButton
+				icon={dnd ? 'dnd' : 'notifications'}
+				label={dnd ? t('titlebar.dnd_on') : t('titlebar.dnd_off')}
+				pressed={dnd}
+				size="sm"
+				onclick={() => ondnd?.(!dnd)}
+			/>
+		</div>
+	{/if}
 	{#if windowControls && custom && !mac && platform !== 'android'}
 		<WindowControls />
 	{/if}
@@ -72,6 +81,10 @@
 		background: var(--surface-1);
 		user-select: none;
 		z-index: var(--z-titlebar);
+	}
+	.fill {
+		flex: 1;
+		align-self: stretch;
 	}
 	.titlebar:not(.custom) {
 		padding-inline-end: var(--space-3);

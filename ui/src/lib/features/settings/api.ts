@@ -4,6 +4,7 @@
 import { call, commands } from '#lib/ipc/index.ts';
 import type { AppInfo, IdentityInfo, TitlebarInfo, TitlebarMode } from '#lib/ipc/bindings.ts';
 import { setLanguage } from '#lib/i18n/index.ts';
+import { isTauri } from '#lib/stores/app.ts';
 
 export interface SettingsApi {
 	get(key: string): Promise<string | null>;
@@ -100,4 +101,17 @@ export function createMockSettingsApi(
 			return Promise.resolve();
 		}
 	};
+}
+
+let demo: MockSettingsApi | undefined;
+
+/**
+ * The app's settings API: the core inside Tauri, in-memory settings in a
+ * plain browser. The demo skips the first-run wizard unless the page is
+ * opened with `?onboarding`.
+ */
+export function appSettingsApi(): SettingsApi {
+	if (isTauri()) return tauriSettingsApi;
+	const wizard = typeof location !== 'undefined' && location.search.includes('onboarding');
+	return (demo ??= createMockSettingsApi(wizard ? {} : { 'ui.onboarded': '1' }));
 }

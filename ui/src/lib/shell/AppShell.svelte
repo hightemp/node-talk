@@ -27,7 +27,7 @@
 	import TrustPrompts from '#lib/features/peers/TrustPrompts.svelte';
 	import GlobalSearch from '#lib/features/search/GlobalSearch.svelte';
 	import SettingsScreen from '#lib/features/settings/SettingsScreen.svelte';
-	import { createMockSettingsApi, tauriSettingsApi } from '#lib/features/settings/api.ts';
+	import { appSettingsApi } from '#lib/features/settings/api.ts';
 	import { withNativePickers } from '#lib/features/transfers/actions.ts';
 	import type { TitlebarInfo } from '#lib/ipc/bindings.ts';
 	import ChatView from '#lib/features/chat/ChatView.svelte';
@@ -141,7 +141,7 @@
 		};
 	});
 
-	const settingsApi = isTauri() ? tauriSettingsApi : createMockSettingsApi();
+	const settingsApi = appSettingsApi();
 	const settingsPickers = withNativePickers({}, isTauri());
 	const onTitlebar = (info: TitlebarInfo) =>
 		(titlebar = { custom: info.custom, platform: info.platform as Platform });

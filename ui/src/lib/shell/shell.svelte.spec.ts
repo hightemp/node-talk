@@ -40,6 +40,18 @@ describe('titlebar', () => {
 		expect(win.close).toHaveBeenCalled();
 	});
 
+	it('has a minimal variant with only the drag area and window buttons', async () => {
+		const { container } = await render(Titlebar, {
+			custom: true,
+			platform: 'windows',
+			minimal: true
+		});
+		await expect.element(page.getByRole('button', { name: 'Close' })).toBeVisible();
+		expect(page.getByText(/online/).query()).toBeNull();
+		expect(page.getByRole('button', { name: /Search or run/ }).query()).toBeNull();
+		expect(container.querySelector('.fill')?.hasAttribute('data-tauri-drag-region')).toBe(true);
+	});
+
 	it('keeps native traffic lights on macOS', async () => {
 		const { container } = await render(Titlebar, {
 			custom: true,

@@ -369,9 +369,18 @@ T-301 is done.
   compatibility switches and v1→v2 policy (T-1003, T-903), 0.x import
   (T-1002), Markdown (T-908), reactions (T-907), chunk size (T-911);
   the rest is T-817._
-- [ ] **T-813 Onboarding** _(deps: T-812)_ — first-run wizard (language,
+- [x] **T-813 Onboarding** _(deps: T-812)_ — first-run wizard (language,
   name, theme, update mode, 0.1.x import, firewall, Android
   permissions).
+  _Steps: language (English preselected, a supported system language
+  is offered), name, theme (mode + palette cards), a firewall hint on
+  Windows, then a short "how it works". Choices apply at once; "Skip
+  setup" keeps the defaults. Completion is stored as `ui.onboarded`;
+  until then the app opens the wizard instead of the shell. With a
+  custom titlebar the wizard gets a minimal one (drag area + window
+  buttons). The step list is built in `onboarding.ts`; update mode
+  (T-1210), 0.1.x import (T-1002) and Android permissions (T-1103,
+  T-1107) add their steps there. Browser demo: `?onboarding`._
 - [ ] **T-814 Empty and error states** _(deps: T-801, T-802)_ — no peers
   (add-by-IP button + diagnostics), empty chat, discovery down, no
   access to the downloads folder.

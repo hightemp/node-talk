@@ -1,0 +1,93 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { page, userEvent } from 'vitest/browser';
+import { i18n } from '#lib/i18n/index.ts';
+import { ThemeController } from '#lib/theme/controller.svelte.ts';
+import { DEFAULT_THEME } from '#lib/theme/theme.ts';
+import { createMockSettingsApi } from '#lib/features/settings/api.ts';
+import Onboarding from './Onboarding.svelte';
+
+const makeTheme = () =>
+	new ThemeController(
+		{ ...DEFAULT_THEME },
+		{
+			persist: () => Promise.resolve(),
+			windowBg: () => Promise.resolve(),
+			media: { matches: true, addEventListener() {}, removeEventListener() {} }
+		}
+	);
+
+describe('Onboarding', () => {
+	afterEach(() => i18n.setLocale('en'));
+
+	it('walks through language, name and theme and stores completion', async () => {
+		const api = createMockSettingsApi();
+		const theme = makeTheme();
+		const oncomplete = vi.fn();
+		await render(Onboarding, {
+			api,
+			theme,
+			platform: 'linux',
+			systemLocale: 'ru-RU',
+			oncomplete
+		});
+		await expect
+			.element(page.getByRole('heading', { name: 'Welcome to NodeTalk' }))
+			.toBeVisible();
+		// English stays preselected; the system language is offered.
+		await expect.element(page.getByRole('radio', { name: 'English' })).toBeChecked();
+		await expect.element(page.getByText('Your system language is Русский.')).toBeVisible();
+		await page.getByRole('button', { name: 'Next' }).click();
+
+		const name = page.getByRole('textbox', { name: 'Display name' });
+		await expect.element(name).toHaveValue('me@desk');
+		await name.fill(' ');
+		await page.getByRole('button', { name: 'Next' }).click();
+		await expect.element(page.getByText('The name cannot be empty')).toBeVisible();
+		await name.fill('Anna');
+		await userEvent.keyboard('{Enter}');
+
+		await expect.element(page.getByRole('heading', { name: 'Pick a look' })).toBeVisible();
+		expect(api.calls.setDisplayName).toEqual([['Anna']]);
+		await page.getByRole('radio', { name: 'Light', exact: true }).first().click();
+		expect(theme.settings.mode).toBe('light');
+		await page.getByRole('radio', { name: /Sepia/ }).click();
+		expect(theme.settings.paletteLight).toBe('sepia');
+		await page.getByRole('button', { name: 'Next' }).click();
+
+		await expect.element(page.getByRole('heading', { name: 'You’re all set' })).toBeVisible();
+		await page.getByRole('button', { name: 'Back' }).click();
+		await expect.element(page.getByRole('heading', { name: 'Pick a look' })).toBeVisible();
+		await page.getByRole('button', { name: 'Next' }).click();
+		await page.getByRole('button', { name: 'Start' }).click();
+		await vi.waitFor(() => expect(oncomplete).toHaveBeenCalled());
+		expect(api.values.get('ui.onboarded')).toBe('1');
+	});
+
+	it('switches the language at once', async () => {
+		const api = createMockSettingsApi();
+		await render(Onboarding, {
+			api,
+			platform: 'linux',
+			systemLocale: 'en-US',
+			oncomplete: vi.fn()
+		});
+		await expect.element(page.getByText(/Your system language/)).not.toBeInTheDocument();
+		await page.getByRole('radio', { name: 'Русский' }).click();
+		expect(api.calls.setLanguage).toEqual([['ru']]);
+	});
+
+	it('adds the firewall hint on Windows and can be skipped', async () => {
+		const api = createMockSettingsApi();
+		const oncomplete = vi.fn();
+		await render(Onboarding, { api, platform: 'windows', oncomplete });
+		await expect.element(page.getByRole('list', { name: 'Step 1 of 5' })).toBeVisible();
+		for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next' }).click();
+		await expect
+			.element(page.getByRole('heading', { name: 'Allow NodeTalk on your network' }))
+			.toBeVisible();
+		await page.getByRole('button', { name: 'Skip setup' }).click();
+		await vi.waitFor(() => expect(oncomplete).toHaveBeenCalled());
+		expect(api.values.get('ui.onboarded')).toBe('1');
+	});
+});
