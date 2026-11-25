@@ -1,0 +1,145 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { page, userEvent } from 'vitest/browser';
+import { createMockBackend, makePeer, type MockBackend } from '#lib/ipc/mock.ts';
+import { createStores, type Stores } from '#lib/stores/index.svelte.ts';
+import { ThemeController } from '#lib/theme/controller.svelte.ts';
+import { DEFAULT_THEME } from '#lib/theme/theme.ts';
+import { createMockSettingsApi, type MockSettingsApi } from './api.ts';
+import SettingsScreen from './SettingsScreen.svelte';
+
+describe('SettingsScreen', () => {
+	let backend: MockBackend;
+	let stores: Stores;
+	let api: MockSettingsApi;
+	let theme: ThemeController;
+	let persist: ReturnType<typeof vi.fn<(key: string, value: string) => Promise<void>>>;
+
+	beforeEach(async () => {
+		await page.viewport(1100, 800);
+		backend = createMockBackend({
+			peers: [
+				makePeer({ id: 'a', nickname: 'alice', trust: 'trusted' }),
+				makePeer({ id: 'b', nickname: 'bob', trust: 'blocked' })
+			]
+		});
+		stores = createStores(backend);
+		await stores.start();
+		api = createMockSettingsApi({ 'net.tcp_port': '45900' });
+		persist = vi.fn<(key: string, value: string) => Promise<void>>(() => Promise.resolve());
+		theme = new ThemeController(
+			{ ...DEFAULT_THEME },
+			{
+				persist,
+				windowBg: () => Promise.resolve(),
+				media: { matches: false, addEventListener() {}, removeEventListener() {} }
+			}
+		);
+	});
+	afterEach(() => stores.stop());
+
+	const view = (props: Record<string, unknown> = {}) =>
+		render(SettingsScreen, { api, stores, theme, desktop: true, ...props });
+
+	it('shows every section and filters rows by search', async () => {
+		await view();
+		const nav = page.getByRole('navigation', { name: 'Sections' });
+		await expect.element(nav.getByRole('button', { name: 'Network' })).toBeVisible();
+		await expect.element(nav.getByRole('button', { name: 'System' })).toBeVisible();
+		await page.getByRole('searchbox', { name: 'Search settings' }).fill('tray');
+		await expect.element(page.getByRole('heading', { name: 'System', level: 2 })).toBeVisible();
+		expect(document.querySelectorAll('[data-row]').length).toBe(3);
+		expect(page.getByRole('heading', { name: 'Chat', level: 2 }).query()).toBeNull();
+		await page.getByRole('searchbox', { name: 'Search settings' }).fill('xyzzy');
+		await expect.element(page.getByText('No settings match “xyzzy”')).toBeVisible();
+	});
+
+	it('hides desktop-only settings on mobile', async () => {
+		await view({ desktop: false });
+		await expect.element(page.getByRole('heading', { name: 'Chat', level: 2 })).toBeVisible();
+		expect(page.getByRole('heading', { name: 'System', level: 2 }).query()).toBeNull();
+		expect(page.getByText('Window titlebar').query()).toBeNull();
+	});
+
+	it('saves switches and selects at once', async () => {
+		await view();
+		const receipts = page.getByRole('switch', { name: 'Send read receipts' });
+		await expect.element(receipts).toBeChecked();
+		await receipts.click();
+		await expect.element(receipts).not.toBeChecked();
+		expect(api.values.get('chat.read_receipts')).toBe('0');
+		await page.getByRole('radio', { name: 'List' }).click();
+		expect(api.values.get('chat.message_style')).toBe('list');
+		await page.getByRole('switch', { name: 'Start with the system' }).click();
+		expect(api.calls.setAutostart).toEqual([[true]]);
+	});
+
+	it('validates network fields before saving', async () => {
+		await view();
+		const tcp = page.getByRole('textbox', { name: 'TCP port (0 = automatic)' });
+		await expect.element(tcp).toHaveValue('45900');
+		await tcp.fill('70000');
+		await expect.element(page.getByText('Enter a port from 0 to 65535')).toBeVisible();
+		await userEvent.tab();
+		expect(api.values.get('net.tcp_port')).toBe('45900');
+		await tcp.fill('45821');
+		await expect.element(page.getByText('This port is already used above')).toBeVisible();
+		await tcp.fill('0');
+		await userEvent.tab();
+		await vi.waitFor(() => expect(api.values.get('net.tcp_port')).toBe('0'));
+		const group = page.getByRole('textbox', { name: 'Multicast group' });
+		await group.fill('10.0.0.1');
+		await expect.element(page.getByText(/IPv4 multicast address/)).toBeVisible();
+		await page.getByRole('button', { name: 'Restore defaults' }).click();
+		await expect.element(group).toHaveValue('239.255.42.99');
+		await vi.waitFor(() => expect(api.values.get('net.tcp_port')).toBe('0'));
+	});
+
+	it('changes the display name and refuses an empty one', async () => {
+		await view();
+		const name = page.getByRole('textbox', { name: 'Display name' });
+		await expect.element(name).toHaveValue('me@desk');
+		await name.fill('  ');
+		await userEvent.keyboard('{Enter}');
+		await expect.element(page.getByText('The name cannot be empty')).toBeVisible();
+		expect(api.calls.setDisplayName).toBeUndefined();
+		await name.fill('Desk 42');
+		await userEvent.tab();
+		await vi.waitFor(() => expect(api.calls.setDisplayName).toEqual([['Desk 42']]));
+	});
+
+	it('previews and applies palettes and theme options live', async () => {
+		await view();
+		const dark = page.getByRole('radiogroup', { name: 'Dark palette' });
+		await expect.element(dark.getByRole('radio', { name: /Graphite/ })).toBeVisible();
+		await dark.getByRole('radio', { name: /Graphite/ }).click();
+		expect(theme.settings.paletteDark).toBe('graphite');
+		expect(persist).toHaveBeenCalledWith('ui.palette_dark', 'graphite');
+		await page
+			.getByRole('group', { name: 'Theme' })
+			.getByRole('radio', { name: 'Dark', exact: true })
+			.click();
+		expect(theme.settings.mode).toBe('dark');
+		await page.getByRole('radio', { name: 'Compact' }).click();
+		expect(theme.settings.density).toBe('compact');
+	});
+
+	it('lists trusted and blocked peers with actions', async () => {
+		await view();
+		const trusted = page.getByRole('list').nth(0);
+		await expect.element(trusted.getByText('alice')).toBeVisible();
+		await page.getByRole('button', { name: 'Unblock' }).click();
+		await vi.waitFor(() => expect(backend.calls.setTrust).toEqual([['b', 'unknown']]));
+	});
+
+	it('routes DND and language through their own commands', async () => {
+		const ondnd = vi.fn();
+		await view({ ondnd });
+		await page.getByRole('switch', { name: 'Do not disturb' }).click();
+		expect(ondnd).toHaveBeenCalledWith(true);
+		await page.getByRole('searchbox', { name: 'Search settings' }).fill('language');
+		await page.getByRole('combobox', { name: 'Language' }).click();
+		await page.getByRole('option', { name: 'Русский' }).click();
+		await vi.waitFor(() => expect(api.calls.setLanguage).toEqual([['ru']]));
+	});
+});

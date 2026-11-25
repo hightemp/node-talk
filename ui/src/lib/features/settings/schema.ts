@@ -1,0 +1,113 @@
+// Settings screen layout (T-812, PRD §5.8): sections, their rows and the
+// settings search. Rows are rendered by SettingsScreen; this file only
+// knows what exists and how to find it.
+import { t, type MessageKey } from '#lib/i18n/index.ts';
+import type { IconName } from '#lib/icons/index.ts';
+
+export type SectionId =
+	| 'profile'
+	| 'appearance'
+	| 'chat'
+	| 'files'
+	| 'notifications'
+	| 'system'
+	| 'network'
+	| 'peers'
+	| 'language'
+	| 'about';
+
+export interface SectionDef {
+	id: SectionId;
+	title: MessageKey;
+	icon: IconName;
+	/** Desktop only (start with OS, tray). */
+	desktop?: boolean;
+}
+
+export const SECTIONS: SectionDef[] = [
+	{ id: 'profile', title: 'settings.section_profile', icon: 'peer' },
+	{ id: 'appearance', title: 'settings.section_appearance', icon: 'appearance' },
+	{ id: 'chat', title: 'settings.section_chat', icon: 'chats' },
+	{ id: 'files', title: 'settings.section_files', icon: 'file' },
+	{ id: 'notifications', title: 'settings.section_notifications', icon: 'notifications' },
+	{ id: 'system', title: 'settings.section_system', icon: 'settings', desktop: true },
+	{ id: 'network', title: 'settings.section_network', icon: 'network' },
+	{ id: 'peers', title: 'settings.section_peers', icon: 'trusted' },
+	{ id: 'language', title: 'settings.section_language', icon: 'language' },
+	{ id: 'about', title: 'settings.section_about', icon: 'info' }
+];
+
+export interface RowDef {
+	id: string;
+	section: SectionId;
+	label: MessageKey;
+	/** Extra words that should find the row (English, any locale). */
+	keywords?: string[];
+}
+
+const row = (section: SectionId, id: string, label: MessageKey, keywords?: string[]): RowDef => ({
+	id,
+	section,
+	label,
+	keywords
+});
+
+export const ROWS: RowDef[] = [
+	row('profile', 'display_name', 'settings.display_name', ['nickname', 'nick']),
+	row('profile', 'peer_id', 'settings.peer_id', ['id']),
+	row('profile', 'safety_code', 'settings.safety_code', ['fingerprint', 'verify', 'key']),
+	row('appearance', 'theme_mode', 'settings.theme_mode', ['dark', 'light', 'theme']),
+	row('appearance', 'palettes', 'settings.palettes', ['theme', 'colors', 'palette']),
+	row('appearance', 'accent', 'settings.accent', ['color']),
+	row('appearance', 'density', 'settings.density', ['compact', 'spacing']),
+	row('appearance', 'scale', 'settings.scale', ['zoom', 'size', 'font']),
+	row('appearance', 'message_style', 'settings.message_style', ['bubbles', 'list']),
+	row('appearance', 'titlebar', 'settings.titlebar', ['window', 'frame', 'decorations']),
+	row('chat', 'send_key', 'settings.send_key', ['enter', 'keyboard']),
+	row('chat', 'read_receipts', 'settings.read_receipts', ['seen', 'read']),
+	row('chat', 'queue_ttl', 'settings.queue_ttl', ['offline', 'queue']),
+	row('files', 'downloads_dir', 'settings.downloads_dir', ['folder', 'save', 'download']),
+	row('files', 'auto_accept', 'settings.auto_accept', ['automatic', 'accept']),
+	row('files', 'parallel', 'settings.parallel', ['simultaneous', 'concurrent']),
+	row('notifications', 'notify_enabled', 'settings.notify_enabled', ['alert']),
+	row('notifications', 'notify_preview', 'settings.notify_preview', ['privacy', 'text']),
+	row('notifications', 'dnd', 'settings.dnd', ['do not disturb', 'quiet', 'mute']),
+	row('notifications', 'notify_focused', 'settings.notify_focused', ['active', 'focus']),
+	row('system', 'autostart', 'settings.autostart', ['login', 'boot', 'startup']),
+	row('system', 'start_in_tray', 'settings.start_in_tray', ['minimized', 'hidden']),
+	row('system', 'minimize_to_tray', 'settings.minimize_to_tray', ['tray']),
+	row('system', 'close_to_tray', 'settings.close_to_tray', ['tray', 'quit']),
+	row('network', 'discovery_port', 'settings.discovery_port', ['udp', 'port']),
+	row('network', 'multicast_port', 'settings.multicast_port', ['udp', 'port']),
+	row('network', 'multicast_group', 'settings.multicast_group', ['address', 'ip']),
+	row('network', 'tcp_port', 'settings.tcp_port', ['port', 'listen']),
+	row('network', 'peer_timeout', 'settings.peer_timeout', ['offline', 'seconds']),
+	row('peers', 'trusted', 'settings.trusted_peers', ['trust', 'revoke']),
+	row('peers', 'blocked', 'settings.blocked_peers', ['block', 'unblock']),
+	row('language', 'language', 'settings.language', ['locale', 'english', 'russian']),
+	row('about', 'version', 'settings.version', ['about', 'build'])
+];
+
+/** Sections shown on this platform. */
+export const visibleSections = (desktop: boolean): SectionDef[] =>
+	SECTIONS.filter((s) => desktop || !s.desktop);
+
+const fold = (s: string) => s.toLocaleLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
+
+/**
+ * Rows matching every word of `query` in their label, section title or
+ * keywords (current locale and English keywords). Empty query: `null`.
+ */
+export function searchRows(query: string, sections: SectionDef[]): Set<string> | null {
+	const words = fold(query).split(/\s+/).filter(Boolean);
+	if (!words.length) return null;
+	const shown = new Set(sections.map((s) => s.id));
+	const titles = new Map(sections.map((s) => [s.id, t(s.title)]));
+	const hits = new Set<string>();
+	for (const r of ROWS) {
+		if (!shown.has(r.section)) continue;
+		const hay = fold([t(r.label), titles.get(r.section), ...(r.keywords ?? [])].join(' '));
+		if (words.every((w) => hay.includes(w))) hits.add(r.id);
+	}
+	return hits;
+}

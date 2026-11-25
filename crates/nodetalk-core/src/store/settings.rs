@@ -121,6 +121,56 @@ fn default_display_name() -> String {
         .unwrap_or_else(|| "user".to_owned())
 }
 
+/// Checks a raw value for a key the core understands before it is stored
+/// through the API (FR-S: the settings screen validates as well). Unknown
+/// keys (UI preferences) are accepted as they are.
+pub fn validate(key: &str, value: &str) -> Result<(), String> {
+    fn range<T: SettingValue + PartialOrd + std::fmt::Display>(
+        value: &str,
+        min: T,
+        max: T,
+    ) -> Result<(), String> {
+        match T::parse(value) {
+            Some(v) if v >= min && v <= max => Ok(()),
+            _ => Err(format!("expected a number from {min} to {max}")),
+        }
+    }
+    const BOOLS: [&str; 10] = [
+        START_IN_TRAY.name,
+        MINIMIZE_TO_TRAY.name,
+        CLOSE_TO_TRAY.name,
+        NOTIFICATIONS_ENABLED.name,
+        NOTIFICATIONS_DND.name,
+        NOTIFICATIONS_PREVIEW.name,
+        NOTIFICATIONS_WHEN_FOCUSED.name,
+        FILES_AUTO_ACCEPT.name,
+        CHAT_READ_RECEIPTS.name,
+        COMPAT_V1_ENABLED.name,
+    ];
+    match key {
+        k if k == DISCOVERY_PORT.name || k == MULTICAST_PORT.name => range(value, 1u16, u16::MAX),
+        k if k == TCP_PORT.name => range(value, 0u16, u16::MAX),
+        k if k == PEER_TIMEOUT_SECS.name => range(value, 5u32, 600),
+        k if k == MAX_PARALLEL_TRANSFERS.name => range(value, 1u32, 10),
+        k if k == CHUNK_SIZE.name => range(value, 4_096u32, 1 << 20),
+        k if k == FILES_AUTO_ACCEPT_MAX_MB.name => range(value, 1u32, 1_000_000),
+        k if k == CHAT_QUEUE_TTL_SECS.name => range(value, 0u32, u32::MAX),
+        k if k == MULTICAST_GROUP.name => match value.parse::<std::net::Ipv4Addr>() {
+            Ok(ip) if ip.is_multicast() => Ok(()),
+            _ => Err("expected an IPv4 multicast address (224.0.0.0 to 239.255.255.255)".into()),
+        },
+        k if k == UI_TITLEBAR.name => match value {
+            "auto" | "custom" | "system" => Ok(()),
+            _ => Err("expected auto, custom or system".into()),
+        },
+        k if BOOLS.contains(&k) || k == COMPAT_REJECT_DOWNGRADE.name => match value {
+            "0" | "1" => Ok(()),
+            _ => Err("expected 0 or 1".into()),
+        },
+        _ => Ok(()),
+    }
+}
+
 pub fn get_raw(c: &Connection, key: &str) -> Result<Option<String>, StoreError> {
     Ok(
         c.query_row("SELECT value FROM settings WHERE key=?1", [key], |r| {
@@ -147,4 +197,33 @@ pub fn get<T: SettingValue>(c: &Connection, key: &Key<T>) -> Result<T, StoreErro
 
 pub fn set<T: SettingValue>(c: &Connection, key: &Key<T>, value: &T) -> Result<(), StoreError> {
     set_raw(c, key.name, &value.render())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_known_keys() {
+        assert!(validate(DISCOVERY_PORT.name, "45821").is_ok());
+        assert!(validate(DISCOVERY_PORT.name, "0").is_err());
+        assert!(validate(DISCOVERY_PORT.name, "70000").is_err());
+        assert!(validate(DISCOVERY_PORT.name, "abc").is_err());
+        assert!(validate(TCP_PORT.name, "0").is_ok());
+        assert!(validate(PEER_TIMEOUT_SECS.name, "4").is_err());
+        assert!(validate(PEER_TIMEOUT_SECS.name, "600").is_ok());
+        assert!(validate(MAX_PARALLEL_TRANSFERS.name, "0").is_err());
+        assert!(validate(MAX_PARALLEL_TRANSFERS.name, "10").is_ok());
+        assert!(validate(MULTICAST_GROUP.name, "239.255.42.99").is_ok());
+        assert!(validate(MULTICAST_GROUP.name, "192.168.1.1").is_err());
+        assert!(validate(MULTICAST_GROUP.name, "ff02::1").is_err());
+        assert!(validate(FILES_AUTO_ACCEPT.name, "1").is_ok());
+        assert!(validate(FILES_AUTO_ACCEPT.name, "yes").is_err());
+        assert!(validate(FILES_AUTO_ACCEPT_MAX_MB.name, "0").is_err());
+        assert!(validate(UI_TITLEBAR.name, "system").is_ok());
+        assert!(validate(UI_TITLEBAR.name, "fancy").is_err());
+        assert!(validate(CHAT_QUEUE_TTL_SECS.name, "0").is_ok());
+        // Keys the core does not know (UI preferences) are free-form.
+        assert!(validate("ui.list_width", "anything").is_ok());
+    }
 }

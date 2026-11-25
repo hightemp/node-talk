@@ -1,0 +1,103 @@
+// What the settings screen needs from the app (T-812): raw settings plus
+// the few that have their own command because applying them does more
+// than storing a value.
+import { call, commands } from '#lib/ipc/index.ts';
+import type { AppInfo, IdentityInfo, TitlebarInfo, TitlebarMode } from '#lib/ipc/bindings.ts';
+import { setLanguage } from '#lib/i18n/index.ts';
+
+export interface SettingsApi {
+	get(key: string): Promise<string | null>;
+	set(key: string, value: string): Promise<void>;
+	identity(): Promise<IdentityInfo>;
+	setDisplayName(name: string): Promise<void>;
+	appInfo(): Promise<AppInfo>;
+	autostart(): Promise<boolean>;
+	setAutostart(on: boolean): Promise<void>;
+	setTitlebar(mode: TitlebarMode): Promise<TitlebarInfo>;
+	/** Applies the UI language and stores the preference. */
+	setLanguage(preference: string): Promise<void>;
+	setDnd(on: boolean): Promise<void>;
+}
+
+const ok = async (p: Promise<unknown>) => {
+	await p;
+};
+
+export const tauriSettingsApi: SettingsApi = {
+	get: (key) => call(commands.getSetting(key)),
+	set: (key, value) => ok(call(commands.setSetting(key, value))),
+	identity: () => commands.identity(),
+	setDisplayName: (name) => ok(call(commands.setDisplayName(name))),
+	appInfo: () => commands.appInfo(),
+	autostart: () => call(commands.autostartEnabled()),
+	setAutostart: (on) => ok(call(commands.setAutostart(on))),
+	setTitlebar: (mode) => call(commands.setTitlebarMode(mode)),
+	setLanguage,
+	setDnd: (on) => ok(call(commands.setDnd(on)))
+};
+
+export interface MockSettingsApi extends SettingsApi {
+	values: Map<string, string>;
+	calls: Record<string, unknown[][]>;
+}
+
+/** In-memory settings for tests and the browser demo. */
+export function createMockSettingsApi(
+	seed: Record<string, string> = {},
+	opts: { platform?: string; reject?: (key: string, value: string) => string | null } = {}
+): MockSettingsApi {
+	const values = new Map(Object.entries(seed));
+	const calls: Record<string, unknown[][]> = {};
+	const record = (name: string, args: unknown[]) => (calls[name] ??= []).push(args);
+	let autostart = false;
+	let nick = values.get('display_name') ?? 'me@desk';
+	return {
+		values,
+		calls,
+		get: (key) => Promise.resolve(values.get(key) ?? null),
+		set: (key, value) => {
+			record('set', [key, value]);
+			const err = opts.reject?.(key, value);
+			if (err) return Promise.reject(new Error(err));
+			values.set(key, value);
+			return Promise.resolve();
+		},
+		identity: () =>
+			Promise.resolve({
+				peer_id: 'demo-peer-0001',
+				fingerprint: 'fp',
+				public_key: 'pk',
+				safety_code:
+					'12345 67890 12345 67890 12345 67890 12345 67890 12345 67890 12345 67890',
+				nick
+			}),
+		setDisplayName: (name) => {
+			record('setDisplayName', [name]);
+			nick = name;
+			return Promise.resolve();
+		},
+		appInfo: () =>
+			Promise.resolve({ version: '1.0.0-dev', platform: opts.platform ?? 'linux' }),
+		autostart: () => Promise.resolve(autostart),
+		setAutostart: (on) => {
+			record('setAutostart', [on]);
+			autostart = on;
+			return Promise.resolve();
+		},
+		setTitlebar: (mode) => {
+			record('setTitlebar', [mode]);
+			values.set('ui.titlebar', mode);
+			return Promise.resolve({ mode, custom: mode !== 'system', platform: 'linux' });
+		},
+		setLanguage: (preference) => {
+			record('setLanguage', [preference]);
+			values.set('i18n.language', preference);
+			return Promise.resolve();
+		},
+		setDnd: (on) => {
+			record('setDnd', [on]);
+			values.set('notifications.dnd', on ? '1' : '0');
+			return Promise.resolve();
+		}
+	};
+}

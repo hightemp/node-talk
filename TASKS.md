@@ -349,9 +349,26 @@ T-301 is done.
   gets an outline. Jumping loads history in 500-message pages until the
   message is in memory. Global: palette-style dialog with peer, time and
   a marked snippet; choosing a result opens the chat at the message._
-- [ ] **T-812 Settings screen** _(deps: T-709, T-703)_ — all sections
+- [x] **T-812 Settings screen** _(deps: T-709, T-703)_ — all sections
   of PRD §5.8, settings search, live apply, network field validation,
   theme preview.
+  _Sections: profile (name, peer ID, safety code), appearance (theme
+  mode, light/dark palette cards drawn in their own colors, accent,
+  density, scale, message style, titlebar), chat (send key, read
+  receipts, queue lifetime), files (downloads folder, auto-accept and
+  its limit, parallel transfers), notifications (on, text preview, DND,
+  while focused), system (desktop only: autostart, tray), network,
+  peers and trust (trusted/blocked lists), language, about. The search
+  matches labels, section titles and English keywords in any locale.
+  Changes save at once and roll back if the core refuses. The core now
+  validates known keys in `set_setting` (ports, timeout, multicast
+  group, parallel transfers, booleans, titlebar); the UI mirrors the
+  network checks and flags port clashes. Network values apply after a
+  restart (the screen says so). Items whose features do not exist yet
+  are left to their tasks: updates (T-1210), Android (T-1103),
+  compatibility switches and v1→v2 policy (T-1003, T-903), 0.x import
+  (T-1002), Markdown (T-908), reactions (T-907), chunk size (T-911);
+  the rest is T-817._
 - [ ] **T-813 Onboarding** _(deps: T-812)_ — first-run wizard (language,
   name, theme, update mode, 0.1.x import, firewall, Android
   permissions).
@@ -368,6 +385,11 @@ T-301 is done.
   path), code block copy button, multi-select mode, "Copied" toast,
   Android action sheet + selectable view. Unit tests for the
   transcript serializer and Markdown stripping come first.
+- [ ] **T-817 Remaining settings** _(deps: T-812)_ — PRD §5.8 items
+  without a backend yet: identity export/import (encrypted file), font
+  and animations, spellcheck, notification sound, network interfaces and
+  diagnostics (own addresses, socket state, discovery test), About:
+  licenses, open log folder, export diagnostics.
 
 ## M9 — Protocol v2 and new features
 

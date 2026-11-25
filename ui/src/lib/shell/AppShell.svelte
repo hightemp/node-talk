@@ -26,6 +26,10 @@
 	import AddPeerDialog from '#lib/features/peers/AddPeerDialog.svelte';
 	import TrustPrompts from '#lib/features/peers/TrustPrompts.svelte';
 	import GlobalSearch from '#lib/features/search/GlobalSearch.svelte';
+	import SettingsScreen from '#lib/features/settings/SettingsScreen.svelte';
+	import { createMockSettingsApi, tauriSettingsApi } from '#lib/features/settings/api.ts';
+	import { withNativePickers } from '#lib/features/transfers/actions.ts';
+	import type { TitlebarInfo } from '#lib/ipc/bindings.ts';
 	import ChatView from '#lib/features/chat/ChatView.svelte';
 	import DropZone from '#lib/features/transfers/DropZone.svelte';
 	import TransfersScreen from '#lib/features/transfers/TransfersScreen.svelte';
@@ -137,6 +141,11 @@
 		};
 	});
 
+	const settingsApi = isTauri() ? tauriSettingsApi : createMockSettingsApi();
+	const settingsPickers = withNativePickers({}, isTauri());
+	const onTitlebar = (info: TitlebarInfo) =>
+		(titlebar = { custom: info.custom, platform: info.platform as Platform });
+
 	const openChat = (id: string) => nav.openChat(id);
 	const openAt = (id: string, msgId: string) => nav.openChat(id, msgId);
 
@@ -182,8 +191,7 @@
 		{#if showContent}
 			<main
 				class="content"
-				class:stretch={(nav.section === 'chats' && !!nav.peerId) ||
-					nav.section === 'transfers'}
+				class:stretch={(nav.section === 'chats' && !!nav.peerId) || nav.section !== 'chats'}
 			>
 				{#if mode === 'narrow' && nav.section === 'settings'}
 					<div class="back">
@@ -215,10 +223,14 @@
 				{:else if nav.section === 'events'}
 					<EventsScreen stores={app} />
 				{:else}
-					<EmptyState
-						icon="settings"
-						title={t(`nav.${nav.section}`)}
-						description={t('shell.coming_soon')}
+					<SettingsScreen
+						api={settingsApi}
+						stores={app}
+						theme={currentTheme()}
+						pickFolder={settingsPickers.pickFolder}
+						{dnd}
+						ondnd={setDnd}
+						ontitlebar={onTitlebar}
 					/>
 				{/if}
 			</main>

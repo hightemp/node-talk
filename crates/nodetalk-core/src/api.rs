@@ -365,6 +365,8 @@ impl NodeTalk {
                 format!("{key} cannot be changed"),
             ));
         }
+        settings::validate(key, value)
+            .map_err(|e| ApiError::new(ApiErrorKind::InvalidInput, format!("{key}: {e}")))?;
         let (key, value) = (key.to_owned(), value.to_owned());
         Ok(self
             .store

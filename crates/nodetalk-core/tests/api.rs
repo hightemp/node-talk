@@ -1,7 +1,7 @@
 //! T-512: the public facade wires every service from a data directory.
 mod support;
 
-use nodetalk_core::api::{NodeTalk, NodeTalkConfig};
+use nodetalk_core::api::{ApiErrorKind, NodeTalk, NodeTalkConfig};
 use nodetalk_core::model::{Direction, MessageStatus, TransferState, Trust};
 use nodetalk_core::store::settings;
 use nodetalk_core::{CoreEvent, CorePaths};
@@ -164,6 +164,25 @@ async fn identity_and_settings_survive_a_restart() {
         Some("45")
     );
     second.shutdown().await;
+}
+
+#[tokio::test]
+async fn invalid_setting_values_are_rejected() {
+    let root = support::TempDir::new("nt-api-invalid-setting");
+    let node = NodeTalk::start(config(root.path())).await.unwrap();
+    let err = node
+        .set_setting(settings::MULTICAST_GROUP.name, "10.0.0.1")
+        .await
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::InvalidInput);
+    assert_eq!(
+        node.setting(settings::MULTICAST_GROUP.name).await.unwrap(),
+        None
+    );
+    node.set_setting(settings::TCP_PORT.name, "0")
+        .await
+        .unwrap();
+    node.shutdown().await;
 }
 
 #[tokio::test]
