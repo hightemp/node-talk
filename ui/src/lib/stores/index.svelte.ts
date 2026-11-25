@@ -271,6 +271,11 @@ export class TransfersStore {
 		return this.#byId.get(id);
 	}
 
+	/** Every known transfer of one peer, "cleared" ones included (peer card). */
+	ofPeer(peerId: string): Transfer[] {
+		return [...this.#byId.values()].filter((x) => x.peer_id === peerId);
+	}
+
 	byMessage(msgId: string): Transfer | undefined {
 		const id = this.#byMessage.get(msgId);
 		return id === undefined ? undefined : this.#byId.get(id);

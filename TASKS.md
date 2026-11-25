@@ -274,12 +274,13 @@ T-301 is done.
   sending (queued), info; edit/delete/react come with v2 (M9), copy
   selection with T-816. Style setting `chat.message_style`
   (`bubbles`/`list`)._
-- [~] **T-803 Chat header** _(deps: T-802)_ — avatar, name, online/
+- [x] **T-803 Chat header** _(deps: T-802)_ — avatar, name, online/
   typing, encryption marker (lock / "open connection"), buttons: in-chat
   search, info, files.
   _Done: avatar, name, online/last seen/typing, lock marker with tooltip,
   the peer menu, back button on narrow layouts, the search button
-  (T-811). The info and files buttons arrive with T-815 and T-807._
+  (T-811), the info and shared-files buttons opening the peer card
+  (T-815)._
 - [x] **T-804 Composer** _(deps: T-802)_ — auto-grow up to ~8 lines,
   configurable send key, length counter near the limit, drafts,
   clipboard paste, attach button (native dialog), emoji picker, locked
@@ -395,8 +396,18 @@ T-301 is done.
   transfers screen and Settings → Files warn about an unwritable
   folder; Settings → Network shows the diagnostics and can be opened at
   a section. Demo: `?discovery-failed`, `?downloads-blocked`._
-- [ ] **T-815 Peer card (right panel)** _(deps: T-803)_ — name, safety
+- [x] **T-815 Peer card (right panel)** _(deps: T-803)_ — name, safety
   code, version/platform/protocol, shared files and images, actions.
+  _Opened from the chat header (Info / Shared files buttons toggle the
+  tabs). Info: avatar, shown name and nickname, trust badge, safety
+  code (or the v1 fingerprint) with copy, address, protocol, version,
+  platform, last seen, known since, pin/mute switches, rename, trust /
+  revoke / block / unblock, remove. Files: images and other files of
+  this peer (failed/cancelled left out) with open, show in folder and
+  "show in chat". Layout: a resizable column ≥ 1100 px (width saved as
+  `ui.panel_width`), an overlay at 720–1100 px, a full sheet below;
+  it takes focus, Escape and the shell's back close it. Image
+  thumbnails come with T-909._
 - [ ] **T-816 Copying text in chat** _(deps: T-802, T-609)_ — PRD
   FR-C15: selection within and across messages (chrome excluded),
   custom `copy` handler producing plain text or a `[HH:MM] Name: text`

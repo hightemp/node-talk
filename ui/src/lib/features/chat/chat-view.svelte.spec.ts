@@ -244,4 +244,18 @@ describe('ChatView', () => {
 			expect(document.querySelector('[data-msg-id="m1"]')?.classList).toContain('focused')
 		);
 	});
+
+	it('opens the peer card from the header and toggles its tabs (T-815)', async () => {
+		await view('a');
+		await page.getByRole('button', { name: 'Peer info' }).click();
+		const panel = page.getByRole('complementary', { name: 'Peer info' });
+		await expect.element(panel).toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Peer info' }))
+			.toHaveAttribute('aria-pressed', 'true');
+		await page.getByRole('button', { name: 'Shared files' }).click();
+		await expect.element(panel.getByText('photo.jpg')).toBeVisible();
+		await page.getByRole('button', { name: 'Shared files' }).click();
+		await expect.element(panel).not.toBeInTheDocument();
+	});
 });

@@ -214,6 +214,8 @@
 								myName={me.name}
 								onback={mode === 'narrow' ? () => nav.back() : undefined}
 								searchRequest={chatSearch}
+								bind:panel={nav.panelOpen}
+								layout={mode}
 								focus={nav.focus?.peerId === peer.id ? nav.focus : null}
 							/>
 						{/key}

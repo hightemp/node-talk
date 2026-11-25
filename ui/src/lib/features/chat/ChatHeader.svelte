@@ -16,6 +16,11 @@
 		onback?: () => void;
 		/** Opens the in-chat search (T-811). */
 		onsearch?: () => void;
+		/** Peer card tabs (T-815). */
+		oninfo?: () => void;
+		onfiles?: () => void;
+		/** Which peer card tab is showing, for the pressed state. */
+		panel?: 'info' | 'files' | null;
 	}
 
 	let {
@@ -24,7 +29,10 @@
 		menu,
 		now = Math.floor(Date.now() / 1000),
 		onback,
-		onsearch
+		onsearch,
+		oninfo,
+		onfiles,
+		panel = null
 	}: Props = $props();
 
 	const name = $derived(peer.display_name || peer.nickname);
@@ -59,6 +67,22 @@
 		{/snippet}
 	</Tooltip>
 	{#if onsearch}<IconButton icon="search" label={t('chat.search')} onclick={onsearch} />{/if}
+	{#if onfiles}
+		<IconButton
+			icon="folder"
+			label={t('chat.peer_files')}
+			pressed={panel === 'files'}
+			onclick={onfiles}
+		/>
+	{/if}
+	{#if oninfo}
+		<IconButton
+			icon="info"
+			label={t('chat.peer_info')}
+			pressed={panel === 'info'}
+			onclick={oninfo}
+		/>
+	{/if}
 	<Menu items={menu} label={t('peers.more', { name })}>
 		{#snippet trigger(props)}
 			<IconButton {...props} icon="more" label={t('peers.more', { name })} />

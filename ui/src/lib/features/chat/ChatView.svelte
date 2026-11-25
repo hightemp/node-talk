@@ -22,6 +22,10 @@
 	import SendFilesDialog from '#lib/features/transfers/SendFilesDialog.svelte';
 	import { toasts } from '#lib/ui/index.ts';
 	import ChatSearch from '#lib/features/search/ChatSearch.svelte';
+	import PeerPanel from '#lib/features/peers/PeerPanel.svelte';
+	import type { PanelTab } from '#lib/features/peers/panel.ts';
+	import Splitter from '#lib/shell/Splitter.svelte';
+	import { PANEL_WIDTH, clampWidth } from '#lib/shell/layout.ts';
 
 	interface Props {
 		peer: PeerView;
@@ -37,6 +41,10 @@
 		searchRequest?: number;
 		/** A message to scroll to (global search hit). */
 		focus?: { msgId: string } | null;
+		/** Peer card open (T-815); shared with the shell's back navigation. */
+		panel?: boolean;
+		/** Shell layout: the card is a column, an overlay or a full sheet. */
+		layout?: 'wide' | 'medium' | 'narrow';
 	}
 
 	let {
@@ -48,7 +56,9 @@
 		pickSavePath,
 		onback,
 		searchRequest = 0,
-		focus = null
+		focus = null,
+		panel = $bindable(false),
+		layout = 'wide'
 	}: Props = $props();
 
 	const STYLE_SETTING = 'chat.message_style';
@@ -58,6 +68,24 @@
 	let messageStyle = $state<MessageStyle>('bubbles');
 	const dialogs = new PeerDialogState();
 	let searchOpen = $state(false);
+	let panelTab = $state<PanelTab>('info');
+	let panelWidth = $state(PANEL_WIDTH.initial);
+	const PANEL_KEY = 'ui.panel_width';
+
+	/** Header buttons: open on a tab, or close when that tab is showing. */
+	function togglePanel(which: PanelTab): void {
+		if (panel && panelTab === which) panel = false;
+		else {
+			panelTab = which;
+			panel = true;
+		}
+	}
+	function showMessage(msgId: string): void {
+		if (layout !== 'wide') panel = false;
+		void jumpTo(msgId);
+	}
+	const savePanelWidth = (w: number) =>
+		void call(commands.setSetting(PANEL_KEY, String(w))).catch(() => {});
 	let hit = $state<{ id: string } | null>(null);
 	let terms = $state<string[]>([]);
 	let searchBar = $state<{ focus(): void }>();
@@ -122,6 +150,9 @@
 	});
 
 	onMount(() => {
+		void call(commands.getSetting(PANEL_KEY))
+			.then((v) => (panelWidth = clampWidth(Number(v ?? PANEL_WIDTH.initial), PANEL_WIDTH)))
+			.catch(() => {});
 		void call(commands.getSetting(SEND_KEY_SETTING))
 			.then((v) => {
 				if (v === 'mod_enter' || v === 'enter') sendKey = v;
@@ -135,47 +166,73 @@
 	});
 </script>
 
-<section class="chat" aria-label={peer.display_name || peer.nickname}>
-	<ChatHeader
-		{peer}
-		typing={stores.chats.isTyping(peer.id)}
-		menu={peerMenu(peer, actions)}
-		{onback}
-		onsearch={() => (searchOpen = true)}
-	/>
-	{#if searchOpen}
-		<ChatSearch
-			bind:this={searchBar}
-			chats={stores.chats}
-			peerId={peer.id}
-			{onresult}
-			onclose={closeSearch}
+<div class="view {layout}" style:--panel-w="{panelWidth}px">
+	<section class="chat" aria-label={peer.display_name || peer.nickname}>
+		<ChatHeader
+			{peer}
+			typing={stores.chats.isTyping(peer.id)}
+			menu={peerMenu(peer, actions)}
+			{onback}
+			onsearch={() => (searchOpen = true)}
+			oninfo={() => togglePanel('info')}
+			onfiles={() => togglePanel('files')}
+			panel={panel ? panelTab : null}
 		/>
+		{#if searchOpen}
+			<ChatSearch
+				bind:this={searchBar}
+				chats={stores.chats}
+				peerId={peer.id}
+				{onresult}
+				onclose={closeSearch}
+			/>
+		{/if}
+		<Timeline
+			{peer}
+			chats={stores.chats}
+			{messageStyle}
+			{myName}
+			onreply={(m: Message) => (replyTo = m)}
+			transfers={stores.transfers}
+			{onfile}
+			focus={hit}
+			highlight={terms}
+		/>
+		<Composer
+			{peer}
+			chats={stores.chats}
+			transfers={stores.transfers}
+			bind:replyTo
+			{sendKey}
+			pickFiles={picker}
+			onfiles={(paths: string[]) => void stage(stores.outbox.stage(peer.id, paths))}
+			onpastefiles={(files: File[]) => void stage(stores.outbox.stagePasted(peer.id, files))}
+			ontrust={() => actions.setTrust(peer, 'trusted')}
+			onunblock={() => actions.setTrust(peer, 'unknown')}
+		/>
+	</section>
+	{#if panel}
+		{#if layout === 'wide'}
+			<Splitter
+				bind:width={panelWidth}
+				rule={PANEL_WIDTH}
+				direction={-1}
+				oncommit={savePanelWidth}
+			/>
+		{/if}
+		<div class="side">
+			<PeerPanel
+				{peer}
+				{stores}
+				{actions}
+				bind:tab={panelTab}
+				onclose={() => (panel = false)}
+				{onfile}
+				onshowmessage={showMessage}
+			/>
+		</div>
 	{/if}
-	<Timeline
-		{peer}
-		chats={stores.chats}
-		{messageStyle}
-		{myName}
-		onreply={(m: Message) => (replyTo = m)}
-		transfers={stores.transfers}
-		{onfile}
-		focus={hit}
-		highlight={terms}
-	/>
-	<Composer
-		{peer}
-		chats={stores.chats}
-		transfers={stores.transfers}
-		bind:replyTo
-		{sendKey}
-		pickFiles={picker}
-		onfiles={(paths: string[]) => void stage(stores.outbox.stage(peer.id, paths))}
-		onpastefiles={(files: File[]) => void stage(stores.outbox.stagePasted(peer.id, files))}
-		ontrust={() => actions.setTrust(peer, 'trusted')}
-		onunblock={() => actions.setTrust(peer, 'unknown')}
-	/>
-</section>
+</div>
 
 <PeerDialogs peers={stores.peers} {dialogs} />
 <SendFilesDialog
@@ -185,7 +242,33 @@
 />
 
 <style>
+	.view {
+		position: relative;
+		display: flex;
+		block-size: 100%;
+		min-block-size: 0;
+		inline-size: 100%;
+	}
+	.side {
+		flex: 0 0 var(--panel-w);
+		min-block-size: 0;
+	}
+	.medium .side,
+	.narrow .side {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 0;
+		z-index: var(--z-popover);
+		inline-size: min(var(--panel-w), 100%);
+		box-shadow: -8px 0 24px var(--shadow);
+	}
+	.narrow .side {
+		inline-size: 100%;
+		box-shadow: none;
+	}
 	.chat {
+		flex: 1;
+		min-inline-size: 0;
 		display: flex;
 		flex-direction: column;
 		block-size: 100%;
