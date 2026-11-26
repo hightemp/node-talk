@@ -356,7 +356,7 @@ describe('ChatView', () => {
 		await page.getByText('plain', { exact: true }).click({ button: 'right' });
 		const item = page.getByRole('menuitem', { name: /Edit/ });
 		await expect.element(item).toHaveAttribute('data-disabled');
-		await expect.element(page.getByText(/Needs an encrypted connection/)).toBeVisible();
+		await expect.element(item.getByText(/Needs an encrypted connection/)).toBeVisible();
 	});
 
 	it('deletes for me or for everyone (T-906)', async () => {
@@ -376,5 +376,37 @@ describe('ChatView', () => {
 		await page.getByRole('menuitem', { name: 'Delete…' }).click();
 		await page.getByRole('button', { name: 'Delete for everyone' }).click();
 		await expect.element(page.getByText('Message deleted')).toBeVisible();
+	});
+
+	it('adds reactions from the menu and toggles chips (T-907)', async () => {
+		backend.emit({
+			kind: 'peer_updated',
+			peer: {
+				...stores.peers.get('a')!,
+				pubkey: 'k',
+				proto_max: 2,
+				encrypted: true,
+				caps: ['react'],
+				shared_caps: ['react']
+			}
+		});
+		await view('a');
+		await page.getByText('Lunch at 1?').click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'React…' }).click();
+		await page.getByRole('button', { name: 'React with 👍' }).click();
+		expect(backend.calls.react).toEqual([['m1', '👍', true]]);
+		const chip = page.getByRole('button', { name: /👍 1: You/ });
+		await expect.element(chip).toHaveAttribute('aria-pressed', 'true');
+		await chip.click();
+		expect(backend.calls.react?.[1]).toEqual(['m1', '👍', false]);
+		await expect.element(chip).not.toBeInTheDocument();
+	});
+
+	it('disables reactions for a v1 peer with the reason (T-907)', async () => {
+		await view('a');
+		await page.getByText('Lunch at 1?').click({ button: 'right' });
+		await expect
+			.element(page.getByRole('menuitem', { name: /React…/ }))
+			.toHaveAttribute('data-disabled');
 	});
 });

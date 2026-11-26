@@ -545,5 +545,10 @@
 	"chat.delete_hint_theirs": "Сообщение удалится только с этого устройства; у {name} оно останется.",
 	"chat.needs_online": "Доступно, когда {name} в сети",
 	"composer.editing": "Изменение сообщения",
-	"composer.cancel_edit": "Отменить изменение"
+	"composer.cancel_edit": "Отменить изменение",
+	"chat.react": "Реакция…",
+	"chat.react_title": "Добавить реакцию",
+	"chat.reaction_label": "{emoji} {count}: {names}",
+	"chat.reaction_toggle_on": "Отреагировать {emoji}",
+	"chat.reaction_toggle_off": "Убрать {emoji}"
 }

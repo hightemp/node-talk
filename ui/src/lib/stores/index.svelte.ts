@@ -220,6 +220,12 @@ export class ChatStore {
 		return m;
 	}
 
+	async react(msgId: string, emoji: string, add: boolean): Promise<Message> {
+		const m = await this.backend.react(msgId, emoji, add);
+		this.#upsert(m);
+		return m;
+	}
+
 	/** Removal arrives as an event; "for everyone" as an update. */
 	delete(msgId: string, everyone: boolean): Promise<void> {
 		return this.backend.deleteMessage(msgId, everyone);

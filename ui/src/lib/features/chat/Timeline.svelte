@@ -24,6 +24,8 @@
 	import { firstLink, plainText, transcript } from './copy.ts';
 	import { idRange, selectedParts } from './selection.ts';
 	import { changeState, isOwnText } from './changes.ts';
+	import { QUICK_REACTIONS, chips, reactState } from './reactions.ts';
+	import { QUICK_EMOJI } from './emoji.ts';
 	import MessageBubble from './MessageBubble.svelte';
 	import { FILE_ACTION_UI, type RunFileAction } from '#lib/features/transfers/actions.ts';
 	import { fileActions, type FileAction } from '#lib/features/transfers/progress.ts';
@@ -78,6 +80,24 @@
 	let visible = $state<VisibleState>({ start: 0, end: 0, atBottom: true });
 	let newBelow = $state(0);
 	let info = $state<Message | null>(null);
+	/** Message whose reaction picker is open (T-907). */
+	let reacting = $state<Message | null>(null);
+	const pickerEmoji = [
+		...QUICK_REACTIONS,
+		...QUICK_EMOJI.filter((e) => !QUICK_REACTIONS.includes(e))
+	];
+
+	function react(m: Message, emoji: string, add: boolean): void {
+		void chats.react(m.id, emoji, add).catch(fail);
+	}
+	function pickReaction(emoji: string): void {
+		const m = reacting;
+		reacting = null;
+		if (m) react(m, emoji, !m.reactions.some((r) => r.author === 'self' && r.emoji === emoji));
+	}
+	const nameOf = (author: string) =>
+		author === 'self' ? myName || t('chat.you') : author === peer.id ? peerName : author;
+
 	/** Message whose delete dialog is open (T-906). */
 	let deleting = $state<Message | null>(null);
 	const deleteAll = $derived(deleting ? changeState(deleting, peer, 'delete') : null);
@@ -370,6 +390,16 @@
 				onSelect: () =>
 					selecting ? pick(m, new MouseEvent('click')) : startSelecting(m.id)
 			});
+		const reactNow = reactState(m, peer);
+		if (reactNow)
+			items.push({
+				id: 'react',
+				label: t('chat.react'),
+				icon: 'emoji',
+				disabled: !reactNow.ok,
+				hint: reactNow.ok ? undefined : reactNow.reason,
+				onSelect: () => (reacting = m)
+			});
 		const edit = changeState(m, peer, 'edit');
 		if (edit && onedit)
 			items.push({
@@ -467,6 +497,11 @@
 					selected={picked.includes(r.message.id)}
 					onpick={(e: MouseEvent) => pick(r.message, e)}
 					quote={quoteOf(r.message)}
+					reactions={chips(r.message.reactions)}
+					{nameOf}
+					onreact={reactState(r.message, peer)?.ok
+						? (emoji: string, add: boolean) => react(r.message, emoji, add)
+						: undefined}
 					onquote={() => r.message.reply_to && onjump?.(r.message.reply_to)}
 				/>
 			{/if}
@@ -502,6 +537,22 @@
 		</button>
 	{/if}
 </div>
+
+<Dialog open={reacting !== null} title={t('chat.react_title')} onclose={() => (reacting = null)}>
+	<div class="picker" role="group" aria-label={t('chat.react_title')}>
+		{#each pickerEmoji as e (e)}
+			<button
+				type="button"
+				class="pick"
+				class:quick={QUICK_REACTIONS.includes(e)}
+				aria-label={t('chat.reaction_toggle_on', { emoji: e })}
+				onclick={() => pickReaction(e)}
+			>
+				{e}
+			</button>
+		{/each}
+	</div>
+</Dialog>
 
 <Dialog open={deleting !== null} title={t('chat.delete_title')} onclose={() => (deleting = null)}>
 	{#if deleting}
@@ -625,6 +676,26 @@
 		color: var(--text);
 		box-shadow: 0 4px 16px var(--shadow);
 		cursor: pointer;
+	}
+	.picker {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+		gap: var(--space-1);
+	}
+	.pick {
+		padding: var(--space-1);
+		border: none;
+		border-radius: var(--radius-md);
+		background: transparent;
+		font-size: 1.4rem;
+		cursor: pointer;
+	}
+	.pick:hover,
+	.pick:focus-visible {
+		background: var(--surface-2);
+	}
+	.pick.quick {
+		background: var(--surface-2);
 	}
 	.dialog-hint {
 		margin: 0 0 var(--space-2);

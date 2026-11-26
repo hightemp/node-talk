@@ -194,6 +194,14 @@ pub enum Message {
         #[serde(default)]
         scope: String,
     },
+    /// v2 (`react` cap): add or remove a reaction (`op`: `add`/`remove`).
+    Reaction {
+        msg_id: String,
+        #[serde(default)]
+        emoji: String,
+        #[serde(default)]
+        op: String,
+    },
     /// A message type this version does not know. Ignored, for forward
     /// compatibility (v2 peers may send new types).
     #[serde(other)]
@@ -259,7 +267,7 @@ mod tests {
     #[test]
     fn unknown_types_are_tolerated() {
         assert_eq!(
-            parse(r#"{"type":"reaction","msg_id":"m","emoji":"x","op":"add"}"#).unwrap(),
+            parse(r#"{"type":"read_upto","ts":1}"#).unwrap(),
             Message::Unknown
         );
     }

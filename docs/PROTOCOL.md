@@ -495,8 +495,10 @@ removed locally instead. Receivers ignore both on plain v1 sessions.
 ```
 
 `op` is `add` or `remove`. A peer may have several different reactions
-on one message; adding an existing one or removing a missing one does
-nothing. `emoji` is at most 32 bytes.
+(at most 20) on one message, its own or the other side's; adding an
+existing one or removing a missing one does nothing. `emoji` is at most
+32 bytes, not blank, no control characters. Like edits, reactions are
+sent only over a live session and ignored on plain v1 sessions.
 
 ### 14.5 `read_upto`
 

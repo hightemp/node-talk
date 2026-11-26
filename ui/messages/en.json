@@ -523,5 +523,10 @@
 	"chat.delete_hint_theirs": "It is removed from this device only; {name} keeps it.",
 	"chat.needs_online": "Available while {name} is online",
 	"composer.editing": "Editing message",
-	"composer.cancel_edit": "Cancel editing"
+	"composer.cancel_edit": "Cancel editing",
+	"chat.react": "React…",
+	"chat.react_title": "Add a reaction",
+	"chat.reaction_label": "{emoji} {count}: {names}",
+	"chat.reaction_toggle_on": "React with {emoji}",
+	"chat.reaction_toggle_off": "Remove {emoji}"
 }

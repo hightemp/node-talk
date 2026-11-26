@@ -42,8 +42,8 @@ async fn trusted_v1_peers_bind_their_key_on_the_first_v2_session() {
     assert_eq!(seen_by_a.shared_caps, nodetalk_core::proto::v2::caps::LOCAL);
     assert!(a.peers.supports("b", "reply").await.unwrap());
     assert!(
-        !a.peers.supports("b", "react").await.unwrap(),
-        "not implemented yet"
+        !a.peers.supports("b", "future_cap").await.unwrap(),
+        "only caps both sides list"
     );
     assert!(!a.peers.supports("nobody", "noise").await.unwrap());
     assert_eq!(seen_by_b.peer.pubkey, Some(hex::encode(ka.public)));

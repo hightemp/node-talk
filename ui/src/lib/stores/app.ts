@@ -28,7 +28,14 @@ function demoBackend(): Backend {
 				display_name: 'Alice',
 				online: true,
 				connected: true,
-				pinned: true
+				pinned: true,
+				// NodeTalk 1.0 on both sides: every v2 feature is usable.
+				pubkey: 'demo-alice',
+				proto_max: 2,
+				encrypted: true,
+				caps: ['noise', 'reply', 'edit', 'delete', 'react', 'md'],
+				shared_caps: ['noise', 'reply', 'edit', 'delete', 'react', 'md'],
+				platform: 'macos'
 			}),
 			makePeer({
 				id: 'bob',
@@ -58,7 +65,11 @@ function demoBackend(): Backend {
 				peer_id: 'alice',
 				body: 'Yes, thanks — looks great.',
 				ts: now - 540,
-				status: 'read'
+				status: 'read',
+				reactions: [
+					{ msg_id: 'demo-thanks', author: 'alice', emoji: '❤️', ts: now - 530 },
+					{ msg_id: 'demo-thanks', author: 'alice', emoji: '🎉', ts: now - 529 }
+				]
 			}),
 			makeMessage({
 				id: 'demo-f1',

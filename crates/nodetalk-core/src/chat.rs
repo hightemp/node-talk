@@ -38,6 +38,8 @@ pub enum ChatError {
     /// for everyone.
     #[error("message {0} cannot be changed")]
     NotChangeable(String),
+    #[error("not a usable reaction")]
+    BadEmoji,
     /// The change must reach the peer now: it needs a live encrypted
     /// session with the capability (`edit` / `delete`).
     #[error("{peer} cannot receive this change now (needs NodeTalk 1.0 online)")]
@@ -46,6 +48,20 @@ pub enum ChatError {
     Store(#[from] StoreError),
     #[error("chat service stopped")]
     Stopped,
+}
+
+/// Largest reaction emoji (bytes, docs/PROTOCOL.md §14.4).
+pub const MAX_EMOJI_BYTES: usize = 32;
+/// Different reactions one author may put on one message.
+const MAX_REACTIONS_PER_AUTHOR: usize = 20;
+/// `author` of your own reactions.
+pub const SELF_AUTHOR: &str = "self";
+
+/// A usable reaction: one short, non-blank emoji-like string.
+fn valid_emoji(emoji: &str) -> bool {
+    !emoji.trim().is_empty()
+        && emoji.len() <= MAX_EMOJI_BYTES
+        && !emoji.chars().any(char::is_control)
 }
 
 /// Longest quote in a v1 reply line (characters).
@@ -138,6 +154,12 @@ enum Cmd {
         msg_id: String,
         everyone: bool,
         reply: Reply<()>,
+    },
+    React {
+        msg_id: String,
+        emoji: String,
+        add: bool,
+        reply: Reply<Message>,
     },
 }
 
@@ -254,6 +276,18 @@ impl ChatService {
         .await
     }
 
+    /// Adds or removes your reaction (T-907); needs a live session with
+    /// the `react` cap.
+    pub async fn react(&self, msg_id: &str, emoji: &str, add: bool) -> Result<Message, ChatError> {
+        self.ask(|reply| Cmd::React {
+            msg_id: msg_id.to_owned(),
+            emoji: emoji.to_owned(),
+            add,
+            reply,
+        })
+        .await
+    }
+
     /// Deletes for this device, or for everyone (own messages; a sent one
     /// needs a live session with the `delete` cap).
     pub async fn delete(&self, msg_id: &str, everyone: bool) -> Result<(), ChatError> {
@@ -352,6 +386,14 @@ impl Actor {
                 reply,
             } => {
                 let _ = reply.send(self.delete(msg_id, everyone).await);
+            }
+            Cmd::React {
+                msg_id,
+                emoji,
+                add,
+                reply,
+            } => {
+                let _ = reply.send(self.react(msg_id, emoji, add).await);
             }
             Cmd::CancelQueued { msg_id, reply } => {
                 let result = self
@@ -549,6 +591,34 @@ impl Actor {
                 self.emit(&m);
                 Ok(())
             }
+            InboundEvent::Message(Wire::Reaction { msg_id, emoji, op }) => {
+                let add = match op.as_str() {
+                    "add" => true,
+                    "remove" => false,
+                    _ => return Ok(()),
+                };
+                // Any message of this chat (theirs or ours), encrypted only.
+                let encrypted = self
+                    .sessions
+                    .get(&peer_id)
+                    .is_some_and(|s| s.is_encrypted());
+                let Some(m) = self.reload(&msg_id).await? else {
+                    return Ok(());
+                };
+                if !encrypted
+                    || m.peer_id != peer_id
+                    || m.deleted_at.is_some()
+                    || !valid_emoji(&emoji)
+                {
+                    return Ok(());
+                }
+                if self.apply_reaction(&msg_id, &peer_id, &emoji, add).await?
+                    && let Some(m) = self.reload(&msg_id).await?
+                {
+                    self.emit(&m);
+                }
+                Ok(())
+            }
             InboundEvent::Message(Wire::Typing { active }) => {
                 self.core.emit(CoreEvent::Typing { peer_id, active });
                 Ok(())
@@ -679,6 +749,80 @@ impl Actor {
         m.deleted_at = Some(now);
         self.emit(&m);
         Ok(())
+    }
+
+    /// Stores a reaction change and returns the message with fresh
+    /// reactions; `false` when nothing changed (or the limit was hit).
+    async fn apply_reaction(
+        &self,
+        msg_id: &str,
+        author: &str,
+        emoji: &str,
+        add: bool,
+    ) -> Result<bool, ChatError> {
+        let now = self.clock.now_secs();
+        let (id, who, e) = (msg_id.to_owned(), author.to_owned(), emoji.to_owned());
+        Ok(self
+            .store
+            .call(move |c| {
+                if !add {
+                    return repo::reactions::remove(c, &id, &who, &e);
+                }
+                let mine = repo::reactions::for_messages(c, &[id.as_str()])?
+                    .remove(&id)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|r| r.author == who)
+                    .collect::<Vec<_>>();
+                if mine.iter().any(|r| r.emoji == e) || mine.len() >= MAX_REACTIONS_PER_AUTHOR {
+                    return Ok(false);
+                }
+                repo::reactions::add(c, &id, &who, &e, now)?;
+                Ok(true)
+            })
+            .await?)
+    }
+
+    async fn reload(&self, msg_id: &str) -> Result<Option<Message>, ChatError> {
+        let id = msg_id.to_owned();
+        Ok(self
+            .store
+            .call(move |c| repo::messages::get(c, &id))
+            .await?)
+    }
+
+    async fn react(
+        &mut self,
+        msg_id: String,
+        emoji: String,
+        add: bool,
+    ) -> Result<Message, ChatError> {
+        if !valid_emoji(&emoji) {
+            return Err(ChatError::BadEmoji);
+        }
+        let m = self
+            .reload(&msg_id)
+            .await?
+            .ok_or_else(|| ChatError::NotFound(msg_id.clone()))?;
+        if m.deleted_at.is_some() {
+            return Err(ChatError::NotChangeable(msg_id));
+        }
+        let s = self.session_for(&m.peer_id, caps::REACT).await?;
+        if self
+            .apply_reaction(&msg_id, SELF_AUTHOR, &emoji, add)
+            .await?
+        {
+            let _ = s
+                .send(Wire::Reaction {
+                    msg_id: msg_id.clone(),
+                    emoji,
+                    op: if add { "add" } else { "remove" }.into(),
+                })
+                .await;
+        }
+        let m = self.reload(&msg_id).await?.unwrap_or(m);
+        self.emit(&m);
+        Ok(m)
     }
 
     /// An incoming message of `peer_id` that it may still change. v2

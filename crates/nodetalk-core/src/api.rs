@@ -114,9 +114,10 @@ impl From<ChatError> for ApiError {
     fn from(e: ChatError) -> Self {
         let kind = match &e {
             ChatError::NotTrusted(_) => ApiErrorKind::NotTrusted,
-            ChatError::Empty | ChatError::TooLong(_) | ChatError::BadReply(_) => {
-                ApiErrorKind::InvalidInput
-            }
+            ChatError::Empty
+            | ChatError::TooLong(_)
+            | ChatError::BadReply(_)
+            | ChatError::BadEmoji => ApiErrorKind::InvalidInput,
             ChatError::NotFound(_) => ApiErrorKind::NotFound,
             ChatError::NotChangeable(_) | ChatError::Unsupported { .. } => {
                 ApiErrorKind::InvalidState
@@ -571,6 +572,11 @@ impl NodeTalk {
     /// Edits your own text message (T-906).
     pub async fn edit_message(&self, msg_id: &str, body: &str) -> Result<Message, ApiError> {
         Ok(self.chat.edit(msg_id, body).await?)
+    }
+
+    /// Adds or removes your reaction on a message (T-907).
+    pub async fn react(&self, msg_id: &str, emoji: &str, add: bool) -> Result<Message, ApiError> {
+        Ok(self.chat.react(msg_id, emoji, add).await?)
     }
 
     /// Deletes a message for this device or, for your own, for everyone.

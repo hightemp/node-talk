@@ -127,6 +127,9 @@ pub struct Message {
     pub reply_to: Option<String>,
     pub edited_at: Option<i64>,
     pub deleted_at: Option<i64>,
+    /// Reactions on this message, oldest first (T-907); filled when the
+    /// message is read with [`crate::store::repo::messages`] queries.
+    pub reactions: Vec<Reaction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]

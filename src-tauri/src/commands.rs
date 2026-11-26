@@ -190,6 +190,18 @@ pub async fn edit_message(
     state.node.edit_message(&msg_id, &body).await
 }
 
+/// Adds or removes your reaction (T-907).
+#[tauri::command]
+#[specta::specta]
+pub async fn react(
+    state: State<'_, AppState>,
+    msg_id: String,
+    emoji: String,
+    add: bool,
+) -> Result<Message> {
+    state.node.react(&msg_id, &emoji, add).await
+}
+
 /// Deletes a message for this device, or your own for everyone.
 #[tauri::command]
 #[specta::specta]
@@ -714,6 +726,10 @@ mod tests {
             (
                 "delete_message",
                 serde_json::json!({ "msgId": "x", "everyone": false }),
+            ),
+            (
+                "react",
+                serde_json::json!({ "msgId": "x", "emoji": "👍", "add": true }),
             ),
         ] {
             let err = invoke(&w, cmd, body).unwrap_err();

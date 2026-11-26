@@ -55,6 +55,7 @@ export function makeMessage(m: Partial<Message> & { peer_id: string }): Message 
 		reply_to: null,
 		edited_at: null,
 		deleted_at: null,
+		reactions: [],
 		...m
 	};
 }
@@ -255,6 +256,24 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 				body,
 				edited_at: queued ? null : Math.floor(Date.now() / 1000)
 			};
+			messages[i] = m;
+			emit({ kind: 'message_upserted', message: m });
+			return m;
+		},
+		react: (msgId, emoji, add) => {
+			record('react', [msgId, emoji, add]);
+			const i = messages.findIndex((m) => m.id === msgId);
+			if (i < 0) throw new Error(`not found: ${msgId}`);
+			const others = messages[i].reactions.filter(
+				(r) => !(r.author === 'self' && r.emoji === emoji)
+			);
+			const reactions = add
+				? [
+						...others,
+						{ msg_id: msgId, author: 'self', emoji, ts: Math.floor(Date.now() / 1000) }
+					]
+				: others;
+			const m = { ...messages[i], reactions };
 			messages[i] = m;
 			emit({ kind: 'message_upserted', message: m });
 			return m;

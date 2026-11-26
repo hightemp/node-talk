@@ -9,6 +9,7 @@
 	import type { FileAction } from '#lib/features/transfers/progress.ts';
 	import { ContextMenu, type MenuEntry } from '#lib/ui/index.ts';
 	import { formatTime, linkify, statusInfo, type MessageStyle } from './timeline.ts';
+	import type { ReactionChip } from './reactions.ts';
 
 	interface Props {
 		message: Message;
@@ -32,6 +33,12 @@
 		quote?: { author: string; text: string | null } | null;
 		/** Jump to the quoted message. */
 		onquote?: () => void;
+		/** Reactions under the message (T-907). */
+		reactions?: ReactionChip[];
+		/** Clicking a chip toggles your reaction (when you can react). */
+		onreact?: (emoji: string, add: boolean) => void;
+		/** Names for reaction tooltips (`self` or a peer id). */
+		nameOf?: (author: string) => string;
 	}
 
 	let {
@@ -49,7 +56,10 @@
 		selected = false,
 		onpick,
 		quote = null,
-		onquote
+		onquote,
+		reactions = [],
+		onreact,
+		nameOf = (a: string) => a
 	}: Props = $props();
 
 	function onclick(e: MouseEvent): void {
@@ -127,6 +137,29 @@
 				{#if status}<Icon name={status.icon} size="sm" label={status.label} />{/if}
 			</span>
 		</div>
+		{#if reactions.length && !deleted}
+			<div class="reactions">
+				{#each reactions as r (r.emoji)}
+					<button
+						type="button"
+						class="chip"
+						class:mine={r.mine}
+						aria-pressed={r.mine}
+						disabled={!onreact || selecting}
+						title={r.authors.map(nameOf).join(', ')}
+						aria-label={t('chat.reaction_label', {
+							emoji: r.emoji,
+							count: r.count,
+							names: r.authors.map(nameOf).join(', ')
+						})}
+						onclick={() => onreact?.(r.emoji, !r.mine)}
+					>
+						<span class="emoji">{r.emoji}</span>
+						{#if r.count > 1}<span class="count">{r.count}</span>{/if}
+					</button>
+				{/each}
+			</div>
+		{/if}
 	</div>
 </ContextMenu>
 
@@ -175,6 +208,37 @@
 	.bubbles.out:not(.last) .bubble {
 		border-end-start-radius: var(--radius-lg);
 		border-end-end-radius: var(--radius-sm);
+	}
+	.reactions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+		margin-block-start: 2px;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		padding: 0 var(--space-2);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-full);
+		background: var(--surface-1);
+		color: var(--text);
+		font: inherit;
+		font-size: var(--text-sm);
+		line-height: 1.6;
+		cursor: pointer;
+	}
+	.chip.mine {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+	.chip:disabled {
+		cursor: default;
+	}
+	.count {
+		color: var(--text-muted);
+		font-size: var(--text-xs);
 	}
 	.quote {
 		display: grid;

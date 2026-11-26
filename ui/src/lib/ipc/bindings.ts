@@ -35,6 +35,8 @@ export const commands = {
 	editMessage: (msgId: string, body: string, options?: InvokeOptions) => typedError<Message_Serialize, ApiError>(__TAURI_INVOKE("edit_message", { msgId, body }, options)),
 	/**  Deletes a message for this device, or your own for everyone. */
 	deleteMessage: (msgId: string, everyone: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("delete_message", { msgId, everyone }, options)),
+	/**  Adds or removes your reaction (T-907). */
+	react: (msgId: string, emoji: string, add: boolean, options?: InvokeOptions) => typedError<Message_Serialize, ApiError>(__TAURI_INVOKE("react", { msgId, emoji, add }, options)),
 	/**  Unsent text of a chat (FR-C11). */
 	draft: (peerId: string, options?: InvokeOptions) => typedError<Draft_Serialize | null, ApiError>(__TAURI_INVOKE("draft", { peerId }, options)),
 	/**  Saves the unsent text; empty removes the draft. */
@@ -285,6 +287,11 @@ export type Message_Deserialize = {
 	reply_to?: string | null,
 	edited_at?: number | null,
 	deleted_at?: number | null,
+	/**
+	 *  Reactions on this message, oldest first (T-907); filled when the
+	 *  message is read with [`crate::store::repo::messages`] queries.
+	 */
+	reactions: Reaction[],
 };
 
 export type Message_Serialize = {
@@ -299,6 +306,11 @@ export type Message_Serialize = {
 	reply_to: string | null,
 	edited_at: number | null,
 	deleted_at: number | null,
+	/**
+	 *  Reactions on this message, oldest first (T-907); filled when the
+	 *  message is read with [`crate::store::repo::messages`] queries.
+	 */
+	reactions: Reaction[],
 };
 
 /**  Network and storage health for empty/error states and diagnostics. */
@@ -399,6 +411,14 @@ export type Peer_Serialize = {
 	pinned: boolean,
 	muted: boolean,
 	allow_downgrade: boolean,
+};
+
+export type Reaction = {
+	msg_id: string,
+	/**  `"self"` or the reacting peer's id. */
+	author: string,
+	emoji: string,
+	ts: number,
 };
 
 /**  What the UI needs to lay out its titlebar. */

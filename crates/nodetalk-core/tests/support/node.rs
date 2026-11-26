@@ -185,6 +185,15 @@ async fn start_with(
 }
 
 impl TestNode {
+    /// The latest page of a chat, as the UI would load it.
+    pub async fn chat_page(&self, peer: &str) -> Vec<nodetalk_core::model::Message> {
+        let peer = peer.to_owned();
+        self.store
+            .call(move |c| repo::messages::page(c, &peer, None, 50))
+            .await
+            .unwrap()
+    }
+
     pub fn announce(&self) -> DiscoveryEvent {
         DiscoveryEvent::Announced {
             announce: Announce {

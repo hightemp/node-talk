@@ -19,7 +19,18 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Message> {
         reply_to: non_empty(r.get(8)?),
         edited_at: r.get(9)?,
         deleted_at: r.get(10)?,
+        reactions: Vec::new(),
     })
+}
+
+/// Fills `reactions` for the given messages in one query.
+fn with_reactions(c: &Connection, mut rows: Vec<Message>) -> Result<Vec<Message>, StoreError> {
+    let ids: Vec<&str> = rows.iter().map(|m| m.id.as_str()).collect();
+    let mut found = super::reactions::for_messages(c, &ids)?;
+    for m in &mut rows {
+        m.reactions = found.remove(&m.id).unwrap_or_default();
+    }
+    Ok(rows)
 }
 
 fn insert_sql(verb: &str) -> String {
@@ -57,12 +68,17 @@ pub fn insert_if_absent(c: &Connection, m: &Message) -> Result<bool, StoreError>
 }
 
 pub fn get(c: &Connection, id: &str) -> Result<Option<Message>, StoreError> {
-    Ok(c.query_row(
-        &format!("SELECT {COLUMNS} FROM messages WHERE id=?1"),
-        [id],
-        from_row,
-    )
-    .optional()?)
+    let row = c
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM messages WHERE id=?1"),
+            [id],
+            from_row,
+        )
+        .optional()?;
+    Ok(match row {
+        Some(m) => with_reactions(c, vec![m])?.pop(),
+        None => None,
+    })
 }
 
 pub fn set_status(c: &Connection, id: &str, status: MessageStatus) -> Result<bool, StoreError> {
@@ -99,7 +115,7 @@ pub fn page(
         .query_map(params![peer_id, cursor.0, cursor.1, limit], from_row)?
         .collect::<rusqlite::Result<_>>()?;
     rows.reverse();
-    Ok(rows)
+    with_reactions(c, rows)
 }
 
 /// Queued messages for a peer, oldest first (offline queue, FR-C5).

@@ -46,6 +46,8 @@ export interface Backend {
 	markRead(peerId: string, msgId: string): Promise<void>;
 	/** Your own text message (T-906). */
 	editMessage(msgId: string, body: string): Promise<Message>;
+	/** Adds or removes your reaction (T-907). */
+	react(msgId: string, emoji: string, add: boolean): Promise<Message>;
 	/** For this device, or (own messages) for everyone. */
 	deleteMessage(msgId: string, everyone: boolean): Promise<void>;
 	draft(peerId: string): Promise<Draft | null>;
@@ -100,6 +102,7 @@ export const tauriBackend: Backend = {
 	markRead: (id, msg) => ok(call(commands.markRead(id, msg))),
 	editMessage: (msg, body) => call(commands.editMessage(msg, body)),
 	deleteMessage: (msg, everyone) => ok(call(commands.deleteMessage(msg, everyone))),
+	react: (msg, emoji, add) => call(commands.react(msg, emoji, add)),
 	draft: (id) => call(commands.draft(id)),
 	saveDraft: (id, body, reply) => ok(call(commands.saveDraft(id, body, reply))),
 	setTyping: (id, active) => ok(call(commands.setTyping(id, active))),

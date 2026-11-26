@@ -537,8 +537,17 @@ T-301 is done.
   `hint`), delete dialog (for me / for everyone), composer edit mode
   that stashes and restores the draft, ↑ in an empty field edits the
   latest own message, Escape cancels._
-- [ ] **T-907 Reactions** _(deps: T-904)_ — `reaction`, `reactions`
+- [x] **T-907 Reactions** _(deps: T-904)_ — `reaction`, `reactions`
   table, chips under the message, quick reactions, picker.
+  _Wire `reaction`, cap `react`, API/command `react`; `Message.reactions`
+  is filled by `get`/`page` in one query. Several reactions per author
+  (at most 20 per message), duplicates and blank/oversized/control
+  emoji rejected (`BadEmoji`), on your or the peer's messages, not on
+  deleted ones; live encrypted session required (not queued), incoming
+  ignored on plain sessions. UI: chips under the bubble (count, yours
+  highlighted, authors in the tooltip, click toggles), "React…" in the
+  menu with a reason when unavailable, a picker with six quick
+  reactions first. The demo's Alice is now a v2 peer with all features._
 - [ ] **T-908 Markdown** _(deps: T-802)_ — `markdown-it` (html:false,
   linkify), safe rendering in Svelte, code blocks with copy and lazy
   highlighting, "show as text" toggle. Tests with XSS vectors.
