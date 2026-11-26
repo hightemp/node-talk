@@ -163,6 +163,10 @@ enum Cmd {
         add: bool,
         reply: Reply<Message>,
     },
+    /// Internal: send the batched `read_upto` of a peer (T-910).
+    FlushRead {
+        peer_id: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -197,6 +201,8 @@ impl ChatService {
         let (cmd, cmd_rx) = mpsc::channel(64);
         let actor = Actor {
             sessions: peers.registry(),
+            cmd: cmd.clone(),
+            pending_read: HashMap::new(),
             cancel: core.cancellation(),
             events: EventLog::new(core.clone(), store.clone(), clock.clone()),
             core,
@@ -302,10 +308,17 @@ impl ChatService {
     }
 }
 
+/// Read receipts of v2 peers wait this long and go out as one `read_upto`.
+const READ_BATCH: std::time::Duration = std::time::Duration::from_millis(250);
+
 struct Actor {
     core: Core,
     store: Store,
     sessions: SessionRegistry,
+    /// Own command channel, for delayed work (batched read receipts).
+    cmd: mpsc::Sender<Cmd>,
+    /// Newest read `ts` per peer still to be sent as `read_upto`.
+    pending_read: HashMap<String, i64>,
     clock: SharedClock,
     typing: TypingDebouncer,
     cancel: tokio_util::sync::CancellationToken,
@@ -396,6 +409,13 @@ impl Actor {
                 reply,
             } => {
                 let _ = reply.send(self.react(msg_id, emoji, add).await);
+            }
+            Cmd::FlushRead { peer_id } => {
+                if let Some(ts) = self.pending_read.remove(&peer_id)
+                    && let Some(s) = self.sessions.get(&peer_id)
+                {
+                    let _ = s.send(Wire::ReadUpto { ts }).await;
+                }
             }
             Cmd::CancelQueued { msg_id, reply } => {
                 let result = self
@@ -498,7 +518,22 @@ impl Actor {
             .store
             .call(|c| settings::get(c, &settings::CHAT_READ_RECEIPTS))
             .await?;
-        if receipts && let Some(s) = self.sessions.get(&peer_id) {
+        let Some(s) = self.sessions.get(&peer_id).filter(|_| receipts) else {
+            return Ok(());
+        };
+        if self.peer_has(&peer_id, &s, caps::READ_UPTO).await {
+            // Batched: one `read_upto` for a burst of reads (T-910).
+            let first = !self.pending_read.contains_key(&peer_id);
+            let ts = self.pending_read.entry(peer_id.clone()).or_insert(i64::MIN);
+            *ts = (*ts).max(message.ts);
+            if first {
+                let cmd = self.cmd.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(READ_BATCH).await;
+                    let _ = cmd.send(Cmd::FlushRead { peer_id }).await;
+                });
+            }
+        } else {
             let _ = s
                 .send(Wire::TextAck {
                     msg_id,
@@ -633,6 +668,25 @@ impl Actor {
                 if self.apply_reaction(&msg_id, &peer_id, &emoji, add).await?
                     && let Some(m) = self.reload(&msg_id).await?
                 {
+                    self.emit(&m);
+                }
+                Ok(())
+            }
+            InboundEvent::Message(Wire::ReadUpto { ts }) => {
+                // v2 only (an encrypted session), like other v2 messages.
+                if !self
+                    .sessions
+                    .get(&peer_id)
+                    .is_some_and(|s| s.is_encrypted())
+                {
+                    return Ok(());
+                }
+                let pid = peer_id.clone();
+                let read = self
+                    .store
+                    .call(move |c| repo::messages::mark_read_upto(c, &pid, ts))
+                    .await?;
+                for m in read {
                     self.emit(&m);
                 }
                 Ok(())

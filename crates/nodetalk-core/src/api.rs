@@ -400,6 +400,7 @@ impl NodeTalk {
         if let Some(d) = &self.discovery {
             d.announce_now();
         }
+        self.peers.broadcast_profile(&name).await;
         Ok(())
     }
 

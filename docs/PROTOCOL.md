@@ -508,7 +508,9 @@ sent only over a live session and ignored on plain v1 sessions.
 
 Every message the receiver sent to this peer with `ts ≤` the given time
 is read. Sent instead of per-message `text_ack{read}` when both sides
-have `read_upto`; `text_ack{delivered}` is still sent per message.
+have `read_upto`; `text_ack{delivered}` is still sent per message. NodeTalk 1.0 collects reads for 250 ms
+and sends one `read_upto` with the newest time. Ignored on plain v1
+sessions.
 
 ### 14.6 `file_offer` (extended)
 
@@ -530,7 +532,9 @@ have `read_upto`; `text_ack{delivered}` is still sent per message.
 ```
 
 The sender's display name changed; no reconnect needed. `avatar_hint`
-(optional string) is reserved.
+(optional string) is reserved. Receivers accept 1–64 characters without control
+characters, only on encrypted sessions; a local display name set by the
+user still wins (PRD FR-I8).
 
 ## 15. Limits (v2)
 

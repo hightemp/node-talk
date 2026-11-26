@@ -229,6 +229,23 @@ pub enum Message {
         #[serde(default)]
         op: String,
     },
+    /// v2 (`read_upto` cap): everything the receiver sent with `ts` up to
+    /// this one has been read.
+    ReadUpto {
+        #[serde(deserialize_with = "lenient::i64")]
+        ts: i64,
+    },
+    /// v2 (`profile` cap): the sender's display name changed.
+    Profile {
+        #[serde(default)]
+        nick: String,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "lenient::opt"
+        )]
+        avatar_hint: Option<String>,
+    },
     /// A message type this version does not know. Ignored, for forward
     /// compatibility (v2 peers may send new types).
     #[serde(other)]
@@ -294,7 +311,7 @@ mod tests {
     #[test]
     fn unknown_types_are_tolerated() {
         assert_eq!(
-            parse(r#"{"type":"read_upto","ts":1}"#).unwrap(),
+            parse(r#"{"type":"future_feature","x":1}"#).unwrap(),
             Message::Unknown
         );
     }

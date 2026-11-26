@@ -579,8 +579,16 @@ T-301 is done.
   full-screen viewer over the chat's pictures (thumbnail until the full
   picture loads, "preview only" for unaccepted files), ←/→, +/−/0,
   wheel zoom, drag to pan, Escape. Demo: a picture with a preview._
-- [ ] **T-910 Batched read and profile** _(deps: T-904)_ — `read_upto`,
+- [x] **T-910 Batched read and profile** _(deps: T-904)_ — `read_upto`,
   `profile` (nick change without reconnect).
+  _Wire `read_upto`/`profile`, caps `read_upto`/`profile`. Reads of a v2
+  peer are collected for 250 ms and sent as one `read_upto` (no
+  per-message `text_ack{read}`); an incoming `read_upto` marks sent and
+  delivered messages up to that time read (`repo::messages::
+  mark_read_upto`). Changing the display name broadcasts `profile` to
+  connected v2 peers; the peer manager updates the nickname (1–64
+  chars, no control characters) on encrypted sessions only. Both are
+  ignored on plain sessions._
 - [ ] **T-911 v2 chunks** _(deps: T-902, T-510)_ — configurable chunk
   size up to 1 MiB, throughput benchmark (NFR-4).
 

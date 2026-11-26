@@ -33,6 +33,9 @@ pub struct PeerManagerConfig {
     pub sweep_interval: Duration,
 }
 
+/// Longest nickname taken from a `profile` message.
+const MAX_NICK_CHARS: usize = 64;
+
 /// A peer as shown to the UI: stored data plus live state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -101,6 +104,7 @@ enum Cmd {
     Rename(String, Option<String>, Reply<Result<(), PeerError>>),
     SetFlags(String, bool, bool, Reply<Result<(), PeerError>>),
     AllowDowngrade(String, bool, Reply<Result<(), PeerError>>),
+    Profile(String),
     Remove(String, Reply<Result<(), PeerError>>),
     Sender(String, Reply<Option<SessionSender>>),
     ConnectManual(SocketAddr, Reply<Result<PeerView, PeerError>>),
@@ -239,6 +243,12 @@ impl PeerManager {
     }
 
     /// Pins a peer to the top of the list and/or mutes its notifications.
+    /// Tells connected v2 peers with the `profile` cap about a new display
+    /// name (T-910); others see it on their next session or announce.
+    pub async fn broadcast_profile(&self, nick: &str) {
+        let _ = self.cmd.send(Cmd::Profile(nick.to_owned())).await;
+    }
+
     /// See [`PeerView::shared_caps`]; `false` for unknown peers.
     pub async fn supports(&self, id: &str, cap: &str) -> Result<bool, PeerError> {
         Ok(self
@@ -468,6 +478,21 @@ impl Actor {
                     None => Err(PeerError::NotFound(id)),
                 };
                 let _ = r.send(result);
+            }
+            Cmd::Profile(nick) => {
+                for (id, live) in &self.sessions {
+                    let has = self
+                        .peers
+                        .get(id)
+                        .is_some_and(|p| p.caps.iter().any(|c| c == caps::PROFILE));
+                    if live.encrypted && has {
+                        let msg = Message::Profile {
+                            nick: nick.clone(),
+                            avatar_hint: None,
+                        };
+                        let _ = live.sender.send(msg).await;
+                    }
+                }
             }
             Cmd::Remove(id, r) => {
                 let result = self.remove(&id).await;
@@ -864,6 +889,22 @@ impl Actor {
                     tracing::debug!(peer = %peer_id, ?reason, "session closed");
                 }
                 self.publish(&peer_id);
+            }
+            SessionEvent::Message(Message::Profile { nick, .. }) => {
+                // v2 only; the local display name still wins (FR-I8).
+                let nick = nick.trim().to_owned();
+                let valid = !nick.is_empty()
+                    && nick.chars().count() <= MAX_NICK_CHARS
+                    && !nick.chars().any(char::is_control);
+                if live.encrypted
+                    && valid
+                    && let Some(p) = self.peers.get_mut(&peer_id)
+                    && p.nickname != nick
+                {
+                    p.nickname = nick;
+                    self.persist(&peer_id).await;
+                    self.publish(&peer_id);
+                }
             }
             SessionEvent::Message(msg) if live.up => {
                 self.deliver(&peer_id, InboundEvent::Message(msg)).await

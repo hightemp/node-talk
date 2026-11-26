@@ -134,6 +134,35 @@ pub fn edit(c: &Connection, id: &str, body: &str, edited_at: i64) -> Result<bool
     )? > 0)
 }
 
+/// `read_upto` (T-910): outgoing messages to `peer_id` with `ts` up to the
+/// given one that were sent or delivered become read. Returns them.
+pub fn mark_read_upto(c: &Connection, peer_id: &str, ts: i64) -> Result<Vec<Message>, StoreError> {
+    let mut stmt = c.prepare(&format!(
+        "SELECT {COLUMNS} FROM messages
+         WHERE peer_id=?1 AND direction=?2 AND ts<=?3 AND status IN (?4, ?5)
+         ORDER BY ts, rowid"
+    ))?;
+    let rows: Vec<Message> = stmt
+        .query_map(
+            params![
+                peer_id,
+                crate::model::Direction::Outgoing,
+                ts,
+                MessageStatus::Sent,
+                MessageStatus::Delivered
+            ],
+            from_row,
+        )?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut out = Vec::with_capacity(rows.len());
+    for mut m in rows {
+        set_status(c, &m.id, MessageStatus::Read)?;
+        m.status = MessageStatus::Read;
+        out.push(m);
+    }
+    with_reactions(c, out)
+}
+
 /// "Deleted for everyone": keeps a tombstone row with an empty body.
 pub fn mark_deleted(c: &Connection, id: &str, at: i64) -> Result<bool, StoreError> {
     Ok(c.execute(
