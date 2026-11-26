@@ -57,6 +57,9 @@ fn text(id: &str) -> Message {
         msg_id: id.into(),
         ts: 1,
         body: format!("body {id}"),
+        reply_to: None,
+        format: None,
+        queued: None,
     }
 }
 

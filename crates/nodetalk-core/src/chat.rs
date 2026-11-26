@@ -5,8 +5,10 @@
 use crate::clock::SharedClock;
 use crate::events::{EventKind, EventLog};
 use crate::model::{Direction, EventLevel, Message, MessageKind, MessageStatus, Trust};
+use crate::net::SessionSender;
 use crate::peers::{Inbound, InboundEvent, PeerManager, SessionRegistry};
 use crate::proto::v1::{Message as Wire, TextAckStatus};
+use crate::proto::v2::caps;
 use crate::store::{Store, StoreError, repo, settings};
 use crate::{Core, CoreEvent};
 use std::collections::HashMap;
@@ -29,10 +31,29 @@ pub enum ChatError {
     TooLong(usize),
     #[error("not found: {0}")]
     NotFound(String),
+    /// `reply_to` names no message of this chat.
+    #[error("cannot reply to {0}: no such message in this chat")]
+    BadReply(String),
     #[error(transparent)]
     Store(#[from] StoreError),
     #[error("chat service stopped")]
     Stopped,
+}
+
+/// Longest quote in a v1 reply line (characters).
+const QUOTE_CHARS: usize = 120;
+
+/// Reply for a peer without the `reply` cap (FR-C6): a one-line
+/// `> author: text` quote above the answer, as 0.1.x users would type it.
+pub fn quote_reply(author: &str, original: &str, text: &str) -> String {
+    let flat = original.split_whitespace().collect::<Vec<_>>().join(" ");
+    let quote = if flat.chars().count() > QUOTE_CHARS {
+        let cut: String = flat.chars().take(QUOTE_CHARS - 3).collect();
+        format!("{cut}…")
+    } else {
+        flat
+    };
+    format!("> {author}: {quote}\n{text}")
 }
 
 /// Applies an acknowledgement; states only move forward.
@@ -83,6 +104,7 @@ enum Cmd {
     SendText {
         peer_id: String,
         body: String,
+        reply_to: Option<String>,
         reply: Reply<Message>,
     },
     MarkRead {
@@ -155,9 +177,21 @@ impl ChatService {
 
     /// Sends now if the peer is connected, otherwise queues (FR-C5).
     pub async fn send_text(&self, peer_id: &str, body: &str) -> Result<Message, ChatError> {
+        self.send_reply(peer_id, body, None).await
+    }
+
+    /// Like [`Self::send_text`], answering `reply_to` (T-905): a v2 peer
+    /// with the `reply` cap gets the reference, others a quote line.
+    pub async fn send_reply(
+        &self,
+        peer_id: &str,
+        body: &str,
+        reply_to: Option<&str>,
+    ) -> Result<Message, ChatError> {
         self.ask(|reply| Cmd::SendText {
             peer_id: peer_id.to_owned(),
             body: body.to_owned(),
+            reply_to: reply_to.map(str::to_owned),
             reply,
         })
         .await
@@ -239,9 +273,10 @@ impl Actor {
             Cmd::SendText {
                 peer_id,
                 body,
+                reply_to,
                 reply,
             } => {
-                let _ = reply.send(self.send_text(peer_id, body).await);
+                let _ = reply.send(self.send_text(peer_id, body, reply_to).await);
             }
             Cmd::MarkRead {
                 peer_id,
@@ -280,7 +315,12 @@ impl Actor {
         }
     }
 
-    async fn send_text(&mut self, peer_id: String, body: String) -> Result<Message, ChatError> {
+    async fn send_text(
+        &mut self,
+        peer_id: String,
+        body: String,
+        reply_to: Option<String>,
+    ) -> Result<Message, ChatError> {
         if body.trim().is_empty() {
             return Err(ChatError::Empty);
         }
@@ -293,6 +333,15 @@ impl Actor {
         if peer.is_none_or(|p| p.trust != Trust::Trusted) {
             return Err(ChatError::NotTrusted(peer_id));
         }
+        if let Some(rid) = reply_to.clone() {
+            let original = self
+                .store
+                .call(move |c| repo::messages::get(c, &rid))
+                .await?;
+            if original.is_none_or(|o| o.peer_id != peer_id) {
+                return Err(ChatError::BadReply(reply_to.unwrap_or_default()));
+            }
+        }
         let mut message = Message {
             id: uuid::Uuid::new_v4().hyphenated().to_string(),
             peer_id: peer_id.clone(),
@@ -300,6 +349,7 @@ impl Actor {
             body,
             ts: self.clock.now_secs(),
             status: MessageStatus::Queued,
+            reply_to,
             ..Message::default()
         };
         let session = self.sessions.get(&peer_id);
@@ -311,11 +361,7 @@ impl Actor {
             .call(move |c| repo::messages::insert(c, &row))
             .await?;
         if let Some(s) = session {
-            let wire = Wire::Text {
-                msg_id: message.id.clone(),
-                ts: message.ts,
-                body: message.body.clone(),
-            };
+            let wire = self.wire_text(&message, &s, false).await;
             let next = if s.send(wire).await.is_ok() {
                 MessageStatus::Sent
             } else {
@@ -358,7 +404,13 @@ impl Actor {
     async fn inbound(&mut self, Inbound { peer_id, event }: Inbound) -> Result<(), ChatError> {
         match event {
             InboundEvent::SessionUp => self.flush(&peer_id).await,
-            InboundEvent::Message(Wire::Text { msg_id, ts, body }) => {
+            InboundEvent::Message(Wire::Text {
+                msg_id,
+                ts,
+                body,
+                reply_to,
+                ..
+            }) => {
                 let message = Message {
                     id: msg_id.clone(),
                     peer_id: peer_id.clone(),
@@ -366,6 +418,8 @@ impl Actor {
                     body,
                     ts,
                     status: MessageStatus::Delivered,
+                    // A reference, kept even if the original is not here.
+                    reply_to: reply_to.filter(|r| !r.is_empty() && r.len() <= 64),
                     ..Message::default()
                 };
                 let row = message.clone();
@@ -409,6 +463,66 @@ impl Actor {
         }
     }
 
+    /// Can v2 fields of `cap` go to this peer on this session?
+    async fn peer_has(&self, peer_id: &str, s: &SessionSender, cap: &str) -> bool {
+        if !s.is_encrypted() || !caps::LOCAL.contains(&cap) {
+            return false;
+        }
+        let pid = peer_id.to_owned();
+        self.store
+            .call(move |c| repo::peers::get(c, &pid))
+            .await
+            .ok()
+            .flatten()
+            .is_some_and(|p| p.caps.iter().any(|c| c == cap))
+    }
+
+    /// The wire form of an outgoing text, decided at send time (a queued
+    /// message may meet a different session than the one it was written
+    /// for): a v2 reference or a v1 quote line (FR-C6).
+    async fn wire_text(&self, m: &Message, s: &SessionSender, queued: bool) -> Wire {
+        let mut body = m.body.clone();
+        let mut reply_to = None;
+        if let Some(rid) = m.reply_to.clone() {
+            if self.peer_has(&m.peer_id, s, caps::REPLY).await {
+                reply_to = Some(rid);
+            } else if let Some(quote) = self.quote_for(&m.peer_id, &rid).await {
+                body = quote_reply(&quote.0, &quote.1, &body);
+            }
+        }
+        let queued = (queued && self.peer_has(&m.peer_id, s, caps::QUEUE).await).then_some(true);
+        Wire::Text {
+            msg_id: m.id.clone(),
+            ts: m.ts,
+            body,
+            reply_to,
+            format: None,
+            queued,
+        }
+    }
+
+    /// Author name and text of the quoted message, as the peer sees it.
+    async fn quote_for(&self, peer_id: &str, rid: &str) -> Option<(String, String)> {
+        let (pid, rid) = (peer_id.to_owned(), rid.to_owned());
+        self.store
+            .call(move |c| {
+                let Some(original) = repo::messages::get(c, &rid)? else {
+                    return Ok(None);
+                };
+                let author = if original.direction == Direction::Incoming {
+                    repo::peers::get(c, &pid)?
+                        .map(|p| p.nickname)
+                        .unwrap_or_default()
+                } else {
+                    settings::get(c, &settings::DISPLAY_NAME)?
+                };
+                Ok(Some((author, original.body)))
+            })
+            .await
+            .ok()
+            .flatten()
+    }
+
     /// Sends queued messages oldest first; expired ones fail (TTL).
     async fn flush(&mut self, peer_id: &str) -> Result<(), ChatError> {
         let pid = peer_id.to_owned();
@@ -434,11 +548,8 @@ impl Actor {
             let Some(s) = self.sessions.get(peer_id) else {
                 break;
             };
-            let wire = Wire::Text {
-                msg_id: m.id.clone(),
-                ts: m.ts,
-                body: m.body.clone(),
-            };
+            let s = s.clone();
+            let wire = self.wire_text(&m, &s, true).await;
             if s.send(wire).await.is_err() {
                 break;
             }
@@ -462,6 +573,20 @@ impl Actor {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn v1_replies_get_a_short_quote_line() {
+        assert_eq!(
+            super::quote_reply("alice", "Lunch at 1?\nOr 2?", "Sure"),
+            "> alice: Lunch at 1? Or 2?\nSure"
+        );
+        let long = "x".repeat(300);
+        let q = super::quote_reply("bob", &long, "ok");
+        let line = q.lines().next().unwrap();
+        // 117 characters and an ellipsis, as the 0.1.x-style quote always was.
+        assert_eq!(line.chars().count(), "> bob: ".len() + 118);
+        assert!(line.ends_with('…'));
+    }
+
     use super::*;
 
     #[test]

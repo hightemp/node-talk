@@ -16,7 +16,7 @@
 		toasts,
 		type Platform
 	} from '#lib/ui/index.ts';
-	import { composerKey, lengthState, quoteReply, type SendKey } from './composer.ts';
+	import { composerKey, lengthState, type SendKey } from './composer.ts';
 	import { QUICK_EMOJI } from './emoji.ts';
 
 	interface Props {
@@ -97,16 +97,11 @@
 
 	async function send(): Promise<void> {
 		if (!canSend) return;
-		const body = replyTo
-			? quoteReply(
-					replyTo.direction === 'incoming' ? name : t('chat.you'),
-					replyTo.body,
-					text.trim()
-				)
-			: text.trim();
+		// The core turns the reference into a quote line for v1 peers.
+		const body = text.trim();
 		sending = true;
 		try {
-			await chats.send(peer.id, body);
+			await chats.send(peer.id, body, replyTo?.id ?? null);
 			text = '';
 			replyTo = null;
 			clearTimeout(draftTimer);

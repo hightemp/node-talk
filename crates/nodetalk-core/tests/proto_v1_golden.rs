@@ -58,6 +58,9 @@ fn cases() -> Vec<(&'static str, Message)> {
                 msg_id: MSG.into(),
                 ts: 1_736_900_000,
                 body: "hi".into(),
+                reply_to: None,
+                format: None,
+                queued: None,
             },
         ),
         (
@@ -66,6 +69,9 @@ fn cases() -> Vec<(&'static str, Message)> {
                 msg_id: MSG.into(),
                 ts: 1_736_900_000,
                 body: "Привет 👋\n\"quoted\"\t\\ </tag>".into(),
+                reply_to: None,
+                format: None,
+                queued: None,
             },
         ),
         (

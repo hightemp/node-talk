@@ -41,7 +41,8 @@ export interface Backend {
 	messages(peerId: string, before: string | null, limit: number): Promise<Message[]>;
 	/** Full-text search in one chat or all (`null`), newest first. */
 	search(peerId: string | null, query: string, limit: number): Promise<Message[]>;
-	sendText(peerId: string, body: string): Promise<Message>;
+	/** `replyTo`: answer that message (T-905). */
+	sendText(peerId: string, body: string, replyTo?: string | null): Promise<Message>;
 	markRead(peerId: string, msgId: string): Promise<void>;
 	draft(peerId: string): Promise<Draft | null>;
 	saveDraft(peerId: string, body: string, replyTo: string | null): Promise<void>;
@@ -91,7 +92,7 @@ export const tauriBackend: Backend = {
 	connectManual: (address) => call(commands.connectManual(address)),
 	messages: (id, before, limit) => call(commands.messages(id, before, limit)),
 	search: (id, query, limit) => call(commands.search(id, query, limit)),
-	sendText: (id, body) => call(commands.sendText(id, body)),
+	sendText: (id, body, replyTo) => call(commands.sendText(id, body, replyTo ?? null)),
 	markRead: (id, msg) => ok(call(commands.markRead(id, msg))),
 	draft: (id) => call(commands.draft(id)),
 	saveDraft: (id, body, reply) => ok(call(commands.saveDraft(id, body, reply))),

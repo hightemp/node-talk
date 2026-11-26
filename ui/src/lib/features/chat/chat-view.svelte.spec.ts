@@ -123,17 +123,40 @@ describe('ChatView', () => {
 		await expect.element(page.getByRole('menuitem', { name: 'Copy file name' })).toBeVisible();
 	});
 
-	it('replies with a quote for v1 peers', async () => {
+	it('replies with a reference and shows the quote (T-905)', async () => {
 		await view('a');
 		await page.getByText('Lunch at 1?').click({ button: 'right' });
 		await page.getByRole('menuitem', { name: 'Reply' }).click();
 		await expect.element(page.getByText('Replying to alice')).toBeVisible();
 		await page.getByRole('textbox', { name: 'Message to alice' }).fill('Sure');
 		await page.getByRole('button', { name: 'Send' }).click();
-		await vi.waitFor(() =>
-			expect(stores.chats.messages('a').at(-1)?.body).toBe('> alice: Lunch at 1?\nSure')
-		);
+		// The core decides between a v2 reference and a v1 quote line.
+		await vi.waitFor(() => expect(backend.calls.sendText).toEqual([['a', 'Sure', 'm1']]));
+		expect(stores.chats.messages('a').at(-1)?.body).toBe('Sure');
 		expect(page.getByText('Replying to alice').query()).toBeNull();
+		const quote = page.getByRole('button', { name: 'Go to the message from alice' });
+		await expect.element(quote).toBeVisible();
+		expect(quote.element().textContent).toMatch(/Lunch at 1\?/);
+		const spy = vi.spyOn(stores.chats, 'reveal');
+		await quote.click();
+		expect(spy).toHaveBeenCalledWith('a', 'm1');
+	});
+
+	it('marks a quote whose original is not loaded (T-905)', async () => {
+		await view('a');
+		await expect.element(page.getByText('Lunch at 1?')).toBeVisible();
+		// Arrives after the chat is open, next to the first message.
+		backend.emit({
+			kind: 'message_upserted',
+			message: makeMessage({
+				id: 'r1',
+				peer_id: 'a',
+				ts: NOW - 55,
+				body: 'answer',
+				reply_to: 'gone'
+			})
+		});
+		await expect.element(page.getByText('Original message is not available')).toBeVisible();
 	});
 
 	it('restores the draft and hints at the offline queue', async () => {

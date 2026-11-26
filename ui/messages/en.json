@@ -510,5 +510,8 @@
 	"caps.needs_v2": "Needs an encrypted connection (NodeTalk 1.0 on both sides)",
 	"caps.peer_lacks": "The peer’s NodeTalk version does not support this",
 	"caps.not_here": "Not available in this version",
-	"panel.features": "Features"
+	"panel.features": "Features",
+	"chat.quote_jump": "Go to the message from {author}",
+	"chat.quote_unknown": "the original",
+	"chat.quote_missing": "Original message is not available"
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_TEXT_CHARS, composerKey, lengthState, quoteReply, type SendKey } from './composer.ts';
+import { MAX_TEXT_CHARS, composerKey, lengthState, type SendKey } from './composer.ts';
 
 const key = (k: string, mods: Partial<KeyboardEvent> = {}) => ({
 	key: k,
@@ -30,16 +30,6 @@ describe('composerKey', () => {
 
 	it('never acts while an IME is composing', () => {
 		expect(composerKey(key('Enter', { isComposing: true }), 'enter', 'linux')).toBeNull();
-	});
-});
-
-describe('quoteReply', () => {
-	it('prefixes a short quote for v1 peers', () => {
-		expect(quoteReply('alice', 'Lunch at 1?\nOr 2?', 'Sure')).toBe(
-			'> alice: Lunch at 1? Or 2?\nSure'
-		);
-		const long = 'x'.repeat(300);
-		expect(quoteReply('bob', long, 'ok')).toBe(`> bob: ${'x'.repeat(117)}…\nok`);
 	});
 });
 

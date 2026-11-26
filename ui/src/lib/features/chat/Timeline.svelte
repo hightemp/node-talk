@@ -47,6 +47,8 @@
 		focus?: { id: string } | null;
 		/** Search terms to highlight. */
 		highlight?: string[];
+		/** Scroll to a message, loading history if needed (reply quotes). */
+		onjump?: (msgId: string) => void;
 	}
 
 	let {
@@ -58,7 +60,8 @@
 		transfers,
 		onfile,
 		focus = null,
-		highlight = []
+		highlight = [],
+		onjump
 	}: Props = $props();
 
 	/** File actions that also appear in the message menu. */
@@ -87,6 +90,16 @@
 
 	const authorOf = (m: Message) =>
 		m.direction === 'outgoing' ? myName || t('chat.you') : peerName;
+
+	/** The quoted message as shown in a reply (T-905). */
+	function quoteOf(m: Message): { author: string; text: string | null } | null {
+		if (!m.reply_to) return null;
+		const original = messages.find((x) => x.id === m.reply_to);
+		if (!original) return { author: '', text: null };
+		if (original.deleted_at !== null)
+			return { author: authorOf(original), text: t('chat.deleted') };
+		return { author: authorOf(original), text: plainText(original) };
+	}
 
 	function readSelection(): void {
 		const sel = window.getSelection();
@@ -422,6 +435,8 @@
 					{selecting}
 					selected={picked.includes(r.message.id)}
 					onpick={(e: MouseEvent) => pick(r.message, e)}
+					quote={quoteOf(r.message)}
+					onquote={() => r.message.reply_to && onjump?.(r.message.reply_to)}
 				/>
 			{/if}
 		{/snippet}

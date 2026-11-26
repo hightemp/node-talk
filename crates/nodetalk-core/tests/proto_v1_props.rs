@@ -11,7 +11,10 @@ fn arb_message() -> impl Strategy<Value = Message> {
         (s, any::<i64>(), ".{0,200}").prop_map(|(msg_id, ts, body)| Message::Text {
             msg_id,
             ts,
-            body
+            body,
+            reply_to: None,
+            format: None,
+            queued: None,
         }),
         (
             s,

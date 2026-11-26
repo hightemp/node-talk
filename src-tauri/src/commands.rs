@@ -171,8 +171,12 @@ pub async fn send_text(
     state: State<'_, AppState>,
     peer_id: String,
     body: String,
+    reply_to: Option<String>,
 ) -> Result<Message> {
-    state.node.send_text(&peer_id, &body).await
+    state
+        .node
+        .send_reply(&peer_id, &body, reply_to.as_deref())
+        .await
 }
 
 /// Unsent text of a chat (FR-C11).
@@ -652,7 +656,7 @@ mod tests {
         let err = invoke(
             &w,
             "send_text",
-            serde_json::json!({ "peerId": "nobody", "body": "hi" }),
+            serde_json::json!({ "peerId": "nobody", "body": "hi", "replyTo": null }),
         )
         .unwrap_err();
         assert_eq!(err["kind"], "not_trusted");

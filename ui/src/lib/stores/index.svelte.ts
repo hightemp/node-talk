@@ -185,8 +185,8 @@ export class ChatStore {
 		return has();
 	}
 
-	async send(peerId: string, body: string): Promise<Message> {
-		const m = await this.backend.sendText(peerId, body);
+	async send(peerId: string, body: string, replyTo: string | null = null): Promise<Message> {
+		const m = await this.backend.sendText(peerId, body, replyTo);
 		this.#upsert(m);
 		return m;
 	}

@@ -14,7 +14,7 @@ pub const READ_UPTO: &str = "read_upto";
 pub const PROFILE: &str = "profile";
 
 /// Capabilities this build implements; grows as M9 features land.
-pub const LOCAL: &[&str] = &[NOISE];
+pub const LOCAL: &[&str] = &[NOISE, REPLY];
 
 /// What both sides can use: the local caps that the peer also lists.
 pub fn shared(peer: &[String]) -> Vec<String> {

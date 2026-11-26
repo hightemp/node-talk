@@ -373,6 +373,7 @@ impl PendingSession {
 pub struct SessionSender {
     tx: mpsc::Sender<Outbound>,
     closed: CancellationToken,
+    encrypted: bool,
 }
 
 impl SessionSender {
@@ -405,6 +406,11 @@ impl SessionSender {
 
     pub fn is_closed(&self) -> bool {
         self.closed.is_cancelled()
+    }
+
+    /// The session is v2 (Noise); v2 message fields may be used.
+    pub fn is_encrypted(&self) -> bool {
+        self.encrypted
     }
 }
 
@@ -508,7 +514,11 @@ impl Session {
             remote,
             peer_addr,
             remote_key,
-            sender: SessionSender { tx, closed },
+            sender: SessionSender {
+                tx,
+                closed,
+                encrypted: remote_key.is_some(),
+            },
             events,
         }
     }

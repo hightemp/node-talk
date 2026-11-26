@@ -114,6 +114,27 @@ pub enum Message {
         ts: i64,
         #[serde(default)]
         body: String,
+        /// v2 (`reply` cap): `msg_id` of the quoted message.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "lenient::opt"
+        )]
+        reply_to: Option<String>,
+        /// v2 (`md` cap): `"plain"` or `"md"`.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "lenient::opt"
+        )]
+        format: Option<String>,
+        /// v2 (`queue` cap): sent from the offline queue.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "lenient::opt"
+        )]
+        queued: Option<bool>,
     },
     TextAck {
         msg_id: String,
@@ -262,7 +283,10 @@ mod tests {
             Message::Text {
                 msg_id: "m".into(),
                 ts: 1_736_900_000,
-                body: String::new()
+                body: String::new(),
+                reply_to: None,
+                format: None,
+                queued: None,
             }
         );
     }
@@ -288,7 +312,10 @@ mod tests {
             Message::Text {
                 msg_id: "m".into(),
                 ts: -5,
-                body: String::new()
+                body: String::new(),
+                reply_to: None,
+                format: None,
+                queued: None,
             }
         );
     }

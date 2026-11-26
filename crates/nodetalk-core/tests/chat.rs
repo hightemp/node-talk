@@ -186,6 +186,9 @@ async fn duplicate_texts_are_stored_once_and_acknowledged() {
         msg_id: "dup-1".into(),
         ts: node::START_TS,
         body: "once".into(),
+        reply_to: None,
+        format: None,
+        queued: None,
     };
     let to_b = a.peers.sender("b").await.unwrap().unwrap();
     to_b.send(wire.clone()).await.unwrap();

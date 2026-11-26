@@ -217,10 +217,12 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			const end = before ? all.findIndex((m) => m.id === before) : all.length;
 			return all.slice(Math.max(0, end - limit), end);
 		},
-		sendText: (peerId, body) => {
+		sendText: (peerId, body, replyTo) => {
+			record('sendText', [peerId, body, replyTo ?? null]);
 			const m = makeMessage({
 				peer_id: peerId,
 				body,
+				reply_to: replyTo ?? null,
 				ts: Math.floor(Date.now() / 1000),
 				status: 'sent'
 			});

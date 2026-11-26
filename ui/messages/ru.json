@@ -532,5 +532,8 @@
 	"caps.needs_v2": "Нужно шифрованное соединение (NodeTalk 1.0 у обоих)",
 	"caps.peer_lacks": "Версия NodeTalk у пира этого не поддерживает",
 	"caps.not_here": "Недоступно в этой версии",
-	"panel.features": "Возможности"
+	"panel.features": "Возможности",
+	"chat.quote_jump": "Перейти к сообщению {author}",
+	"chat.quote_unknown": "исходному",
+	"chat.quote_missing": "Исходное сообщение недоступно"
 }

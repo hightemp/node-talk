@@ -210,6 +210,9 @@ mod tests {
             msg_id: "m".into(),
             ts: 0,
             body: "x".repeat(MAX_FRAME_PAYLOAD),
+            reply_to: None,
+            format: None,
+            queued: None,
         };
         assert!(matches!(
             Frame::json(&msg),

@@ -38,10 +38,10 @@ async fn trusted_v1_peers_bind_their_key_on_the_first_v2_session() {
     assert_eq!(seen_by_a.peer.trust, Trust::Trusted, "TOFU keeps trust");
     assert!(seen_by_a.encrypted && seen_by_b.encrypted);
     // T-904: both advertise the same caps; usable ones need encryption.
-    assert_eq!(seen_by_a.shared_caps, vec!["noise"]);
-    assert!(a.peers.supports("b", "noise").await.unwrap());
+    assert_eq!(seen_by_a.shared_caps, vec!["noise", "reply"]);
+    assert!(a.peers.supports("b", "reply").await.unwrap());
     assert!(
-        !a.peers.supports("b", "reply").await.unwrap(),
+        !a.peers.supports("b", "react").await.unwrap(),
         "not implemented yet"
     );
     assert!(!a.peers.supports("nobody", "noise").await.unwrap());

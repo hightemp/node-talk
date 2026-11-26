@@ -122,6 +122,8 @@
 				toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' })
 			);
 
+	const jumpToQuote = (id: string) => void jumpTo(id);
+
 	/** Loads history up to the message, then lets the timeline scroll. */
 	async function jumpTo(msgId: string): Promise<void> {
 		const found = await stores.chats.reveal(peer.id, msgId).catch(() => false);
@@ -220,6 +222,7 @@
 			{onfile}
 			focus={hit}
 			highlight={terms}
+			onjump={jumpToQuote}
 		/>
 		<Composer
 			{peer}

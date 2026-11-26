@@ -30,7 +30,7 @@ export const commands = {
 	connectManual: (address: string, options?: InvokeOptions) => typedError<PeerView_Serialize, ApiError>(__TAURI_INVOKE("connect_manual", { address }, options)),
 	messages: (peerId: string, before: string | null, limit: number, options?: InvokeOptions) => typedError<Message_Serialize[], ApiError>(__TAURI_INVOKE("messages", { peerId, before, limit }, options)),
 	search: (peerId: string | null, query: string, limit: number, options?: InvokeOptions) => typedError<Message_Serialize[], ApiError>(__TAURI_INVOKE("search", { peerId, query, limit }, options)),
-	sendText: (peerId: string, body: string, options?: InvokeOptions) => typedError<Message_Serialize, ApiError>(__TAURI_INVOKE("send_text", { peerId, body }, options)),
+	sendText: (peerId: string, body: string, replyTo: string | null, options?: InvokeOptions) => typedError<Message_Serialize, ApiError>(__TAURI_INVOKE("send_text", { peerId, body, replyTo }, options)),
 	/**  Unsent text of a chat (FR-C11). */
 	draft: (peerId: string, options?: InvokeOptions) => typedError<Draft_Serialize | null, ApiError>(__TAURI_INVOKE("draft", { peerId }, options)),
 	/**  Saves the unsent text; empty removes the draft. */

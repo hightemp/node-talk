@@ -28,6 +28,10 @@
 		selected?: boolean;
 		/** Click while selecting, or Shift+click to start selecting. */
 		onpick?: (e: MouseEvent) => void;
+		/** The message this one answers (T-905); `text` null = not loaded. */
+		quote?: { author: string; text: string | null } | null;
+		/** Jump to the quoted message. */
+		onquote?: () => void;
 	}
 
 	let {
@@ -43,7 +47,9 @@
 		focused = false,
 		selecting = false,
 		selected = false,
-		onpick
+		onpick,
+		quote = null,
+		onquote
 	}: Props = $props();
 
 	function onclick(e: MouseEvent): void {
@@ -84,6 +90,20 @@
 			</div>
 		{/if}
 		<div class="bubble">
+			{#if quote && !deleted}
+				<button
+					type="button"
+					class="quote"
+					onclick={onquote}
+					disabled={selecting}
+					aria-label={t('chat.quote_jump', {
+						author: quote.author || t('chat.quote_unknown')
+					})}
+				>
+					{#if quote.author}<span class="q-author">{quote.author}</span>{/if}
+					<span class="q-text" dir="auto">{quote.text ?? t('chat.quote_missing')}</span>
+				</button>
+			{/if}
 			{#if message.kind === 'file' && transfer && !deleted}
 				<FileCard {transfer} {rate} onaction={runFile} />
 			{:else if message.kind === 'file'}<Icon name="file" size="sm" />{/if}
@@ -155,6 +175,37 @@
 	.bubbles.out:not(.last) .bubble {
 		border-end-start-radius: var(--radius-lg);
 		border-end-end-radius: var(--radius-sm);
+	}
+	.quote {
+		display: grid;
+		flex-basis: 100%;
+		gap: 1px;
+		margin-block-end: var(--space-1);
+		padding: 2px var(--space-2);
+		border: none;
+		border-inline-start: 3px solid var(--accent);
+		border-radius: var(--radius-sm);
+		background: color-mix(in srgb, var(--accent) 10%, transparent);
+		color: var(--text);
+		font: inherit;
+		font-size: var(--text-sm);
+		text-align: start;
+		cursor: pointer;
+		min-inline-size: 0;
+	}
+	.quote:disabled {
+		cursor: inherit;
+	}
+	.q-author {
+		color: var(--accent);
+		font-weight: var(--weight-bold);
+		font-size: var(--text-xs);
+	}
+	.q-text {
+		overflow: hidden;
+		color: var(--text-muted);
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.selecting {
 		cursor: pointer;

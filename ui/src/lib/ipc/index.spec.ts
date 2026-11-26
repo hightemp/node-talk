@@ -28,11 +28,17 @@ describe('ipc', () => {
 			// eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
 			Promise.reject({ kind: 'not_trusted', message: 'peer x is not trusted' })
 		);
-		const error: unknown = await call(commands.sendText('x', 'hi')).catch((e: unknown) => e);
+		const error: unknown = await call(commands.sendText('x', 'hi', null)).catch(
+			(e: unknown) => e
+		);
 		expect(error).toBeInstanceOf(ApiErrorException);
 		expect((error as InstanceType<typeof ApiErrorException>).kind).toBe('not_trusted');
 		expect((error as Error).message).toBe('peer x is not trusted');
-		expect(invoke).toHaveBeenCalledWith('send_text', { peerId: 'x', body: 'hi' }, undefined);
+		expect(invoke).toHaveBeenCalledWith(
+			'send_text',
+			{ peerId: 'x', body: 'hi', replyTo: null },
+			undefined
+		);
 	});
 
 	it('transport failures propagate unchanged', async () => {

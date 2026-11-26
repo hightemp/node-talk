@@ -508,8 +508,20 @@ T-301 is done.
   disabled-control tooltips (FR-C12), `capLabels()` and a "Features" row
   in the peer card. Only `noise` is advertised until the features
   land (T-905+ add theirs to `LOCAL`)._
-- [ ] **T-905 Replies** _(deps: T-904, T-802)_ — `reply_to`, quote in the
+- [x] **T-905 Replies** _(deps: T-904, T-802)_ — `reply_to`, quote in the
   bubble, jump to original. For v1, a text `> …` prefix.
+  _`text` gains optional `reply_to`/`format`/`queued` (omitted when unset;
+  v1 bytes unchanged). The core stores the plain answer plus
+  `reply_to` (which must point into the same chat) and builds the wire
+  form at send time, so queued replies adapt to the session they meet:
+  `reply_to` for an encrypted peer with the `reply` cap, else the quote
+  line `> author: text` (moved from the UI; author = the original's
+  sender as the peer knows them). Incoming `reply_to` is kept even when
+  the original is absent. `send_text` takes `replyTo`; `reply` joins
+  the advertised caps. UI: quote block in the bubble (author, first
+  line, "not available" when the original is missing) that loads
+  history and jumps to it. Also fixed a test-only flake: `TempDir` names
+  could collide between parallel tests and one deleted another's DB._
 - [ ] **T-906 Edit and delete** _(deps: T-904)_ — `msg_edit`,
   `msg_delete` (for me / for everyone), "edited" marker, "message
   deleted" placeholder, ↑ to edit the last message.

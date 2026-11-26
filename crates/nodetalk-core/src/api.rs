@@ -114,7 +114,9 @@ impl From<ChatError> for ApiError {
     fn from(e: ChatError) -> Self {
         let kind = match &e {
             ChatError::NotTrusted(_) => ApiErrorKind::NotTrusted,
-            ChatError::Empty | ChatError::TooLong(_) => ApiErrorKind::InvalidInput,
+            ChatError::Empty | ChatError::TooLong(_) | ChatError::BadReply(_) => {
+                ApiErrorKind::InvalidInput
+            }
             ChatError::NotFound(_) => ApiErrorKind::NotFound,
             ChatError::Store(_) => ApiErrorKind::Storage,
             ChatError::Stopped => ApiErrorKind::Stopped,
@@ -561,6 +563,16 @@ impl NodeTalk {
 
     pub async fn send_text(&self, peer_id: &str, body: &str) -> Result<Message, ApiError> {
         Ok(self.chat.send_text(peer_id, body).await?)
+    }
+
+    /// Sends an answer to `reply_to` (T-905).
+    pub async fn send_reply(
+        &self,
+        peer_id: &str,
+        body: &str,
+        reply_to: Option<&str>,
+    ) -> Result<Message, ApiError> {
+        Ok(self.chat.send_reply(peer_id, body, reply_to).await?)
     }
 
     /// Unsent text of a chat (FR-C11).
