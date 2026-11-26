@@ -589,8 +589,17 @@ T-301 is done.
   connected v2 peers; the peer manager updates the nickname (1–64
   chars, no control characters) on encrypted sessions only. Both are
   ignored on plain sessions._
-- [ ] **T-911 v2 chunks** _(deps: T-902, T-510)_ — configurable chunk
+- [x] **T-911 v2 chunks** _(deps: T-902, T-510)_ — configurable chunk
   size up to 1 MiB, throughput benchmark (NFR-4).
+  _The chunk size is chosen when the offer is sent, for the session it
+  meets: the `net.chunk_size` setting (default now 256 KiB, up to 1 MiB)
+  for encrypted v2 peers, at most 64 KiB for v1 peers (0.1.9's size;
+  smaller settings still apply). Settings → Files has a chunk size
+  picker. `tests/chunks.rs`: 1 MiB chunks end to end, v1 capped at
+  64 KiB, and an ignored release benchmark (`make bench`) that sends
+  256 MiB over encrypted loopback and asserts ≥ 100 MB/s (80 % of
+  1 Gbit/s). Measured here, including hashing and verification:
+  64 KiB 114 MB/s, 256 KiB 152 MB/s, 1 MiB 125 MB/s._
 
 ## M10 — Compatibility and import
 

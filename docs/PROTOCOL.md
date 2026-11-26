@@ -523,7 +523,7 @@ sessions.
 | `caption` | at most 1 024 characters (`caption` cap) |
 | `thumb` | base64 JPEG or WebP, ≤ 320 px on the long side, ≤ 32 KiB decoded (`thumb` cap) |
 | `width`, `height` | pixel size of the original image |
-| `chunk_size` | up to 1 MiB inside v2 sessions (inner frames allow it) |
+| `chunk_size` | up to 1 MiB inside v2 sessions (inner frames allow it); NodeTalk 1.0 offers its setting (default 256 KiB) to v2 peers and at most 64 KiB to v1 peers, chosen when the offer is sent |
 
 ### 14.7 `profile`
 

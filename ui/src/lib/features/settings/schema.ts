@@ -70,6 +70,7 @@ export const ROWS: RowDef[] = [
 	row('files', 'downloads_dir', 'settings.downloads_dir', ['folder', 'save', 'download']),
 	row('files', 'auto_accept', 'settings.auto_accept', ['automatic', 'accept']),
 	row('files', 'parallel', 'settings.parallel', ['simultaneous', 'concurrent']),
+	row('files', 'chunk_size', 'settings.chunk_size', ['speed', 'block', 'chunk']),
 	row('notifications', 'notify_enabled', 'settings.notify_enabled', ['alert']),
 	row('notifications', 'notify_preview', 'settings.notify_preview', ['privacy', 'text']),
 	row('notifications', 'dnd', 'settings.dnd', ['do not disturb', 'quiet', 'mute']),

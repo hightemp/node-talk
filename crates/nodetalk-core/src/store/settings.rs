@@ -75,7 +75,9 @@ keys! {
     TCP_PORT: u16 = "net.tcp_port", 0;
     PEER_TIMEOUT_SECS: u32 = "net.peer_timeout", 20;
     MAX_PARALLEL_TRANSFERS: u32 = "net.max_parallel_transfers", 3;
-    CHUNK_SIZE: u32 = "net.chunk_size", 65_536;
+    /// Chunk size for v2 (encrypted) peers, up to 1 MiB (T-911); v1 peers
+    /// get at most 64 KiB, like 0.1.9.
+    CHUNK_SIZE: u32 = "net.chunk_size", 262_144;
     // Storage / UX (0.1.x)
     /// Empty = platform default downloads folder.
     DOWNLOADS_DIR: String = "downloads_dir", String::new();

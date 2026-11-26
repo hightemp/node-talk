@@ -31,6 +31,8 @@ use tokio::time::Instant;
 
 const PROGRESS_EVENT_INTERVAL: Duration = Duration::from_millis(100);
 const PROGRESS_PERSIST_INTERVAL: Duration = Duration::from_secs(1);
+/// Largest chunk offered to v1 (0.1.x) peers.
+const V1_CHUNK: u32 = 65_536;
 const MIN_CHUNK: u32 = 512;
 
 #[derive(Debug, thiserror::Error)]
@@ -1001,12 +1003,28 @@ impl Actor {
         // Strictly in queue order: a file still being hashed holds back
         // the ones behind it, so a small later file never jumps ahead.
         let with_thumb = self.peer_has(peer_id, caps::THUMB).await;
+        // The chunk size is chosen now, for the session the offer meets
+        // (T-911): the setting for v2, at most 0.1.9's 64 KiB for v1.
+        let encrypted = self.sessions.get(peer_id).is_some_and(|s| s.is_encrypted());
+        let setting = self
+            .store
+            .call(|c| settings::get(c, &settings::CHUNK_SIZE))
+            .await
+            .unwrap_or(V1_CHUNK)
+            .clamp(MIN_CHUNK, MAX_FRAME_PAYLOAD as u32);
+        let chunk = if encrypted {
+            setting
+        } else {
+            setting.min(V1_CHUNK)
+        };
         for (_, id, _) in candidates
             .into_iter()
             .take_while(|(_, _, hashed)| *hashed)
             .take((limit as usize).saturating_sub(busy))
         {
             let o = self.outgoing.get_mut(&id).expect("candidate exists");
+            o.chunk = chunk;
+            o.t.chunk_size = Some(chunk);
             let thumb = o.t.thumb.as_ref().filter(|_| with_thumb);
             let offer = FileOffer {
                 xfer_id: id.clone(),

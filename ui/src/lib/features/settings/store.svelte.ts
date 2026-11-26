@@ -14,6 +14,7 @@ export const DEFAULTS = {
 	'files.auto_accept': '0',
 	'files.auto_accept_max_mb': '100',
 	'net.max_parallel_transfers': '3',
+	'net.chunk_size': '262144',
 	'notifications.enabled': '1',
 	'notifications.preview': '1',
 	'notifications.dnd': '0',

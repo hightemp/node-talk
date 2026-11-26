@@ -88,7 +88,7 @@
 			'titlebar'
 		],
 		chat: ['send_key', 'read_receipts', 'markdown', 'queue_ttl'],
-		files: ['downloads_dir', 'auto_accept', 'parallel'],
+		files: ['downloads_dir', 'auto_accept', 'parallel', 'chunk_size'],
 		notifications: ['notify_enabled', 'notify_preview', 'dnd', 'notify_focused'],
 		system: ['autostart', 'start_in_tray', 'minimize_to_tray', 'close_to_tray'],
 		network: [
@@ -242,6 +242,13 @@
 	}
 	const setMaxMb = (v: number) => save('files.auto_accept_max_mb', String(v));
 	const setParallel = (v: number) => save('net.max_parallel_transfers', String(v));
+	const CHUNKS = [
+		{ value: '65536', label: '64 KiB' },
+		{ value: '262144', label: '256 KiB' },
+		{ value: '524288', label: '512 KiB' },
+		{ value: '1048576', label: '1 MiB' }
+	];
+	const setChunk = (v: string) => save('net.chunk_size', v);
 
 	// ------------------------------------------------------ notifications
 
@@ -607,6 +614,20 @@
 										value={Number(store.get('net.max_parallel_transfers'))}
 										onchange={setParallel}
 									/>
+								</div>
+							{/if}
+							{#if show('chunk_size')}
+								<div class="row narrow" data-row="chunk_size">
+									<Select
+										label={t('settings.chunk_size')}
+										options={CHUNKS.map((c) => ({
+											value: c.value,
+											label: c.label
+										}))}
+										value={store.get('net.chunk_size')}
+										onchange={setChunk}
+									/>
+									<p class="hint">{t('settings.chunk_size_hint')}</p>
 								</div>
 							{/if}
 						{:else if s.id === 'notifications'}

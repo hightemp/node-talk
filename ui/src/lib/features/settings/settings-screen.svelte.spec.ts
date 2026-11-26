@@ -180,4 +180,11 @@ describe('SettingsScreen', () => {
 		await page.getByRole('switch', { name: 'Formatting (Markdown)' }).click();
 		expect(api.values.get('chat.markdown')).toBe('0');
 	});
+
+	it('picks the v2 chunk size (T-911)', async () => {
+		await view();
+		await page.getByRole('combobox', { name: 'Chunk size for NodeTalk 1.0 peers' }).click();
+		await page.getByRole('option', { name: '1 MiB' }).click();
+		expect(api.values.get('net.chunk_size')).toBe('1048576');
+	});
 });

@@ -544,5 +544,7 @@
 	"viewer.zoom_reset": "Reset zoom",
 	"viewer.close": "Close viewer",
 	"viewer.unavailable": "The picture is not available",
-	"viewer.preview_only": "Preview — accept the file to see it in full"
+	"viewer.preview_only": "Preview — accept the file to see it in full",
+	"settings.chunk_size": "Chunk size for NodeTalk 1.0 peers",
+	"settings.chunk_size_hint": "Peers on 0.1.x always get 64 KiB. Larger chunks need fewer round trips; 256 KiB was fastest in our tests."
 }

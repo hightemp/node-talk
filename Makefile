@@ -22,7 +22,7 @@ SANDBOX ?= $(CURDIR)/target/sandbox
 ARGS ?=
 
 .PHONY: help install dev dev-ui dev-sandbox build build-ui \
-	test test-rust test-ui test-scripts lint format check coverage \
+	test test-rust test-ui test-scripts lint format check bench coverage \
 	bindings icons deny version-check cli legacy clean
 
 help: ## Show this help
@@ -66,6 +66,9 @@ format: ## Format Rust and UI code
 	$(PNPM) format
 
 check: lint test ## Everything CI checks
+
+bench: ## Transfer throughput benchmark (NFR-4, release build)
+	cargo test --release -p nodetalk-core --test chunks -- --ignored --nocapture
 
 coverage: ## Coverage for the core and the UI (with thresholds)
 	$(PNPM) coverage
