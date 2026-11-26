@@ -4,7 +4,9 @@
 
 use crate::clock::SharedClock;
 use crate::events::{EventKind, EventLog};
-use crate::model::{Direction, EventLevel, Message, MessageKind, MessageStatus, Trust};
+use crate::model::{
+    Direction, EventLevel, Message, MessageFormat, MessageKind, MessageStatus, Trust,
+};
 use crate::net::SessionSender;
 use crate::peers::{Inbound, InboundEvent, PeerManager, SessionRegistry};
 use crate::proto::v1::{Message as Wire, TextAckStatus};
@@ -438,6 +440,11 @@ impl Actor {
                 return Err(ChatError::BadReply(reply_to.unwrap_or_default()));
             }
         }
+        let markdown = self
+            .store
+            .call(|c| settings::get(c, &settings::CHAT_MARKDOWN))
+            .await
+            .unwrap_or(true);
         let mut message = Message {
             id: uuid::Uuid::new_v4().hyphenated().to_string(),
             peer_id: peer_id.clone(),
@@ -446,6 +453,11 @@ impl Actor {
             ts: self.clock.now_secs(),
             status: MessageStatus::Queued,
             reply_to,
+            format: if markdown {
+                MessageFormat::Markdown
+            } else {
+                MessageFormat::Plain
+            },
             ..Message::default()
         };
         let session = self.sessions.get(&peer_id);
@@ -505,6 +517,7 @@ impl Actor {
                 ts,
                 body,
                 reply_to,
+                format,
                 ..
             }) => {
                 let message = Message {
@@ -516,6 +529,11 @@ impl Actor {
                     status: MessageStatus::Delivered,
                     // A reference, kept even if the original is not here.
                     reply_to: reply_to.filter(|r| !r.is_empty() && r.len() <= 64),
+                    format: if format.as_deref() == Some("md") {
+                        MessageFormat::Markdown
+                    } else {
+                        MessageFormat::Plain
+                    },
                     ..Message::default()
                 };
                 let row = message.clone();
@@ -869,12 +887,16 @@ impl Actor {
             }
         }
         let queued = (queued && self.peer_has(&m.peer_id, s, caps::QUEUE).await).then_some(true);
+        // Peers without `md` get the source as is (markup stays visible).
+        let format = (m.format == MessageFormat::Markdown
+            && self.peer_has(&m.peer_id, s, caps::MD).await)
+            .then(|| "md".to_owned());
         Wire::Text {
             msg_id: m.id.clone(),
             ts: m.ts,
             body,
             reply_to,
-            format: None,
+            format,
             queued,
         }
     }

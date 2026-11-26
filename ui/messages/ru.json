@@ -550,5 +550,10 @@
 	"chat.react_title": "Добавить реакцию",
 	"chat.reaction_label": "{emoji} {count}: {names}",
 	"chat.reaction_toggle_on": "Отреагировать {emoji}",
-	"chat.reaction_toggle_off": "Убрать {emoji}"
+	"chat.reaction_toggle_off": "Убрать {emoji}",
+	"chat.copy_code": "Копировать код",
+	"chat.show_raw": "Показать как текст",
+	"chat.show_formatted": "Показать с форматированием",
+	"settings.markdown": "Форматирование (Markdown)",
+	"settings.markdown_hint": "**жирный**, *курсив*, ~~зачёркнутый~~, `код`, списки, цитаты и блоки кода. Выкл.: сообщения отправляются и показываются простым текстом."
 }

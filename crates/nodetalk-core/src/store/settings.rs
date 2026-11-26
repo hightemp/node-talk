@@ -99,6 +99,8 @@ keys! {
     // Chat (1.0, PRD §5.3)
     /// Send `read` acknowledgements (FR-C14).
     CHAT_READ_RECEIPTS: bool = "chat.read_receipts", true;
+    /// Write and show Markdown (FR-C9); off shows raw text and sends plain.
+    CHAT_MARKDOWN: bool = "chat.markdown", true;
     /// Offline queue lifetime; `0` = unlimited (FR-C5).
     CHAT_QUEUE_TTL_SECS: u32 = "chat.queue_ttl_secs", 0;
     // UI shell (1.0, PRD §5.5)
@@ -138,7 +140,8 @@ pub fn validate(key: &str, value: &str) -> Result<(), String> {
             _ => Err(format!("expected a number from {min} to {max}")),
         }
     }
-    const BOOLS: [&str; 10] = [
+    const BOOLS: [&str; 11] = [
+        CHAT_MARKDOWN.name,
         START_IN_TRAY.name,
         MINIMIZE_TO_TRAY.name,
         CLOSE_TO_TRAY.name,

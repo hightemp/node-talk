@@ -223,6 +223,8 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			const m = makeMessage({
 				peer_id: peerId,
 				body,
+				// Like the core with `chat.markdown` on (the default).
+				format: 'markdown',
 				reply_to: replyTo ?? null,
 				ts: Math.floor(Date.now() / 1000),
 				status: 'sent'

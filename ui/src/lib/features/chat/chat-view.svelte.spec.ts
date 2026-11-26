@@ -409,4 +409,28 @@ describe('ChatView', () => {
 			.element(page.getByRole('menuitem', { name: /React…/ }))
 			.toHaveAttribute('data-disabled');
 	});
+
+	it('renders Markdown, can show it as text and copies code (T-908)', async () => {
+		const written: string[] = [];
+		vi.spyOn(navigator.clipboard, 'writeText').mockImplementation((t: string) => {
+			written.push(t);
+			return Promise.resolve();
+		});
+		await view('a');
+		const box = page.getByRole('textbox', { name: 'Message to alice' });
+		await box.fill('**bold** and `x`');
+		await userEvent.keyboard('{Enter}');
+		await expect.element(page.getByText('bold', { exact: true })).toBeVisible();
+		expect(document.querySelector('.md strong')?.textContent).toBe('bold');
+
+		await page.getByText('bold', { exact: true }).click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Show as text' }).click();
+		await expect.element(page.getByText('**bold** and `x`')).toBeVisible();
+
+		await box.fill('```js\nconst a = 1;\n```');
+		await userEvent.keyboard('{Enter}');
+		await page.getByRole('button', { name: 'Copy code' }).click();
+		await vi.waitFor(() => expect(written).toEqual(['const a = 1;']));
+		vi.restoreAllMocks();
+	});
 });

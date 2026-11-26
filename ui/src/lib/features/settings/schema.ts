@@ -65,6 +65,7 @@ export const ROWS: RowDef[] = [
 	row('appearance', 'titlebar', 'settings.titlebar', ['window', 'frame', 'decorations']),
 	row('chat', 'send_key', 'settings.send_key', ['enter', 'keyboard']),
 	row('chat', 'read_receipts', 'settings.read_receipts', ['seen', 'read']),
+	row('chat', 'markdown', 'settings.markdown', ['markdown', 'formatting', 'bold', 'code']),
 	row('chat', 'queue_ttl', 'settings.queue_ttl', ['offline', 'queue']),
 	row('files', 'downloads_dir', 'settings.downloads_dir', ['folder', 'save', 'download']),
 	row('files', 'auto_accept', 'settings.auto_accept', ['automatic', 'accept']),

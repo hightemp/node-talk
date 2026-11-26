@@ -174,4 +174,10 @@ describe('SettingsScreen', () => {
 		await page.getByRole('switch', { name: /Refuse unencrypted connections/ }).click();
 		expect(api.values.get('compat.reject_downgrade')).toBe('0');
 	});
+
+	it('turns Markdown off (T-908)', async () => {
+		await view();
+		await page.getByRole('switch', { name: 'Formatting (Markdown)' }).click();
+		expect(api.values.get('chat.markdown')).toBe('0');
+	});
 });

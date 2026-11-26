@@ -528,5 +528,10 @@
 	"chat.react_title": "Add a reaction",
 	"chat.reaction_label": "{emoji} {count}: {names}",
 	"chat.reaction_toggle_on": "React with {emoji}",
-	"chat.reaction_toggle_off": "Remove {emoji}"
+	"chat.reaction_toggle_off": "Remove {emoji}",
+	"chat.copy_code": "Copy code",
+	"chat.show_raw": "Show as text",
+	"chat.show_formatted": "Show formatted",
+	"settings.markdown": "Formatting (Markdown)",
+	"settings.markdown_hint": "**bold**, *italic*, ~~strikethrough~~, `code`, lists, quotes and code blocks. Off: messages are sent and shown as plain text."
 }

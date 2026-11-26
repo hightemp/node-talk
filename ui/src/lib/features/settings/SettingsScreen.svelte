@@ -87,7 +87,7 @@
 			'message_style',
 			'titlebar'
 		],
-		chat: ['send_key', 'read_receipts', 'queue_ttl'],
+		chat: ['send_key', 'read_receipts', 'markdown', 'queue_ttl'],
 		files: ['downloads_dir', 'auto_accept', 'parallel'],
 		notifications: ['notify_enabled', 'notify_preview', 'dnd', 'notify_focused'],
 		system: ['autostart', 'start_in_tray', 'minimize_to_tray', 'close_to_tray'],
@@ -521,6 +521,16 @@
 										description={t('settings.read_receipts_hint')}
 										checked={store.flag('chat.read_receipts')}
 										onchange={flag('chat.read_receipts')}
+									/>
+								</div>
+							{/if}
+							{#if show('markdown')}
+								<div class="row" data-row="markdown">
+									<Switch
+										label={t('settings.markdown')}
+										description={t('settings.markdown_hint')}
+										checked={store.flag('chat.markdown')}
+										onchange={flag('chat.markdown')}
 									/>
 								</div>
 							{/if}

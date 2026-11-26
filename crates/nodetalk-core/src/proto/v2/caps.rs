@@ -14,7 +14,7 @@ pub const READ_UPTO: &str = "read_upto";
 pub const PROFILE: &str = "profile";
 
 /// Capabilities this build implements; grows as M9 features land.
-pub const LOCAL: &[&str] = &[NOISE, REPLY, EDIT, DELETE, REACT];
+pub const LOCAL: &[&str] = &[NOISE, REPLY, EDIT, DELETE, REACT, MD];
 
 /// What both sides can use: the local caps that the peer also lists.
 pub fn shared(peer: &[String]) -> Vec<String> {
@@ -32,8 +32,8 @@ mod tests {
     #[test]
     fn shared_is_the_intersection_in_local_order() {
         assert_eq!(
-            shared(&["md".into(), "noise".into(), "x".into()]),
-            vec!["noise"]
+            shared(&["future_cap".into(), "reply".into(), "noise".into()]),
+            vec!["noise", "reply"]
         );
         assert!(shared(&[]).is_empty());
     }

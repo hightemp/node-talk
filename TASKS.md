@@ -548,9 +548,20 @@ T-301 is done.
   highlighted, authors in the tooltip, click toggles), "React…" in the
   menu with a reason when unavailable, a picker with six quick
   reactions first. The demo's Alice is now a v2 peer with all features._
-- [ ] **T-908 Markdown** _(deps: T-802)_ — `markdown-it` (html:false,
+- [x] **T-908 Markdown** _(deps: T-802)_ — `markdown-it` (html:false,
   linkify), safe rendering in Svelte, code blocks with copy and lazy
   highlighting, "show as text" toggle. Tests with XSS vectors.
+  _`markdown-it` 14 with `html:false`, `breaks`, linkify; images,
+  headings, tables, hr and references off; links only `http(s):`/
+  `mailto:` with `rel="noopener noreferrer"`. Code blocks: a sanitized
+  `data-lang`, a "Copy code" button (delegated click), highlight.js core
+  with 17 languages in a separate chunk loaded on the first code block.
+  16 XSS vectors are checked tag by tag. Core: setting `chat.markdown`
+  (default on) marks outgoing texts as Markdown; peers with the new
+  `md` cap get `format:"md"`, others the source; incoming `md` is kept.
+  UI: Markdown messages render formatted (setting off, or "Show as
+  text" per message, shows raw), Settings → Chat switch. The demo has a
+  formatted message with code._
 - [ ] **T-909 Thumbnails and viewer** _(deps: T-904, T-805)_ —
   thumbnail generation in Rust (`image`, ≤ 320 px, ≤ 32 KiB), `thumb`
   in the offer, inline preview, full-screen viewer (zoom, paging,

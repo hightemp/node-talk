@@ -63,6 +63,8 @@
 	}: Props = $props();
 
 	const STYLE_SETTING = 'chat.message_style';
+	const MARKDOWN_SETTING = 'chat.markdown';
+	let markdown = $state(true);
 
 	let replyTo = $state<Message | null>(null);
 	let editing = $state<Message | null>(null);
@@ -170,6 +172,9 @@
 				if (v === 'mod_enter' || v === 'enter') sendKey = v;
 			})
 			.catch(() => {});
+		void call(commands.getSetting(MARKDOWN_SETTING))
+			.then((v) => (markdown = v !== '0'))
+			.catch(() => {});
 		void call(commands.getSetting(STYLE_SETTING))
 			.then((v) => {
 				if (v === 'list' || v === 'bubbles') messageStyle = v;
@@ -226,6 +231,7 @@
 			highlight={terms}
 			onjump={jumpToQuote}
 			onedit={startEdit}
+			{markdown}
 		/>
 		<Composer
 			{peer}

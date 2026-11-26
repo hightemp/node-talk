@@ -8,6 +8,7 @@ export const DEFAULTS = {
 	'chat.send_key': 'enter',
 	'chat.message_style': 'bubbles',
 	'chat.read_receipts': '1',
+	'chat.markdown': '1',
 	'chat.queue_ttl_secs': '0',
 	downloads_dir: '',
 	'files.auto_accept': '0',

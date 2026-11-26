@@ -77,3 +77,43 @@ async fn replies_must_point_into_the_same_chat() {
     let err = a.chat.send_reply("b", "?", Some("nope")).await.unwrap_err();
     assert!(matches!(err, ChatError::BadReply(_)), "{err:?}");
 }
+
+// T-908: Markdown travels as `format:"md"` to peers with the `md` cap.
+#[tokio::test]
+async fn markdown_is_marked_for_v2_peers_and_plain_for_v1() {
+    use nodetalk_core::model::MessageFormat;
+    use nodetalk_core::store::settings;
+    let mut a = node::start_v2("a", &["b"], keys(1)).await;
+    let mut b = node::start_v2("b", &["a"], keys(2)).await;
+    a.discovery.send(b.announce()).await.unwrap();
+    a.wait_peer("b", |p| {
+        p.connected && p.shared_caps.iter().any(|c| c == "md")
+    })
+    .await;
+    let sent = a.chat.send_text("b", "**bold**").await.unwrap();
+    assert_eq!(sent.format, MessageFormat::Markdown);
+    let got = wait_message(&mut b, |m| m.id == sent.id).await;
+    assert_eq!(
+        (got.format, got.body.as_str()),
+        (MessageFormat::Markdown, "**bold**")
+    );
+
+    // Turned off: written and sent as plain text.
+    a.store
+        .call(|c| settings::set(c, &settings::CHAT_MARKDOWN, &false))
+        .await
+        .unwrap();
+    let plain = a.chat.send_text("b", "*not italic*").await.unwrap();
+    assert_eq!(plain.format, MessageFormat::Plain);
+    let got = wait_message(&mut b, |m| m.id == plain.id).await;
+    assert_eq!(got.format, MessageFormat::Plain);
+
+    // v1 peers get the source; their messages arrive as plain.
+    let (c, mut d) = connected_pair().await;
+    let sent = c.chat.send_text("b", "**bold**").await.unwrap();
+    let got = wait_message(&mut d, |m| m.id == sent.id).await;
+    assert_eq!(
+        (got.format, got.body.as_str()),
+        (MessageFormat::Plain, "**bold**")
+    );
+}

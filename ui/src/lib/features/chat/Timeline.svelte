@@ -54,6 +54,8 @@
 		onjump?: (msgId: string) => void;
 		/** Start editing your own message in the composer (T-906). */
 		onedit?: (message: Message) => void;
+		/** Show Markdown messages formatted (setting `chat.markdown`, T-908). */
+		markdown?: boolean;
 	}
 
 	let {
@@ -67,8 +69,16 @@
 		focus = null,
 		highlight = [],
 		onjump,
-		onedit
+		onedit,
+		markdown = true
 	}: Props = $props();
+
+	/** Markdown messages shown as raw text by the user. */
+	let raw = $state<string[]>([]);
+	const formatted = (m: Message) =>
+		markdown && m.format === 'markdown' && m.kind === 'text' && !raw.includes(m.id);
+	const toggleRaw = (m: Message) =>
+		(raw = raw.includes(m.id) ? raw.filter((x) => x !== m.id) : [...raw, m.id]);
 
 	/** File actions that also appear in the message menu. */
 	const MENU_FILE_ACTIONS: FileAction[] = ['open', 'reveal', 'save_as'];
@@ -390,6 +400,13 @@
 				onSelect: () =>
 					selecting ? pick(m, new MouseEvent('click')) : startSelecting(m.id)
 			});
+		if (markdown && m.format === 'markdown' && m.deleted_at === null && m.kind === 'text')
+			items.push({
+				id: 'raw',
+				label: formatted(m) ? t('chat.show_raw') : t('chat.show_formatted'),
+				icon: 'tune',
+				onSelect: () => toggleRaw(m)
+			});
 		const reactNow = reactState(m, peer);
 		if (reactNow)
 			items.push({
@@ -498,6 +515,7 @@
 					onpick={(e: MouseEvent) => pick(r.message, e)}
 					quote={quoteOf(r.message)}
 					reactions={chips(r.message.reactions)}
+					markdown={formatted(r.message)}
 					{nameOf}
 					onreact={reactState(r.message, peer)?.ok
 						? (emoji: string, add: boolean) => react(r.message, emoji, add)

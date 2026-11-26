@@ -97,6 +97,13 @@ function demoBackend(): Backend {
 			makeMessage({
 				peer_id: 'alice',
 				direction: 'incoming',
+				format: 'markdown',
+				body: 'The fix is **one line** — see `parse()`:\n```rust\nlet port: u16 = value.trim().parse()?;\n```\n> works with 0.1.x too',
+				ts: now - 90
+			}),
+			makeMessage({
+				peer_id: 'alice',
+				direction: 'incoming',
 				body: 'Lunch at 1?',
 				ts: now - 60
 			}),

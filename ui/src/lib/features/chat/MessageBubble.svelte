@@ -10,6 +10,9 @@
 	import { ContextMenu, type MenuEntry } from '#lib/ui/index.ts';
 	import { formatTime, linkify, statusInfo, type MessageStyle } from './timeline.ts';
 	import type { ReactionChip } from './reactions.ts';
+	import { renderMarkdown } from './markdown.ts';
+	import { highlightCode } from './highlight-code.ts';
+	import { copyText } from '#lib/shell/clipboard.ts';
 
 	interface Props {
 		message: Message;
@@ -39,6 +42,8 @@
 		onreact?: (emoji: string, add: boolean) => void;
 		/** Names for reaction tooltips (`self` or a peer id). */
 		nameOf?: (author: string) => string;
+		/** Render the body as Markdown (T-908). */
+		markdown?: boolean;
 	}
 
 	let {
@@ -59,8 +64,33 @@
 		onquote,
 		reactions = [],
 		onreact,
-		nameOf = (a: string) => a
+		nameOf = (a: string) => a,
+		markdown = false
 	}: Props = $props();
+
+	const html = $derived(
+		markdown && message.kind === 'text'
+			? renderMarkdown(message.body, { copy: t('chat.copy_code') })
+			: null
+	);
+
+	/** Highlights code blocks after each render (loaded on demand). */
+	function codeBlocks(node: HTMLElement, rendered: string | null) {
+		if (rendered !== null) void highlightCode(node);
+		return {
+			update: (next: string | null) => {
+				if (next !== null) void highlightCode(node);
+			}
+		};
+	}
+
+	/** Copy buttons of code blocks (rendered HTML, so delegated here). */
+	function onBodyClick(e: MouseEvent): void {
+		const button = (e.target as Element | null)?.closest('[data-copy]');
+		if (!button) return;
+		e.preventDefault();
+		void copyText(button.parentElement?.querySelector('code')?.textContent ?? '');
+	}
 
 	function onclick(e: MouseEvent): void {
 		if (!onpick || (!selecting && !e.shiftKey)) return;
@@ -119,6 +149,12 @@
 			{:else if message.kind === 'file'}<Icon name="file" size="sm" />{/if}
 			{#if deleted}
 				<em class="body deleted">{t('chat.deleted')}</em>
+			{:else if html !== null}
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<div class="body md" dir="auto" use:codeBlocks={html} onclick={onBodyClick}>
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- markdown-it with html:false and safe links, tested against XSS vectors -->
+					{@html html}
+				</div>
 			{:else if !(message.kind === 'file' && transfer)}
 				<span class="body" dir="auto">
 					{#each segments as s, i (i)}{#if 'url' in s}<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link, opened by the shell via Rust --><a
@@ -208,6 +244,83 @@
 	.bubbles.out:not(.last) .bubble {
 		border-end-start-radius: var(--radius-lg);
 		border-end-end-radius: var(--radius-sm);
+	}
+	.body.md {
+		display: grid;
+		gap: var(--space-1);
+		/* Newlines between rendered tags are not content (beats .body). */
+		white-space: normal;
+	}
+	.md :global(p),
+	.md :global(ul),
+	.md :global(ol),
+	.md :global(blockquote) {
+		margin: 0;
+	}
+	.md :global(ul),
+	.md :global(ol) {
+		padding-inline-start: var(--space-5);
+	}
+	.md :global(blockquote) {
+		padding-inline-start: var(--space-2);
+		border-inline-start: 3px solid var(--border-strong);
+		color: var(--text-muted);
+	}
+	.md :global(code) {
+		padding: 0 4px;
+		border-radius: var(--radius-sm);
+		background: var(--surface-3);
+		font-family: var(--font-mono);
+		font-size: 0.92em;
+	}
+	.md :global(.md-code) {
+		display: grid;
+		gap: 2px;
+	}
+	.md :global(.md-code pre) {
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		overflow-x: auto;
+		border-radius: var(--radius-md);
+		background: var(--surface-3);
+		white-space: pre;
+	}
+	.md :global(.md-code code) {
+		padding: 0;
+		background: none;
+	}
+	.md :global(.md-copy) {
+		justify-self: end;
+		padding: 0 var(--space-2);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--surface-1);
+		color: var(--text-muted);
+		font: inherit;
+		font-size: var(--text-xs);
+		cursor: pointer;
+		user-select: none;
+	}
+	.md :global(.hljs-keyword),
+	.md :global(.hljs-built_in),
+	.md :global(.hljs-selector-tag) {
+		color: var(--accent);
+	}
+	.md :global(.hljs-string),
+	.md :global(.hljs-attr) {
+		color: var(--success);
+	}
+	.md :global(.hljs-number),
+	.md :global(.hljs-literal) {
+		color: var(--warning);
+	}
+	.md :global(.hljs-comment) {
+		color: var(--text-faint);
+		font-style: italic;
+	}
+	.md :global(.hljs-title),
+	.md :global(.hljs-type) {
+		color: var(--danger);
 	}
 	.reactions {
 		display: flex;
