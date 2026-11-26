@@ -161,8 +161,12 @@ impl From<CoreError> for ApiError {
     }
 }
 
-/// Capabilities advertised to v2 peers; grows as M9 features land.
-pub const CAPS: &[&str] = &["noise"];
+fn local_caps() -> Vec<String> {
+    crate::proto::v2::caps::LOCAL
+        .iter()
+        .map(|c| (*c).to_owned())
+        .collect()
+}
 
 /// `platform` value of the hello (docs/PROTOCOL.md §9).
 fn platform_name() -> &'static str {
@@ -239,7 +243,7 @@ impl NodeTalk {
             nick: nick.clone(),
             app_version: Some(VERSION.to_owned()),
             // Only features this build implements (docs/PROTOCOL.md §11).
-            caps: Some(CAPS.iter().map(|c| (*c).to_owned()).collect()),
+            caps: Some(local_caps()),
             platform: Some(platform_name().to_owned()),
             ..Hello::default()
         });
@@ -280,6 +284,10 @@ impl NodeTalk {
             tcp_port,
             ts: 0,
             app_version: Some(VERSION.to_owned()),
+            proto_max: Some(crate::proto::v2::PROTO_MAX),
+            pk: Some(identity.public_key_b64()),
+            platform: Some(platform_name().to_owned()),
+            caps: Some(local_caps()),
         });
         let (discovery, discovery_status) = if config.lan_discovery {
             let group = group.parse().unwrap_or(Ipv4Addr::new(239, 255, 42, 99));
@@ -461,6 +469,13 @@ impl NodeTalk {
     /// known with a key (FR-I7).
     pub async fn set_allow_downgrade(&self, peer_id: &str, allow: bool) -> Result<(), ApiError> {
         Ok(self.peers.set_allow_downgrade(peer_id, allow).await?)
+    }
+
+    /// Whether a feature can be used with the peer right now
+    /// (docs/PROTOCOL.md §11): both list it and the session is, or will
+    /// be, encrypted.
+    pub async fn peer_supports(&self, peer_id: &str, cap: &str) -> Result<bool, ApiError> {
+        Ok(self.peers.supports(peer_id, cap).await?)
     }
 
     pub async fn set_peer_flags(

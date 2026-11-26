@@ -37,6 +37,14 @@ async fn trusted_v1_peers_bind_their_key_on_the_first_v2_session() {
     assert_eq!(seen_by_a.peer.proto_max, 2);
     assert_eq!(seen_by_a.peer.trust, Trust::Trusted, "TOFU keeps trust");
     assert!(seen_by_a.encrypted && seen_by_b.encrypted);
+    // T-904: both advertise the same caps; usable ones need encryption.
+    assert_eq!(seen_by_a.shared_caps, vec!["noise"]);
+    assert!(a.peers.supports("b", "noise").await.unwrap());
+    assert!(
+        !a.peers.supports("b", "reply").await.unwrap(),
+        "not implemented yet"
+    );
+    assert!(!a.peers.supports("nobody", "noise").await.unwrap());
     assert_eq!(seen_by_b.peer.pubkey, Some(hex::encode(ka.public)));
     // Chat works over the encrypted session.
     let sent = a.chat.send_text("b", "over noise").await.unwrap();
@@ -95,6 +103,7 @@ async fn v1_peers_still_connect_to_a_v2_node() {
     assert_eq!(seen.peer.pubkey, None);
     assert_eq!(seen.peer.proto_max, 1);
     assert!(!seen.encrypted);
+    assert!(seen.shared_caps.is_empty(), "no v2 features with a v1 peer");
     let sent = a.chat.send_text("b", "plain").await.unwrap();
     b.wait_for(|e| match e {
         CoreEvent::MessageUpserted { message } if message.id == sent.id => Some(()),
@@ -144,6 +153,10 @@ async fn a_bound_peer_coming_back_as_v1_is_refused_until_allowed() {
     a.discovery.send(b.announce()).await.unwrap();
     let up = b.wait_peer("a", |p| p.connected).await;
     assert!(!up.encrypted, "the allowed session is plain v1");
+    assert!(
+        up.shared_caps.is_empty(),
+        "a downgraded session has no v2 features"
+    );
     assert_eq!(
         up.peer.pubkey,
         Some(hex::encode(keys(1).public)),
@@ -197,4 +210,38 @@ async fn the_ask_policy_asks_before_trusting_an_upgraded_peer() {
     // a kept the default policy and trusts b's new key.
     let seen = a.wait_peer("b", |p| p.connected).await;
     assert_eq!(seen.peer.trust, Trust::Trusted);
+}
+
+#[tokio::test]
+async fn announces_carry_and_update_caps_and_platform() {
+    use nodetalk_core::discovery::DiscoveryEvent;
+    use nodetalk_core::proto::v1::Announce;
+    let mut a = node::start_v2("a", &[], keys(1)).await;
+    let announce = |caps: &[&str]| DiscoveryEvent::Announced {
+        announce: Announce {
+            proto: 1,
+            peer_id: "z".into(),
+            fingerprint: "fp-z".into(),
+            nick: "zed".into(),
+            tcp_port: 1,
+            proto_max: Some(2),
+            platform: Some("android".into()),
+            caps: Some(caps.iter().map(|c| (*c).to_owned()).collect()),
+            ..Announce::default()
+        },
+        from: node::LOCALHOST,
+    };
+    a.discovery.send(announce(&["noise"])).await.unwrap();
+    let first = a.wait_peer("z", |p| !p.peer.caps.is_empty()).await;
+    assert_eq!(first.peer.platform.as_deref(), Some("android"));
+    assert!(
+        first.shared_caps.is_empty(),
+        "no key bound yet: nothing usable"
+    );
+    a.discovery
+        .send(announce(&["noise", "reply"]))
+        .await
+        .unwrap();
+    let updated = a.wait_peer("z", |p| p.peer.caps.len() == 2).await;
+    assert_eq!(updated.peer.caps, vec!["noise", "reply"]);
 }

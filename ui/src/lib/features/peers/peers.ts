@@ -1,6 +1,6 @@
 // Peer list logic (T-801): filtering, the presence tooltip and the
 // context menu. Pure, so the component stays thin.
-import { t } from '#lib/i18n/index.ts';
+import { t, type MessageKey } from '#lib/i18n/index.ts';
 import type { PeerView, Trust } from '#lib/ipc/backend.ts';
 import type { MenuEntry } from '#lib/ui/index.ts';
 
@@ -56,7 +56,7 @@ export function presenceLines(p: PeerView, nowSec: number, locale: string): stri
 	if (p.last_ip) lines.push(p.last_port ? `${p.last_ip}:${p.last_port}` : p.last_ip);
 	if (p.app_version) lines.push(t('peers.version', { version: p.app_version }));
 	if (p.platform) lines.push(p.platform);
-	lines.push(p.proto_max >= 2 && p.pubkey ? t('peers.proto_v2') : t('peers.proto_v1'));
+	lines.push(isEncrypted(p) ? t('peers.proto_v2') : t('peers.proto_v1'));
 	return lines;
 }
 
@@ -159,4 +159,55 @@ export function isEncrypted(
 	p: Pick<PeerView, 'connected' | 'encrypted' | 'pubkey' | 'proto_max'>
 ): boolean {
 	return p.connected ? p.encrypted : p.proto_max >= 2 && !!p.pubkey;
+}
+
+/** Capability names (docs/PROTOCOL.md §11). */
+export type Cap =
+	| 'noise'
+	| 'reply'
+	| 'edit'
+	| 'delete'
+	| 'react'
+	| 'md'
+	| 'thumb'
+	| 'caption'
+	| 'queue'
+	| 'read_upto'
+	| 'profile';
+
+/** A feature can be used with the peer now (both sides have it, v2). */
+export const supports = (p: Pick<PeerView, 'shared_caps'>, cap: Cap): boolean =>
+	p.shared_caps.includes(cap);
+
+/**
+ * Why a feature is unavailable (FR-C12), for the tooltip of a disabled
+ * control; `null` when it can be used.
+ */
+export function unsupportedReason(
+	p: Pick<PeerView, 'shared_caps' | 'caps' | 'connected' | 'encrypted' | 'pubkey' | 'proto_max'>,
+	cap: Cap
+): string | null {
+	if (supports(p, cap)) return null;
+	if (!isEncrypted(p)) return t('caps.needs_v2');
+	if (!p.caps.includes(cap)) return t('caps.peer_lacks');
+	return t('caps.not_here');
+}
+
+const CAP_LABELS: Record<Cap, MessageKey> = {
+	noise: 'caps.noise',
+	reply: 'caps.reply',
+	edit: 'caps.edit',
+	delete: 'caps.delete',
+	react: 'caps.react',
+	md: 'caps.md',
+	thumb: 'caps.thumb',
+	caption: 'caps.caption',
+	queue: 'caps.queue',
+	read_upto: 'caps.read_upto',
+	profile: 'caps.profile'
+};
+
+/** Human names of known capabilities, unknown ones skipped. */
+export function capLabels(caps: string[]): string[] {
+	return caps.filter((c): c is Cap => c in CAP_LABELS).map((c) => t(CAP_LABELS[c]));
 }

@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 const ANNOUNCE: &str = "announce";
 const BYE: &str = "bye";
 
-/// Periodic presence announcement.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Periodic presence announcement. The optional v2 fields
+/// (docs/PROTOCOL.md §9) are omitted when unset.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Announce {
     pub proto: u32,
     pub peer_id: String,
@@ -19,6 +20,15 @@ pub struct Announce {
     pub ts: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub app_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proto_max: Option<u32>,
+    /// Static public key (a hint: only the handshake proves it).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pk: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caps: Option<Vec<String>>,
 }
 
 /// A parsed discovery datagram.
@@ -60,6 +70,30 @@ struct Wire {
     ts: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     app_version: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt_u32"
+    )]
+    proto_max: Option<u32>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt"
+    )]
+    pk: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt"
+    )]
+    platform: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt"
+    )]
+    caps: Option<Vec<String>>,
 }
 
 fn opt_u32<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
@@ -101,6 +135,10 @@ impl Datagram {
             tcp_port,
             ts: w.ts.unwrap_or(0),
             app_version: w.app_version,
+            proto_max: w.proto_max,
+            pk: w.pk,
+            platform: w.platform,
+            caps: w.caps,
         }))
     }
 
@@ -117,6 +155,10 @@ impl Datagram {
                 tcp_port: Some(u64::from(a.tcp_port)),
                 ts: Some(a.ts),
                 app_version: a.app_version.clone(),
+                proto_max: a.proto_max,
+                pk: a.pk.clone(),
+                platform: a.platform.clone(),
+                caps: a.caps.clone(),
             },
             Self::Bye { peer_id } => Wire {
                 kind: ANNOUNCE.into(),
@@ -128,6 +170,10 @@ impl Datagram {
                 tcp_port: None,
                 ts: None,
                 app_version: None,
+                proto_max: None,
+                pk: None,
+                platform: None,
+                caps: None,
             },
         };
         to_qt_json(&wire)
@@ -161,23 +207,36 @@ mod tests {
     }
 
     #[test]
-    fn minimal_announce_gets_defaults_and_ignores_v2_fields() {
-        let d = parse(
-            r#"{"type":"announce","peer_id":"p","fingerprint":"f","tcp_port":45823,"proto_max":2,"pk":"k"}"#,
-        )
-        .unwrap();
+    fn minimal_announce_gets_defaults() {
+        let d = parse(r#"{"type":"announce","peer_id":"p","fingerprint":"f","tcp_port":45823}"#)
+            .unwrap();
         assert_eq!(
             d,
             Datagram::Announce(Announce {
                 proto: 1,
                 peer_id: "p".into(),
                 fingerprint: "f".into(),
-                nick: String::new(),
                 tcp_port: 45_823,
-                ts: 0,
-                app_version: None,
+                ..Announce::default()
             })
         );
+    }
+
+    #[test]
+    fn v2_fields_are_read_leniently() {
+        let d = parse(
+            r#"{"type":"announce","peer_id":"p","fingerprint":"f","tcp_port":1,"proto_max":2,"pk":"k","platform":"android","caps":["reply","md"]}"#,
+        )
+        .unwrap();
+        let Datagram::Announce(a) = d else { panic!() };
+        assert_eq!(a.proto_max, Some(2));
+        assert_eq!(a.pk.as_deref(), Some("k"));
+        assert_eq!(a.caps, Some(vec!["reply".into(), "md".into()]));
+        let odd =
+            parse(r#"{"type":"announce","peer_id":"p","fingerprint":"f","tcp_port":1,"caps":5}"#)
+                .unwrap();
+        let Datagram::Announce(a) = odd else { panic!() };
+        assert_eq!(a.caps, None, "a broken extension reads as absent");
     }
 
     #[test]

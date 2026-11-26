@@ -325,6 +325,11 @@ export type PeerView_Deserialize = {
 	 *  session or by allowing downgrades.
 	 */
 	downgrade_rejected: boolean,
+	/**
+	 *  Capabilities usable with this peer now (docs/PROTOCOL.md §11): the
+	 *  ones both list, when the session is (or will be) encrypted.
+	 */
+	shared_caps: string[],
 } & Peer_Deserialize;
 
 /**  A peer as shown to the UI: stored data plus live state. */
@@ -341,6 +346,11 @@ export type PeerView_Serialize = {
 	 *  session or by allowing downgrades.
 	 */
 	downgrade_rejected: boolean,
+	/**
+	 *  Capabilities usable with this peer now (docs/PROTOCOL.md §11): the
+	 *  ones both list, when the session is (or will be) encrypted.
+	 */
+	shared_caps: string[],
 } & Peer_Serialize;
 
 export type Peer_Deserialize = {

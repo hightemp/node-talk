@@ -2,7 +2,7 @@
 import { t, type MessageKey } from '#lib/i18n/index.ts';
 import type { PeerView, Transfer } from '#lib/ipc/backend.ts';
 import { iconFor } from '#lib/features/transfers/progress.ts';
-import { isEncrypted, peerAddress, relativeTime } from './peers.ts';
+import { capLabels, isEncrypted, peerAddress, relativeTime } from './peers.ts';
 
 export type PanelTab = 'info' | 'files';
 
@@ -31,6 +31,8 @@ export function peerDetails(p: PeerView, nowSec: number, locale: string): Detail
 		label: 'panel.protocol',
 		value: isEncrypted(p) ? t('peers.proto_v2') : t('peers.proto_v1')
 	});
+	const features = capLabels(p.shared_caps);
+	if (features.length) rows.push({ label: 'panel.features', value: features.join(', ') });
 	if (p.app_version) rows.push({ label: 'panel.version', value: p.app_version });
 	if (p.platform)
 		rows.push({ label: 'panel.platform', value: PLATFORMS[p.platform] ?? p.platform });

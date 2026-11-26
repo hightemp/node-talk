@@ -101,6 +101,7 @@ fn announce_of(n: &Node, fingerprint: &str) -> DiscoveryEvent {
             tcp_port: n.port,
             ts: 1_000,
             app_version: None,
+            ..Announce::default()
         },
         from: LOCALHOST,
     }

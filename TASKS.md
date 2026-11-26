@@ -494,8 +494,20 @@ T-301 is done.
   Peers and trust. Tests: `peers_v2` (both downgrade directions, allow,
   ask policy), command/notification coverage, UI specs; Qt 0.1.9 interop
   still passes._
-- [ ] **T-904 Capabilities** _(deps: T-902)_ — `caps` exchange, stored in
+- [x] **T-904 Capabilities** _(deps: T-902)_ — `caps` exchange, stored in
   `peers.caps`, `peer_supports(cap)` API for the UI.
+  _`proto::v2::caps` (names, `LOCAL` = what this build implements,
+  `shared`), sent in the hello and now also in the UDP announce together
+  with `proto_max`, `pk` (a hint only) and `platform`; malformed fields
+  read as absent, v1 bytes unchanged (golden tests), 0.1.9 reads keys
+  one by one and ignores them. The peer manager stores `caps`/
+  `platform` from hellos and announces (updates on app upgrades).
+  `PeerView.shared_caps` = local ∩ peer caps when the session is (or
+  will be) encrypted, empty for v1 or downgraded sessions;
+  `NodeTalk::peer_supports`. UI: `supports()`, `unsupportedReason()` for
+  disabled-control tooltips (FR-C12), `capLabels()` and a "Features" row
+  in the peer card. Only `noise` is advertised until the features
+  land (T-905+ add theirs to `LOCAL`)._
 - [ ] **T-905 Replies** _(deps: T-904, T-802)_ — `reply_to`, quote in the
   bubble, jump to original. For v1, a text `> …` prefix.
 - [ ] **T-906 Edit and delete** _(deps: T-904)_ — `msg_edit`,

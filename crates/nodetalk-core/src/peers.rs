@@ -13,6 +13,7 @@ use crate::net::{
     SessionEvent, SessionSender,
 };
 use crate::proto::v1::{Announce, Hello, Message};
+use crate::proto::v2::caps;
 use crate::store::{Store, StoreError, repo, settings};
 use crate::{Core, CoreEvent};
 use bytes::Bytes;
@@ -48,6 +49,9 @@ pub struct PeerView {
     /// key, came back without encryption (FR-I7); cleared by a good
     /// session or by allowing downgrades.
     pub downgrade_rejected: bool,
+    /// Capabilities usable with this peer now (docs/PROTOCOL.md §11): the
+    /// ones both list, when the session is (or will be) encrypted.
+    pub shared_caps: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -235,6 +239,14 @@ impl PeerManager {
     }
 
     /// Pins a peer to the top of the list and/or mutes its notifications.
+    /// See [`PeerView::shared_caps`]; `false` for unknown peers.
+    pub async fn supports(&self, id: &str, cap: &str) -> Result<bool, PeerError> {
+        Ok(self
+            .get(id)
+            .await?
+            .is_some_and(|v| v.shared_caps.iter().any(|c| c == cap)))
+    }
+
     /// Lets a peer with a bound key connect without encryption (FR-I7).
     pub async fn set_allow_downgrade(&self, id: &str, allow: bool) -> Result<(), PeerError> {
         self.ask(|r| Cmd::AllowDowngrade(id.to_owned(), allow, r))
@@ -350,12 +362,24 @@ impl Actor {
         self.peers.get(id).map(|p| {
             let live = self.sessions.get(id);
             let connected = live.is_some();
+            let encrypted = live.is_some_and(|l| l.encrypted);
+            // v2 features travel only inside encrypted sessions.
+            let v2 = if connected {
+                encrypted
+            } else {
+                p.pubkey.is_some()
+            };
             PeerView {
                 peer: p.clone(),
                 online: connected || self.presence.is_online(id),
                 connected,
-                encrypted: live.is_some_and(|l| l.encrypted),
+                encrypted,
                 downgrade_rejected: self.downgraded.contains(id),
+                shared_caps: if v2 {
+                    caps::shared(&p.caps)
+                } else {
+                    Vec::new()
+                },
             }
         })
     }
@@ -882,6 +906,8 @@ impl Actor {
                         last_seen: Some(now),
                         created_at: now,
                         app_version: a.app_version.clone(),
+                        caps: a.caps.clone().unwrap_or_default(),
+                        platform: a.platform.clone(),
                         ..Peer::default()
                     },
                 );
@@ -905,7 +931,18 @@ impl Actor {
                 if renamed {
                     p.nickname.clone_from(&a.nick);
                 }
-                if moved || renamed {
+                // Capabilities change with app updates; the announce says so
+                // before the next session does.
+                let mut caps_changed = false;
+                if let Some(caps) = a.caps.as_ref().filter(|c| **c != p.caps) {
+                    p.caps.clone_from(caps);
+                    caps_changed = true;
+                }
+                if a.platform.is_some() && a.platform != p.platform {
+                    p.platform.clone_from(&a.platform);
+                    caps_changed = true;
+                }
+                if moved || renamed || caps_changed {
                     self.persist(&id).await;
                     changed = true;
                 } else {

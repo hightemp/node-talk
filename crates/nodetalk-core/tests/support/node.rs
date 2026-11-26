@@ -112,6 +112,12 @@ async fn start_with(
         fingerprint: fingerprint.clone(),
         nick: format!("nick-{id}"),
         app_version: Some("1.0.0".into()),
+        caps: keys.as_ref().map(|_| {
+            nodetalk_core::proto::v2::caps::LOCAL
+                .iter()
+                .map(|c| (*c).to_owned())
+                .collect()
+        }),
         ..Hello::default()
     });
     let (discovery, discovery_rx) = mpsc::channel(64);
@@ -189,6 +195,7 @@ impl TestNode {
                 tcp_port: self.port,
                 ts: START_TS,
                 app_version: None,
+                ..Announce::default()
             },
             from: LOCALHOST,
         }

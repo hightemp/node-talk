@@ -2,6 +2,7 @@
 //! handshake, then a Noise XX handshake in `0x03` frames and encrypted
 //! `0x04` records carrying v1-format inner frames.
 
+pub mod caps;
 mod record;
 
 pub use record::{RecordReader, RecordWriter, encode_inner};

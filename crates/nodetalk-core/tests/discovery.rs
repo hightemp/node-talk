@@ -19,6 +19,7 @@ fn announce(peer: &str, nick: &str) -> Announce {
         tcp_port: 45_823,
         ts: 0,
         app_version: Some("1.0.0".into()),
+        ..Announce::default()
     }
 }
 

@@ -17,12 +17,14 @@ describe('peerDetails', () => {
 			pubkey: 'k',
 			online: false,
 			last_seen: NOW - 3600,
-			created_at: NOW - 86400 * 30
+			created_at: NOW - 86400 * 30,
+			shared_caps: ['noise']
 		});
 		const rows = peerDetails(p, NOW, 'en');
 		expect(rows.map((r) => r.label)).toEqual([
 			'panel.address',
 			'panel.protocol',
+			'panel.features',
 			'panel.version',
 			'panel.platform',
 			'panel.last_seen',
@@ -30,8 +32,9 @@ describe('peerDetails', () => {
 		]);
 		expect(rows[0].value).toBe('10.0.0.2:4000');
 		expect(rows[1].value).toMatch(/v2/);
-		expect(rows[3].value).toBe('macOS');
-		expect(rows[4].value).toBe('1 hour ago');
+		expect(rows[2].value).toBe('Encryption');
+		expect(rows[4].value).toBe('macOS');
+		expect(rows[5].value).toBe('1 hour ago');
 	});
 
 	it('skips unknown fields and last seen while online', () => {

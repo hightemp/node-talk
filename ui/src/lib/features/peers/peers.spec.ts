@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { makePeer } from '#lib/ipc/mock.ts';
 import {
+	capLabels,
 	filterPeers,
 	isEncrypted,
 	peerAddress,
@@ -8,6 +9,8 @@ import {
 	presenceLines,
 	relativeTime,
 	safetyRows,
+	supports,
+	unsupportedReason,
 	type PeerActions
 } from './peers.ts';
 
@@ -174,5 +177,40 @@ describe('isEncrypted', () => {
 		expect(
 			isEncrypted({ pubkey: null, proto_max: 1, connected: false, encrypted: false })
 		).toBe(false);
+	});
+});
+
+describe('capabilities (T-904)', () => {
+	const base = {
+		caps: [] as string[],
+		connected: true,
+		encrypted: true,
+		pubkey: 'k',
+		proto_max: 2
+	};
+
+	it('uses shared caps only', () => {
+		expect(supports({ shared_caps: ['noise', 'reply'] }, 'reply')).toBe(true);
+		expect(supports({ shared_caps: ['noise'] }, 'reply')).toBe(false);
+	});
+
+	it('explains why a feature is missing', () => {
+		expect(
+			unsupportedReason({ ...base, shared_caps: ['reply'], caps: ['reply'] }, 'reply')
+		).toBeNull();
+		expect(
+			unsupportedReason(
+				{ ...base, encrypted: false, shared_caps: [], caps: ['reply'] },
+				'reply'
+			)
+		).toMatch(/encrypted connection/);
+		expect(unsupportedReason({ ...base, shared_caps: [] }, 'reply')).toMatch(/version/);
+		expect(unsupportedReason({ ...base, shared_caps: [], caps: ['reply'] }, 'reply')).toBe(
+			'Not available in this version'
+		);
+	});
+
+	it('names known capabilities', () => {
+		expect(capLabels(['noise', 'future', 'reply'])).toEqual(['Encryption', 'Replies']);
 	});
 });

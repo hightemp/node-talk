@@ -222,6 +222,7 @@ fn announce() -> Announce {
         tcp_port: 45_823,
         ts: 1_736_900_000,
         app_version: Some("0.1.9".into()),
+        ..Announce::default()
     }
 }
 

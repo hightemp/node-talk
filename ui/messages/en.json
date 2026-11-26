@@ -495,5 +495,20 @@
 	"settings.v1_upgrade_auto": "Keep trusting it",
 	"settings.v1_upgrade_ask": "Ask me to confirm the safety code",
 	"settings.reject_downgrade": "Refuse unencrypted connections from peers that used encryption before",
-	"settings.reject_downgrade_hint": "Protects against someone posing as a known peer. Individual peers can be allowed in their info panel."
+	"settings.reject_downgrade_hint": "Protects against someone posing as a known peer. Individual peers can be allowed in their info panel.",
+	"caps.noise": "Encryption",
+	"caps.reply": "Replies",
+	"caps.edit": "Editing",
+	"caps.delete": "Deleting for everyone",
+	"caps.react": "Reactions",
+	"caps.md": "Formatting",
+	"caps.thumb": "Image previews",
+	"caps.caption": "File captions",
+	"caps.queue": "Offline queue",
+	"caps.read_upto": "Batched read receipts",
+	"caps.profile": "Live name changes",
+	"caps.needs_v2": "Needs an encrypted connection (NodeTalk 1.0 on both sides)",
+	"caps.peer_lacks": "The peer’s NodeTalk version does not support this",
+	"caps.not_here": "Not available in this version",
+	"panel.features": "Features"
 }
