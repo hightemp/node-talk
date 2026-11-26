@@ -114,6 +114,12 @@ async fn two_instances_trust_each_other_chat_and_share_a_file() {
             .starts_with(rb.path().join("downloads").to_str().unwrap())
     );
     assert_eq!(std::fs::read(&done.local_path).unwrap(), b"file body");
+    // T-909: a text file has no thumbnail and is not opened as a picture.
+    assert_eq!(b.transfer_thumb(&offer.id).await.unwrap(), None);
+    assert_eq!(
+        b.image_file(&offer.id).await.unwrap_err().kind,
+        ApiErrorKind::InvalidInput
+    );
     assert!(!b.events(10).await.unwrap().is_empty());
 
     // T-805: finished transfers stay listable per peer and can be saved as.

@@ -38,6 +38,7 @@ specta-typescript = "=0.0.15"
 socket2 = { version = "0.6", features = ["all"] }
 if-addrs = "0.15"
 snow = "0.10"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

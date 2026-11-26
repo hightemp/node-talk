@@ -75,6 +75,8 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::autostart_enabled,
             commands::set_autostart,
             commands::open_transfer,
+            commands::transfer_thumb,
+            commands::transfer_image,
             commands::reveal_transfer,
             commands::open_url,
             commands::set_language,

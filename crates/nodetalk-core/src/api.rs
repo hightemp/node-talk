@@ -697,6 +697,30 @@ impl NodeTalk {
         Ok(self.transfers.finished_file(id).await?)
     }
 
+    /// Thumbnail of a transfer (JPEG, base64), if it has one (T-909).
+    pub async fn transfer_thumb(&self, id: &str) -> Result<Option<String>, ApiError> {
+        use base64::Engine;
+        let id = id.to_owned();
+        let t = self
+            .store
+            .call(move |c| repo::transfers::get(c, &id))
+            .await?;
+        Ok(t.and_then(|t| t.thumb)
+            .map(|b| base64::engine::general_purpose::STANDARD.encode(b)))
+    }
+
+    /// A finished transfer that is a picture, for the image viewer.
+    pub async fn image_file(&self, id: &str) -> Result<PathBuf, ApiError> {
+        let path = self.finished_file(id).await?;
+        if !crate::thumbs::is_image_name(&path.to_string_lossy()) {
+            return Err(ApiError::new(
+                ApiErrorKind::InvalidInput,
+                format!("transfer {id} is not a picture"),
+            ));
+        }
+        Ok(path)
+    }
+
     /// Writes pasted clipboard data to a new file in the outbox so it can
     /// be offered like any other file. Names are sanitized; each paste gets
     /// its own folder, so equal names never collide.

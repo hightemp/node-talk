@@ -69,8 +69,9 @@ pub struct Hello {
     pub platform: Option<String>,
 }
 
-/// `file_offer` payload.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// `file_offer` payload. The optional v2 fields (docs/PROTOCOL.md §14.6)
+/// are omitted when unset.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileOffer {
     pub xfer_id: String,
     #[serde(default)]
@@ -85,6 +86,32 @@ pub struct FileOffer {
     pub chunk_size: u32,
     #[serde(default, deserialize_with = "lenient::u64")]
     pub chunks: u64,
+    /// v2 (`caption` cap).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt"
+    )]
+    pub caption: Option<String>,
+    /// v2 (`thumb` cap): base64 JPEG/WebP, ≤ 320 px, ≤ 32 KiB decoded.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt"
+    )]
+    pub thumb: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt_u32"
+    )]
+    pub width: Option<u32>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt_u32"
+    )]
+    pub height: Option<u32>,
 }
 
 /// `text_ack.status`.

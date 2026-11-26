@@ -37,7 +37,11 @@
         "font-src": "'self' data:",
         "connect-src": "ipc: http://ipc.localhost"
       },
-      "freezePrototype": true
+      "freezePrototype": true,
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
     }
   },
   "bundle": {

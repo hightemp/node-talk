@@ -14,8 +14,12 @@ use crate::model::{
 };
 use crate::peers::{Inbound, InboundEvent, PeerManager, SessionRegistry};
 use crate::proto::v1::{FileOffer, MAX_FRAME_PAYLOAD, Message as Wire};
+use crate::proto::v2::caps;
 use crate::store::{Store, StoreError, repo, settings};
+use crate::thumbs;
 use crate::{Core, CoreEvent};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -156,6 +160,7 @@ enum Internal {
     Hashed {
         id: String,
         sha256: Result<String, String>,
+        thumb: Option<thumbs::Thumb>,
     },
     Verified {
         id: String,
@@ -440,11 +445,16 @@ impl Actor {
     fn spawn_hash(&self, id: String, path: PathBuf) {
         let internal = self.internal.clone();
         tokio::spawn(async move {
-            let sha256 =
-                tokio::task::spawn_blocking(move || sha256_file(&path).map_err(|e| e.to_string()))
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()));
-            let _ = internal.send(Internal::Hashed { id, sha256 }).await;
+            // The thumbnail is made on the same pass (T-909).
+            let (sha256, thumb) = tokio::task::spawn_blocking(move || {
+                (
+                    sha256_file(&path).map_err(|e| e.to_string()),
+                    thumbs::make(&path),
+                )
+            })
+            .await
+            .unwrap_or_else(|e| (Err(e.to_string()), None));
+            let _ = internal.send(Internal::Hashed { id, sha256, thumb }).await;
         });
     }
 
@@ -524,6 +534,22 @@ impl Actor {
         self.events
             .log(level, kind, Some(peer_id), Some(text))
             .await;
+    }
+
+    /// v2 offer fields only go to an encrypted session with the cap.
+    async fn peer_has(&self, peer_id: &str, cap: &str) -> bool {
+        if !caps::LOCAL.contains(&cap)
+            || !self.sessions.get(peer_id).is_some_and(|s| s.is_encrypted())
+        {
+            return false;
+        }
+        let pid = peer_id.to_owned();
+        self.store
+            .call(move |c| repo::peers::get(c, &pid))
+            .await
+            .ok()
+            .flatten()
+            .is_some_and(|p| p.caps.iter().any(|c| c == cap))
     }
 
     async fn send(&self, peer_id: &str, msg: Wire) -> bool {
@@ -920,13 +946,18 @@ impl Actor {
 
     async fn internal_msg(&mut self, msg: Internal) {
         match msg {
-            Internal::Hashed { id, sha256 } => {
+            Internal::Hashed { id, sha256, thumb } => {
                 let Some(o) = self.outgoing.get_mut(&id) else {
                     return;
                 };
                 match sha256 {
                     Ok(hash) => {
                         o.t.sha256 = Some(hash);
+                        if let Some(t) = thumb {
+                            o.t.thumb = Some(t.jpeg);
+                            o.t.width = Some(t.width);
+                            o.t.height = Some(t.height);
+                        }
                         let peer = o.t.peer_id.clone();
                         self.persist(&id).await;
                         self.offer_pending(&peer).await;
@@ -969,12 +1000,14 @@ impl Actor {
         candidates.sort();
         // Strictly in queue order: a file still being hashed holds back
         // the ones behind it, so a small later file never jumps ahead.
+        let with_thumb = self.peer_has(peer_id, caps::THUMB).await;
         for (_, id, _) in candidates
             .into_iter()
             .take_while(|(_, _, hashed)| *hashed)
             .take((limit as usize).saturating_sub(busy))
         {
             let o = self.outgoing.get_mut(&id).expect("candidate exists");
+            let thumb = o.t.thumb.as_ref().filter(|_| with_thumb);
             let offer = FileOffer {
                 xfer_id: id.clone(),
                 name: o.t.file_name.clone(),
@@ -983,6 +1016,10 @@ impl Actor {
                 sha256: o.t.sha256.clone().unwrap_or_default(),
                 chunk_size: o.chunk,
                 chunks: chunk_count(o.t.file_size, o.chunk),
+                thumb: thumb.map(|b| STANDARD.encode(b)),
+                width: thumb.and(o.t.width),
+                height: thumb.and(o.t.height),
+                caption: None,
             };
             let (name, msg_id) = (o.t.file_name.clone(), o.t.message_id.clone());
             if !self.send(peer_id, Wire::FileOffer(offer)).await {
@@ -1479,6 +1516,22 @@ impl Actor {
             chunk_size: Some(offer.chunk_size),
             ..Transfer::default()
         };
+        let mut t = t;
+        // A thumbnail is kept only if it really is a small picture, and
+        // only from an encrypted session (v2 fields, §14).
+        let encrypted = self.sessions.get(peer_id).is_some_and(|s| s.is_encrypted());
+        if let Some(bytes) = offer
+            .thumb
+            .as_deref()
+            .filter(|_| encrypted)
+            .and_then(|b| STANDARD.decode(b).ok())
+            && thumbs::check(&bytes).is_some()
+        {
+            t.thumb = Some(bytes);
+            let dim = |v: Option<u32>| v.filter(|d| (1..=100_000).contains(d));
+            t.width = dim(offer.width);
+            t.height = dim(offer.height);
+        }
         let (row_m, row_t) = (message.clone(), t.clone());
         if let Err(e) = self
             .store

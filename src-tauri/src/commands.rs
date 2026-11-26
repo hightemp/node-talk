@@ -521,6 +521,31 @@ async fn transfer_path(state: &AppState, id: &str) -> Result<PathBuf> {
     state.node.finished_file(id).await
 }
 
+/// Base64 JPEG thumbnail of a transfer, if any (T-909).
+#[tauri::command]
+#[specta::specta]
+pub async fn transfer_thumb(state: State<'_, AppState>, id: String) -> Result<Option<String>> {
+    state.node.transfer_thumb(&id).await
+}
+
+/// Path of a finished picture for the image viewer. Only this one file is
+/// added to the asset protocol scope (it starts empty), so the WebView can
+/// load it with `convertFileSrc` without broad file access.
+#[tauri::command]
+#[specta::specta]
+pub async fn transfer_image(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<String> {
+    use tauri::Manager;
+    let path = state.node.image_file(&id).await?;
+    app.asset_protocol_scope()
+        .allow_file(&path)
+        .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// Opens a transferred file with its default application. Only files of
 /// known transfers can be opened, never arbitrary paths from the UI.
 #[tauri::command]
@@ -731,6 +756,7 @@ mod tests {
                 "react",
                 serde_json::json!({ "msgId": "x", "emoji": "👍", "add": true }),
             ),
+            ("transfer_image", serde_json::json!({ "id": "x" })),
         ] {
             let err = invoke(&w, cmd, body).unwrap_err();
             assert_eq!(err["kind"], "not_found", "{cmd}");

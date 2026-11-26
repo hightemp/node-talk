@@ -5,7 +5,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { i18n, t } from '#lib/i18n/index.ts';
 	import { Icon } from '#lib/icons/index.ts';
-	import type { Message, PeerView } from '#lib/ipc/backend.ts';
+	import type { Message, PeerView, Transfer } from '#lib/ipc/backend.ts';
 	import type { ChatStore, TransfersStore } from '#lib/stores/index.svelte.ts';
 	import { copyText } from '#lib/shell/clipboard.ts';
 	import {
@@ -56,6 +56,8 @@
 		onedit?: (message: Message) => void;
 		/** Show Markdown messages formatted (setting `chat.markdown`, T-908). */
 		markdown?: boolean;
+		/** Open a picture in the image viewer (T-909). */
+		onview?: (transfer: Transfer) => void;
 	}
 
 	let {
@@ -70,8 +72,10 @@
 		highlight = [],
 		onjump,
 		onedit,
-		markdown = true
+		markdown = true,
+		onview
 	}: Props = $props();
+	const loadThumb = (id: string) => transfers?.thumb(id) ?? Promise.resolve(null);
 
 	/** Markdown messages shown as raw text by the user. */
 	let raw = $state<string[]>([]);
@@ -516,6 +520,8 @@
 					quote={quoteOf(r.message)}
 					reactions={chips(r.message.reactions)}
 					markdown={formatted(r.message)}
+					{loadThumb}
+					{onview}
 					{nameOf}
 					onreact={reactState(r.message, peer)?.ok
 						? (emoji: string, add: boolean) => react(r.message, emoji, add)

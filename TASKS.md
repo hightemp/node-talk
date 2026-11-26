@@ -562,10 +562,23 @@ T-301 is done.
   UI: Markdown messages render formatted (setting off, or "Show as
   text" per message, shows raw), Settings → Chat switch. The demo has a
   formatted message with code._
-- [ ] **T-909 Thumbnails and viewer** _(deps: T-904, T-805)_ —
+- [x] **T-909 Thumbnails and viewer** _(deps: T-904, T-805)_ —
   thumbnail generation in Rust (`image`, ≤ 320 px, ≤ 32 KiB), `thumb`
   in the offer, inline preview, full-screen viewer (zoom, paging,
   keyboard).
+  _`image` 0.25 (jpeg/png/gif/webp/bmp, allocation limit against
+  decompression bombs); `thumbs::make` resizes to ≤ 320 px and lowers
+  JPEG quality until ≤ 32 KiB, computed on the hashing pass;
+  `thumbs::check` accepts only small JPEG/WebP. `file_offer` gains
+  optional `thumb`/`width`/`height`/`caption`; thumbnails go only to
+  encrypted peers with the new `thumb` cap and are accepted only from
+  encrypted sessions. `Transfer` carries `has_thumb` (bytes via
+  `transfer_thumb`, so progress events stay small); `transfer_image`
+  adds just that finished picture to the asset-protocol scope (enabled,
+  empty by default) for `convertFileSrc`. UI: preview in the file card,
+  full-screen viewer over the chat's pictures (thumbnail until the full
+  picture loads, "preview only" for unaccepted files), ←/→, +/−/0,
+  wheel zoom, drag to pan, Escape. Demo: a picture with a preview._
 - [ ] **T-910 Batched read and profile** _(deps: T-904)_ — `read_upto`,
   `profile` (nick change without reconnect).
 - [ ] **T-911 v2 chunks** _(deps: T-902, T-510)_ — configurable chunk

@@ -533,5 +533,16 @@
 	"chat.show_raw": "Show as text",
 	"chat.show_formatted": "Show formatted",
 	"settings.markdown": "Formatting (Markdown)",
-	"settings.markdown_hint": "**bold**, *italic*, ~~strikethrough~~, `code`, lists, quotes and code blocks. Off: messages are sent and shown as plain text."
+	"settings.markdown_hint": "**bold**, *italic*, ~~strikethrough~~, `code`, lists, quotes and code blocks. Off: messages are sent and shown as plain text.",
+	"viewer.title": "Image viewer",
+	"viewer.open": "View {name}",
+	"viewer.position": "{current} of {total}",
+	"viewer.prev": "Previous picture",
+	"viewer.next": "Next picture",
+	"viewer.zoom_in": "Zoom in",
+	"viewer.zoom_out": "Zoom out",
+	"viewer.zoom_reset": "Reset zoom",
+	"viewer.close": "Close viewer",
+	"viewer.unavailable": "The picture is not available",
+	"viewer.preview_only": "Preview — accept the file to see it in full"
 }

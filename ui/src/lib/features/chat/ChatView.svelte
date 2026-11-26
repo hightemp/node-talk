@@ -4,7 +4,7 @@
 	import { open as openDialog } from '@tauri-apps/plugin-dialog';
 	import { call, commands } from '#lib/ipc/index.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import type { Message, PeerView } from '#lib/ipc/backend.ts';
+	import type { Message, PeerView, Transfer } from '#lib/ipc/backend.ts';
 	import type { Stores } from '#lib/stores/index.svelte.ts';
 	import { isTauri } from '#lib/stores/app.ts';
 	import PeerDialogs from '#lib/features/peers/PeerDialogs.svelte';
@@ -21,6 +21,8 @@
 		type FilePickers
 	} from '#lib/features/transfers/actions.ts';
 	import SendFilesDialog from '#lib/features/transfers/SendFilesDialog.svelte';
+	import ImageViewer from '#lib/features/transfers/ImageViewer.svelte';
+	import { pictures } from '#lib/features/transfers/viewer.ts';
 	import { Banner, Button, toasts } from '#lib/ui/index.ts';
 	import ChatSearch from '#lib/features/search/ChatSearch.svelte';
 	import PeerPanel from '#lib/features/peers/PeerPanel.svelte';
@@ -68,6 +70,13 @@
 
 	let replyTo = $state<Message | null>(null);
 	let editing = $state<Message | null>(null);
+	/** Image viewer (T-909): the chat's pictures and where to start. */
+	let viewing = $state<{ items: Transfer[]; start: number } | null>(null);
+	function view(t: Transfer): void {
+		const items = pictures(stores.transfers.ofPeer(peer.id), peer.id);
+		const start = items.findIndex((x) => x.id === t.id);
+		viewing = { items: start < 0 ? [t] : items, start: Math.max(0, start) };
+	}
 	const startEdit = (m: Message) => (editing = m);
 	let sendKey = $state<SendKey>('enter');
 	let messageStyle = $state<MessageStyle>('bubbles');
@@ -232,6 +241,7 @@
 			onjump={jumpToQuote}
 			onedit={startEdit}
 			{markdown}
+			onview={view}
 		/>
 		<Composer
 			{peer}
@@ -271,6 +281,15 @@
 </div>
 
 <PeerDialogs peers={stores.peers} {dialogs} />
+{#if viewing}
+	<ImageViewer
+		items={viewing.items}
+		start={viewing.start}
+		transfers={stores.transfers}
+		onclose={() => (viewing = null)}
+		onaction={onfile}
+	/>
+{/if}
 <SendFilesDialog
 	outbox={stores.outbox}
 	peerId={peer.id}

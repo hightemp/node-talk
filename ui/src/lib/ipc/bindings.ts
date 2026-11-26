@@ -91,6 +91,14 @@ export const commands = {
 	 *  known transfers can be opened, never arbitrary paths from the UI.
 	 */
 	openTransfer: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("open_transfer", { id }, options)),
+	/**  Base64 JPEG thumbnail of a transfer, if any (T-909). */
+	transferThumb: (id: string, options?: InvokeOptions) => typedError<string | null, ApiError>(__TAURI_INVOKE("transfer_thumb", { id }, options)),
+	/**
+	 *  Path of a finished picture for the image viewer. Only this one file is
+	 *  added to the asset protocol scope (it starts empty), so the WebView can
+	 *  load it with `convertFileSrc` without broad file access.
+	 */
+	transferImage: (id: string, options?: InvokeOptions) => typedError<string, ApiError>(__TAURI_INVOKE("transfer_image", { id }, options)),
 	/**  Shows a transferred file in the system file manager. */
 	revealTransfer: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("reveal_transfer", { id }, options)),
 	/**  Opens an http(s)/mailto link from a message in the default handler. */
@@ -454,6 +462,11 @@ export type Transfer_Deserialize = {
 	started_at?: number | null,
 	finished_at?: number | null,
 	caption?: string | null,
+	/**
+	 *  JPEG thumbnail (T-909). Sent to the UI only as `has_thumb`; the
+	 *  bytes come from `transfer_thumb` so progress events stay small.
+	 */
+	has_thumb?: boolean,
 	width?: number | null,
 	height?: number | null,
 	/**  Chunk size negotiated in the offer (needed to resume). */
@@ -475,6 +488,11 @@ export type Transfer_Serialize = {
 	started_at: number | null,
 	finished_at: number | null,
 	caption: string | null,
+	/**
+	 *  JPEG thumbnail (T-909). Sent to the UI only as `has_thumb`; the
+	 *  bytes come from `transfer_thumb` so progress events stay small.
+	 */
+	has_thumb: boolean,
 	width: number | null,
 	height: number | null,
 	/**  Chunk size negotiated in the offer (needed to resume). */

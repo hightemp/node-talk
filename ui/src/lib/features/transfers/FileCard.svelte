@@ -1,11 +1,13 @@
 <script lang="ts">
 	// A file in the chat (T-805): name, size, state or live progress with
 	// speed and ETA, and the buttons the current state allows.
+	import { untrack } from 'svelte';
 	import { i18n, t } from '#lib/i18n/index.ts';
 	import { Icon } from '#lib/icons/index.ts';
 	import type { Transfer } from '#lib/ipc/backend.ts';
 	import { Button, IconButton, Progress } from '#lib/ui/index.ts';
 	import { FILE_ACTION_UI } from './actions.ts';
+	import { fullAvailable, isPicture } from './viewer.ts';
 	import {
 		eta,
 		fileActions,
@@ -21,9 +23,35 @@
 		/** Smoothed speed in bytes/s, while running. */
 		rate: number | null;
 		onaction: (transfer: Transfer, action: FileAction) => void;
+		/** Loads the thumbnail data URL (T-909). */
+		loadThumb?: (id: string) => Promise<string | null>;
+		/** Opens the picture in the image viewer. */
+		onview?: (transfer: Transfer) => void;
 	}
 
-	let { transfer, rate, onaction }: Props = $props();
+	let { transfer, rate, onaction, loadThumb, onview }: Props = $props();
+
+	let thumb = $state<string | null>(null);
+	$effect(() => {
+		const id = transfer.id;
+		if (!transfer.has_thumb || !loadThumb) return;
+		let alive = true;
+		// Untracked: the store's thumbnail cache must not re-run this.
+		untrack(() => {
+			void loadThumb(id).then((url) => {
+				if (alive) thumb = url;
+			});
+		});
+		return () => {
+			alive = false;
+		};
+	});
+	const viewable = $derived(
+		!!onview && (thumb !== null || (isPicture(transfer) && fullAvailable(transfer)))
+	);
+	const ratio = $derived(
+		transfer.width && transfer.height ? `${transfer.width} / ${transfer.height}` : undefined
+	);
 
 	/** Shown as labelled buttons; the rest are icon buttons. */
 	const TEXT_ACTIONS: FileAction[] = ['accept', 'reject', 'open'];
@@ -57,8 +85,31 @@
 	role="group"
 	aria-label={t('files.card', { name: transfer.file_name, size })}
 >
+	{#if thumb}
+		<button
+			type="button"
+			class="preview"
+			style:aspect-ratio={ratio}
+			onclick={() => onview?.(transfer)}
+			disabled={!onview}
+			aria-label={t('viewer.open', { name: transfer.file_name })}
+		>
+			<img src={thumb} alt="" draggable="false" />
+		</button>
+	{/if}
 	<div class="top">
-		<span class="icon"><Icon name={fileIcon(transfer)} size="lg" /></span>
+		{#if viewable && !thumb}
+			<button
+				type="button"
+				class="icon as-button"
+				onclick={() => onview?.(transfer)}
+				aria-label={t('viewer.open', { name: transfer.file_name })}
+			>
+				<Icon name={fileIcon(transfer)} size="lg" />
+			</button>
+		{:else}
+			<span class="icon"><Icon name={fileIcon(transfer)} size="lg" /></span>
+		{/if}
 		<div class="text">
 			<span class="name" title={transfer.file_name} dir="auto">{transfer.file_name}</span>
 			<span class="meta" data-testid="file-meta">
@@ -129,6 +180,27 @@
 		border-radius: var(--radius-md);
 		background: var(--surface-1);
 		color: var(--accent);
+	}
+	.preview {
+		display: block;
+		inline-size: 100%;
+		max-block-size: 320px;
+		padding: 0;
+		overflow: hidden;
+		border: none;
+		border-radius: var(--radius-md);
+		background: var(--surface-1);
+		cursor: zoom-in;
+	}
+	.preview img {
+		display: block;
+		inline-size: 100%;
+		block-size: 100%;
+		object-fit: cover;
+	}
+	.as-button {
+		border: none;
+		cursor: zoom-in;
 	}
 	.failed .icon {
 		color: var(--danger);

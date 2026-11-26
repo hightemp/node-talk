@@ -19,6 +19,7 @@ mod paths;
 pub mod peers;
 pub mod proto;
 pub mod store;
+pub mod thumbs;
 pub mod transfers;
 
 pub use crate::core::{Core, CoreConfig, CoreEvent};

@@ -132,6 +132,10 @@ pub struct Message {
     pub reactions: Vec<Reaction>,
 }
 
+fn has_bytes<S: serde::Serializer>(v: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_bool(v.is_some())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Transfer {
@@ -149,7 +153,10 @@ pub struct Transfer {
     pub started_at: Option<i64>,
     pub finished_at: Option<i64>,
     pub caption: Option<String>,
-    #[serde(skip)]
+    /// JPEG thumbnail (T-909). Sent to the UI only as `has_thumb`; the
+    /// bytes come from `transfer_thumb` so progress events stay small.
+    #[serde(rename = "has_thumb", serialize_with = "has_bytes")]
+    #[cfg_attr(feature = "specta", specta(type = bool))]
     pub thumb: Option<Vec<u8>>,
     pub width: Option<u32>,
     pub height: Option<u32>,

@@ -44,6 +44,9 @@
 		nameOf?: (author: string) => string;
 		/** Render the body as Markdown (T-908). */
 		markdown?: boolean;
+		/** Thumbnails and the image viewer for file cards (T-909). */
+		loadThumb?: (id: string) => Promise<string | null>;
+		onview?: (transfer: Transfer) => void;
 	}
 
 	let {
@@ -65,7 +68,9 @@
 		reactions = [],
 		onreact,
 		nameOf = (a: string) => a,
-		markdown = false
+		markdown = false,
+		loadThumb,
+		onview
 	}: Props = $props();
 
 	const html = $derived(
@@ -145,7 +150,7 @@
 				</button>
 			{/if}
 			{#if message.kind === 'file' && transfer && !deleted}
-				<FileCard {transfer} {rate} onaction={runFile} />
+				<FileCard {transfer} {rate} onaction={runFile} {loadThumb} {onview} />
 			{:else if message.kind === 'file'}<Icon name="file" size="sm" />{/if}
 			{#if deleted}
 				<em class="body deleted">{t('chat.deleted')}</em>

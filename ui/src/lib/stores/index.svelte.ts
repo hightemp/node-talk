@@ -307,6 +307,22 @@ export class TransfersStore {
 		return this.#byId.get(id);
 	}
 
+	#thumbs = new SvelteMap<string, string | null>();
+
+	/** Thumbnail data URL, loaded once per transfer (T-909). */
+	async thumb(id: string): Promise<string | null> {
+		const known = this.#thumbs.get(id);
+		if (known !== undefined) return known;
+		const url = await this.backend.transferThumb(id).catch(() => null);
+		this.#thumbs.set(id, url);
+		return url;
+	}
+
+	/** URL of the finished picture for the viewer. */
+	image(id: string): Promise<string> {
+		return this.backend.transferImage(id);
+	}
+
 	/** Every known transfer of one peer, "cleared" ones included (peer card). */
 	ofPeer(peerId: string): Transfer[] {
 		return [...this.#byId.values()].filter((x) => x.peer_id === peerId);

@@ -75,6 +75,7 @@ export function makeTransfer(t: Partial<Transfer> & { id: string }): Transfer {
 		started_at: 1_736_900_000,
 		finished_at: null,
 		caption: null,
+		has_thumb: false,
 		width: null,
 		height: null,
 		chunk_size: 65536,
@@ -93,6 +94,10 @@ export interface MockSeed {
 	/** Sizes reported by `localFiles` (default 1 KiB). */
 	fileSizes?: Record<string, number>;
 	network?: Partial<NetworkStatus>;
+	/** Thumbnail data URLs by transfer id (T-909). */
+	thumbs?: Record<string, string>;
+	/** Full picture URLs by transfer id; default: the thumbnail. */
+	images?: Record<string, string>;
 }
 
 export interface MockBackend extends Backend {
@@ -350,6 +355,13 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 		},
 		peerTransfers: (peerId) => [...transfers.values()].filter((t) => t.peer_id === peerId),
 		openTransfer: (xid) => record('openTransfer', [xid]),
+		transferThumb: (xid) => seed.thumbs?.[xid] ?? null,
+		transferImage: (xid) => {
+			record('transferImage', [xid]);
+			const url = seed.images?.[xid] ?? seed.thumbs?.[xid];
+			if (!url) throw new Error(`not a picture: ${xid}`);
+			return url;
+		},
 		revealTransfer: (xid) => record('revealTransfer', [xid]),
 		saveTransferAs: (xid, dest) => record('saveTransferAs', [xid, dest]),
 		stageFile: (name, data) => {

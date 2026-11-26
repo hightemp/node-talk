@@ -1,6 +1,7 @@
 // What the stores need from the core. `tauriBackend` talks to Rust;
 // `createMockBackend` (mock.ts) is an in-memory stand-in for tests and for
 // running the UI in a browser without Tauri.
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { call, commands, events } from './index.ts';
 import type {
 	CoreEvent_Serialize,
@@ -66,6 +67,10 @@ export interface Backend {
 	/** Hides finished transfers from the screen (all when `ids` is null). */
 	clearTransfers(ids: string[] | null): Promise<number>;
 	openTransfer(id: string): Promise<void>;
+	/** Thumbnail as a data URL, or null (T-909). */
+	transferThumb(id: string): Promise<string | null>;
+	/** URL of a finished picture for the image viewer. */
+	transferImage(id: string): Promise<string>;
 	revealTransfer(id: string): Promise<void>;
 	saveTransferAs(id: string, dest: string): Promise<void>;
 	/** Writes pasted data to a file to send; resolves to its path. */
@@ -118,6 +123,11 @@ export const tauriBackend: Backend = {
 	recentTransfers: (limit) => call(commands.recentTransfers(limit)),
 	clearTransfers: (ids) => call(commands.clearTransfers(ids)),
 	openTransfer: (id) => ok(call(commands.openTransfer(id))),
+	transferThumb: async (id) => {
+		const b64 = await call(commands.transferThumb(id));
+		return b64 ? `data:image/jpeg;base64,${b64}` : null;
+	},
+	transferImage: async (id) => convertFileSrc(await call(commands.transferImage(id))),
 	revealTransfer: (id) => ok(call(commands.revealTransfer(id))),
 	saveTransferAs: (id, dest) => ok(call(commands.saveTransferAs(id, dest))),
 	stageFile: (name, data) => call(commands.stageFile(name, Array.from(data))),

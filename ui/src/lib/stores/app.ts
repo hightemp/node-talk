@@ -7,6 +7,17 @@ import { createStores, type Stores } from './index.svelte.ts';
 export const isTauri = (): boolean =>
 	typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+const DEMO_PICTURE =
+	'data:image/svg+xml;utf8,' +
+	encodeURIComponent(
+		'<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 16 9">' +
+			'<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1">' +
+			'<stop offset="0" stop-color="#2b1055"/><stop offset=".55" stop-color="#d4418e"/>' +
+			'<stop offset="1" stop-color="#ff9a44"/></linearGradient></defs>' +
+			'<rect width="16" height="9" fill="url(#s)"/><circle cx="8" cy="6.2" r="1.6" fill="#ffd36e"/>' +
+			'<rect y="6.6" width="16" height="2.4" fill="#1b1340" opacity=".85"/></svg>'
+	);
+
 const demoFlag = (name: string) =>
 	typeof location !== 'undefined' && new URLSearchParams(location.search).has(name);
 
@@ -80,6 +91,14 @@ function demoBackend(): Backend {
 				ts: now - 500
 			}),
 			makeMessage({
+				id: 'demo-f4',
+				peer_id: 'alice',
+				direction: 'incoming',
+				kind: 'file',
+				body: '📎 sunset.jpg',
+				ts: now - 400
+			}),
+			makeMessage({
 				id: 'demo-f2',
 				peer_id: 'alice',
 				kind: 'file',
@@ -115,6 +134,20 @@ function demoBackend(): Backend {
 			})
 		],
 		transfers: [
+			makeTransfer({
+				id: 'demo-x4',
+				peer_id: 'alice',
+				message_id: 'demo-f4',
+				started_at: now - 400,
+				file_name: 'sunset.jpg',
+				mime: 'image/jpeg',
+				file_size: 1_843_200,
+				bytes_done: 1_843_200,
+				state: 'done',
+				has_thumb: true,
+				width: 1600,
+				height: 900
+			}),
 			makeTransfer({
 				id: 'demo-x1',
 				peer_id: 'alice',
@@ -199,6 +232,8 @@ function demoBackend(): Backend {
 			}
 		],
 		unread: { alice: 1 },
+		// A drawn "photo" for the image preview and viewer (T-909).
+		thumbs: { 'demo-x4': DEMO_PICTURE },
 		identity: { nick: 'me@desk' },
 		// Demo knobs for the error states (T-814).
 		network: {
