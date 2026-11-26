@@ -38,6 +38,8 @@ pub enum CoreEvent {
     },
     /// A chat message was created, received or changed state.
     MessageUpserted { message: crate::model::Message },
+    /// A message was deleted for this device only ("delete for me").
+    MessageRemoved { peer_id: String, msg_id: String },
     /// Typing indicator from a peer (FR-C4).
     Typing { peer_id: String, active: bool },
     /// A file transfer changed state or progressed (throttled, ≤ 10 Hz).

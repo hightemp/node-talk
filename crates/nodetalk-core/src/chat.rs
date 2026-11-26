@@ -34,6 +34,14 @@ pub enum ChatError {
     /// `reply_to` names no message of this chat.
     #[error("cannot reply to {0}: no such message in this chat")]
     BadReply(String),
+    /// Only your own, not deleted text messages can be edited or deleted
+    /// for everyone.
+    #[error("message {0} cannot be changed")]
+    NotChangeable(String),
+    /// The change must reach the peer now: it needs a live encrypted
+    /// session with the capability (`edit` / `delete`).
+    #[error("{peer} cannot receive this change now (needs NodeTalk 1.0 online)")]
+    Unsupported { peer: String },
     #[error(transparent)]
     Store(#[from] StoreError),
     #[error("chat service stopped")]
@@ -120,6 +128,16 @@ enum Cmd {
     CancelQueued {
         msg_id: String,
         reply: Reply<bool>,
+    },
+    Edit {
+        msg_id: String,
+        body: String,
+        reply: Reply<Message>,
+    },
+    Delete {
+        msg_id: String,
+        everyone: bool,
+        reply: Reply<()>,
     },
 }
 
@@ -224,6 +242,28 @@ impl ChatService {
         })
         .await
     }
+
+    /// Edits your own text message (T-906). A queued one changes locally;
+    /// a sent one needs a live session with the `edit` cap.
+    pub async fn edit(&self, msg_id: &str, body: &str) -> Result<Message, ChatError> {
+        self.ask(|reply| Cmd::Edit {
+            msg_id: msg_id.to_owned(),
+            body: body.to_owned(),
+            reply,
+        })
+        .await
+    }
+
+    /// Deletes for this device, or for everyone (own messages; a sent one
+    /// needs a live session with the `delete` cap).
+    pub async fn delete(&self, msg_id: &str, everyone: bool) -> Result<(), ChatError> {
+        self.ask(|reply| Cmd::Delete {
+            msg_id: msg_id.to_owned(),
+            everyone,
+            reply,
+        })
+        .await
+    }
 }
 
 struct Actor {
@@ -298,6 +338,20 @@ impl Actor {
                     let _ = s.send(Wire::Typing { active }).await;
                 }
                 let _ = reply.send(Ok(()));
+            }
+            Cmd::Edit {
+                msg_id,
+                body,
+                reply,
+            } => {
+                let _ = reply.send(self.edit(msg_id, body).await);
+            }
+            Cmd::Delete {
+                msg_id,
+                everyone,
+                reply,
+            } => {
+                let _ = reply.send(self.delete(msg_id, everyone).await);
             }
             Cmd::CancelQueued { msg_id, reply } => {
                 let result = self
@@ -453,6 +507,48 @@ impl Actor {
                 }
                 Ok(())
             }
+            InboundEvent::Message(Wire::MsgEdit {
+                msg_id,
+                body,
+                edited_ts,
+            }) => {
+                let Some(mut m) = self.theirs(&peer_id, msg_id).await? else {
+                    return Ok(());
+                };
+                let chars = body.chars().count();
+                // Only newer edits count; an empty or oversized one is dropped.
+                if m.edited_at.is_some_and(|at| edited_ts <= at)
+                    || body.trim().is_empty()
+                    || chars > MAX_TEXT_CHARS
+                {
+                    return Ok(());
+                }
+                let (id, text) = (m.id.clone(), body.clone());
+                self.store
+                    .call(move |c| repo::messages::edit(c, &id, &text, edited_ts))
+                    .await?;
+                m.body = body;
+                m.edited_at = Some(edited_ts);
+                self.emit(&m);
+                Ok(())
+            }
+            InboundEvent::Message(Wire::MsgDelete { msg_id, scope }) => {
+                if scope != "all" {
+                    return Ok(());
+                }
+                let Some(mut m) = self.theirs(&peer_id, msg_id).await? else {
+                    return Ok(());
+                };
+                let now = self.clock.now_secs();
+                let id = m.id.clone();
+                self.store
+                    .call(move |c| repo::messages::mark_deleted(c, &id, now))
+                    .await?;
+                m.body.clear();
+                m.deleted_at = Some(now);
+                self.emit(&m);
+                Ok(())
+            }
             InboundEvent::Message(Wire::Typing { active }) => {
                 self.core.emit(CoreEvent::Typing { peer_id, active });
                 Ok(())
@@ -461,6 +557,144 @@ impl Actor {
                 Ok(())
             }
         }
+    }
+
+    /// Your own, not deleted text message, for edits and "delete for all".
+    async fn own_text(&self, msg_id: &str) -> Result<Message, ChatError> {
+        let id = msg_id.to_owned();
+        let m = self
+            .store
+            .call(move |c| repo::messages::get(c, &id))
+            .await?
+            .ok_or_else(|| ChatError::NotFound(msg_id.to_owned()))?;
+        if m.direction != Direction::Outgoing
+            || m.deleted_at.is_some()
+            || m.kind != MessageKind::Text
+        {
+            return Err(ChatError::NotChangeable(msg_id.to_owned()));
+        }
+        Ok(m)
+    }
+
+    /// The session to tell the peer about a change, if it can take `cap`.
+    async fn session_for(&self, peer_id: &str, cap: &str) -> Result<SessionSender, ChatError> {
+        match self.sessions.get(peer_id) {
+            Some(s) if self.peer_has(peer_id, &s, cap).await => Ok(s),
+            _ => Err(ChatError::Unsupported {
+                peer: peer_id.to_owned(),
+            }),
+        }
+    }
+
+    async fn edit(&mut self, msg_id: String, body: String) -> Result<Message, ChatError> {
+        if body.trim().is_empty() {
+            return Err(ChatError::Empty);
+        }
+        let chars = body.chars().count();
+        if chars > MAX_TEXT_CHARS {
+            return Err(ChatError::TooLong(chars));
+        }
+        let mut m = self.own_text(&msg_id).await?;
+        let now = self.clock.now_secs();
+        // Not sent yet: it simply goes out edited.
+        let unsent = m.status == MessageStatus::Queued;
+        let session = if unsent {
+            None
+        } else {
+            Some(self.session_for(&m.peer_id, caps::EDIT).await?)
+        };
+        let (id, text) = (m.id.clone(), body.clone());
+        let edited_at = (!unsent).then_some(now);
+        self.store
+            .call(move |c| match edited_at {
+                Some(at) => repo::messages::edit(c, &id, &text, at),
+                None => c
+                    .execute(
+                        "UPDATE messages SET body=?2 WHERE id=?1",
+                        rusqlite::params![id, text],
+                    )
+                    .map(|n| n > 0)
+                    .map_err(Into::into),
+            })
+            .await?;
+        m.body = body;
+        m.edited_at = edited_at;
+        if let Some(s) = session {
+            let _ = s
+                .send(Wire::MsgEdit {
+                    msg_id: m.id.clone(),
+                    body: m.body.clone(),
+                    edited_ts: now,
+                })
+                .await;
+        }
+        self.emit(&m);
+        Ok(m)
+    }
+
+    async fn delete(&mut self, msg_id: String, everyone: bool) -> Result<(), ChatError> {
+        if !everyone {
+            let id = msg_id.clone();
+            let m = self
+                .store
+                .call(move |c| repo::messages::get(c, &id))
+                .await?
+                .ok_or_else(|| ChatError::NotFound(msg_id.clone()))?;
+            let id = msg_id.clone();
+            self.store
+                .call(move |c| repo::messages::delete(c, &id))
+                .await?;
+            self.core.emit(CoreEvent::MessageRemoved {
+                peer_id: m.peer_id,
+                msg_id,
+            });
+            return Ok(());
+        }
+        let mut m = self.own_text(&msg_id).await?;
+        if m.status == MessageStatus::Queued {
+            // Never left this device: deleting it for everyone is removing it.
+            let id = msg_id.clone();
+            self.store
+                .call(move |c| repo::messages::delete(c, &id))
+                .await?;
+            self.core.emit(CoreEvent::MessageRemoved {
+                peer_id: m.peer_id,
+                msg_id,
+            });
+            return Ok(());
+        }
+        let s = self.session_for(&m.peer_id, caps::DELETE).await?;
+        let now = self.clock.now_secs();
+        let id = msg_id.clone();
+        self.store
+            .call(move |c| repo::messages::mark_deleted(c, &id, now))
+            .await?;
+        let _ = s
+            .send(Wire::MsgDelete {
+                msg_id: msg_id.clone(),
+                scope: "all".into(),
+            })
+            .await;
+        m.body.clear();
+        m.deleted_at = Some(now);
+        self.emit(&m);
+        Ok(())
+    }
+
+    /// An incoming message of `peer_id` that it may still change. v2
+    /// changes only count on an encrypted session (§14), so a plain v1
+    /// connection can never rewrite history.
+    async fn theirs(&self, peer_id: &str, msg_id: String) -> Result<Option<Message>, ChatError> {
+        if !self.sessions.get(peer_id).is_some_and(|s| s.is_encrypted()) {
+            return Ok(None);
+        }
+        let found = self
+            .store
+            .call(move |c| repo::messages::get(c, &msg_id))
+            .await?;
+        Ok(found.filter(|m| {
+            m.peer_id == peer_id && m.direction == Direction::Incoming && m.deleted_at.is_none()
+        }))
     }
 
     /// Can v2 fields of `cap` go to this peer on this session?

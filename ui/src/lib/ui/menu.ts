@@ -10,6 +10,8 @@ export type MenuEntry =
 			shortcut?: string;
 			danger?: boolean;
 			disabled?: boolean;
+			/** Second line, e.g. why the item is disabled (FR-C12). */
+			hint?: string;
 			onSelect: () => void;
 	  }
 	| { separator: true };

@@ -28,7 +28,14 @@
 			onSelect={entry.onSelect}
 		>
 			{#if entry.icon}<Icon name={entry.icon} size="sm" />{/if}
-			<span>{entry.label}</span>
+			{#if entry.hint}
+				<span class="floating-text">
+					<span>{entry.label}</span>
+					<span class="floating-hint">{entry.hint}</span>
+				</span>
+			{:else}
+				<span>{entry.label}</span>
+			{/if}
 			{#if entry.shortcut}<span class="shortcut"><Kbd shortcut={entry.shortcut} /></span>{/if}
 		</Item>
 	{/if}

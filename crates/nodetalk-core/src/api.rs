@@ -118,6 +118,9 @@ impl From<ChatError> for ApiError {
                 ApiErrorKind::InvalidInput
             }
             ChatError::NotFound(_) => ApiErrorKind::NotFound,
+            ChatError::NotChangeable(_) | ChatError::Unsupported { .. } => {
+                ApiErrorKind::InvalidState
+            }
             ChatError::Store(_) => ApiErrorKind::Storage,
             ChatError::Stopped => ApiErrorKind::Stopped,
         };
@@ -563,6 +566,16 @@ impl NodeTalk {
 
     pub async fn send_text(&self, peer_id: &str, body: &str) -> Result<Message, ApiError> {
         Ok(self.chat.send_text(peer_id, body).await?)
+    }
+
+    /// Edits your own text message (T-906).
+    pub async fn edit_message(&self, msg_id: &str, body: &str) -> Result<Message, ApiError> {
+        Ok(self.chat.edit(msg_id, body).await?)
+    }
+
+    /// Deletes a message for this device or, for your own, for everyone.
+    pub async fn delete_message(&self, msg_id: &str, everyone: bool) -> Result<(), ApiError> {
+        Ok(self.chat.delete(msg_id, everyone).await?)
     }
 
     /// Sends an answer to `reply_to` (T-905).

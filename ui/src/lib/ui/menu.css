@@ -35,6 +35,15 @@
 .floating-item.danger {
 	color: var(--danger);
 }
+.floating-text {
+	display: grid;
+	max-inline-size: 280px;
+}
+.floating-hint {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+	white-space: normal;
+}
 .floating-item .shortcut {
 	margin-inline-start: auto;
 	padding-inline-start: var(--space-4);

@@ -44,6 +44,10 @@ export interface Backend {
 	/** `replyTo`: answer that message (T-905). */
 	sendText(peerId: string, body: string, replyTo?: string | null): Promise<Message>;
 	markRead(peerId: string, msgId: string): Promise<void>;
+	/** Your own text message (T-906). */
+	editMessage(msgId: string, body: string): Promise<Message>;
+	/** For this device, or (own messages) for everyone. */
+	deleteMessage(msgId: string, everyone: boolean): Promise<void>;
 	draft(peerId: string): Promise<Draft | null>;
 	saveDraft(peerId: string, body: string, replyTo: string | null): Promise<void>;
 	setTyping(peerId: string, active: boolean): Promise<void>;
@@ -94,6 +98,8 @@ export const tauriBackend: Backend = {
 	search: (id, query, limit) => call(commands.search(id, query, limit)),
 	sendText: (id, body, replyTo) => call(commands.sendText(id, body, replyTo ?? null)),
 	markRead: (id, msg) => ok(call(commands.markRead(id, msg))),
+	editMessage: (msg, body) => call(commands.editMessage(msg, body)),
+	deleteMessage: (msg, everyone) => ok(call(commands.deleteMessage(msg, everyone))),
 	draft: (id) => call(commands.draft(id)),
 	saveDraft: (id, body, reply) => ok(call(commands.saveDraft(id, body, reply))),
 	setTyping: (id, active) => ok(call(commands.setTyping(id, active))),

@@ -23,6 +23,7 @@
 	import { clearHits, paintHits } from '#lib/features/search/highlight.ts';
 	import { firstLink, plainText, transcript } from './copy.ts';
 	import { idRange, selectedParts } from './selection.ts';
+	import { changeState, isOwnText } from './changes.ts';
 	import MessageBubble from './MessageBubble.svelte';
 	import { FILE_ACTION_UI, type RunFileAction } from '#lib/features/transfers/actions.ts';
 	import { fileActions, type FileAction } from '#lib/features/transfers/progress.ts';
@@ -49,6 +50,8 @@
 		highlight?: string[];
 		/** Scroll to a message, loading history if needed (reply quotes). */
 		onjump?: (msgId: string) => void;
+		/** Start editing your own message in the composer (T-906). */
+		onedit?: (message: Message) => void;
 	}
 
 	let {
@@ -61,7 +64,8 @@
 		onfile,
 		focus = null,
 		highlight = [],
-		onjump
+		onjump,
+		onedit
 	}: Props = $props();
 
 	/** File actions that also appear in the message menu. */
@@ -74,6 +78,15 @@
 	let visible = $state<VisibleState>({ start: 0, end: 0, atBottom: true });
 	let newBelow = $state(0);
 	let info = $state<Message | null>(null);
+	/** Message whose delete dialog is open (T-906). */
+	let deleting = $state<Message | null>(null);
+	const deleteAll = $derived(deleting ? changeState(deleting, peer, 'delete') : null);
+
+	function remove(everyone: boolean): void {
+		const m = deleting;
+		deleting = null;
+		if (m) void chats.delete(m.id, everyone).catch(fail);
+	}
 	let root = $state<HTMLElement>();
 
 	// ------------------------------------------------ copying (T-816)
@@ -357,6 +370,24 @@
 				onSelect: () =>
 					selecting ? pick(m, new MouseEvent('click')) : startSelecting(m.id)
 			});
+		const edit = changeState(m, peer, 'edit');
+		if (edit && onedit)
+			items.push({
+				id: 'edit',
+				label: t('chat.edit'),
+				icon: 'edit',
+				disabled: !edit.ok,
+				hint: edit.ok ? undefined : edit.reason,
+				onSelect: () => onedit(m)
+			});
+		// Any message, tombstones included, can be removed from this device.
+		items.push({
+			id: 'delete',
+			label: t('chat.delete'),
+			icon: 'delete',
+			danger: true,
+			onSelect: () => (deleting = m)
+		});
 		if (m.status === 'queued' && m.direction === 'outgoing')
 			items.push({
 				id: 'cancel',
@@ -472,6 +503,25 @@
 	{/if}
 </div>
 
+<Dialog open={deleting !== null} title={t('chat.delete_title')} onclose={() => (deleting = null)}>
+	{#if deleting}
+		<p class="dialog-hint">
+			{deleting && isOwnText(deleting)
+				? t('chat.delete_hint_mine', { name: peerName })
+				: t('chat.delete_hint_theirs', { name: peerName })}
+		</p>
+		{#if deleteAll && !deleteAll.ok}<p class="dialog-hint">{deleteAll.reason}</p>{/if}
+	{/if}
+	{#snippet footer()}
+		<Button onclick={() => remove(false)}>{t('chat.delete_for_me')}</Button>
+		{#if deleteAll}
+			<Button variant="danger" disabled={!deleteAll.ok} onclick={() => remove(true)}>
+				{t('chat.delete_for_everyone')}
+			</Button>
+		{/if}
+	{/snippet}
+</Dialog>
+
 <Dialog open={info !== null} title={t('chat.info')} onclose={() => (info = null)}>
 	{#if info}
 		<dl class="info">
@@ -575,6 +625,10 @@
 		color: var(--text);
 		box-shadow: 0 4px 16px var(--shadow);
 		cursor: pointer;
+	}
+	.dialog-hint {
+		margin: 0 0 var(--space-2);
+		color: var(--text-muted);
 	}
 	.info {
 		display: grid;

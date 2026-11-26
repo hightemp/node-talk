@@ -522,9 +522,21 @@ T-301 is done.
   line, "not available" when the original is missing) that loads
   history and jumps to it. Also fixed a test-only flake: `TempDir` names
   could collide between parallel tests and one deleted another's DB._
-- [ ] **T-906 Edit and delete** _(deps: T-904)_ — `msg_edit`,
+- [x] **T-906 Edit and delete** _(deps: T-904)_ — `msg_edit`,
   `msg_delete` (for me / for everyone), "edited" marker, "message
   deleted" placeholder, ↑ to edit the last message.
+  _Wire `msg_edit`/`msg_delete`, caps `edit`/`delete`, API
+  `edit_message`/`delete_message`, event `message_removed`. Only your
+  own, not deleted text messages change; a queued (never sent) one is
+  edited or removed locally at any time, a sent one needs a live
+  encrypted session with the cap (`Unsupported` otherwise — changes are
+  not queued yet). Receivers accept changes only from the author, only
+  newer edits, and only on encrypted sessions. "Delete for me" removes
+  the row (any message, tombstones too). UI: Edit / Delete… in the
+  message menu with a reason line when unavailable (menu entries gained
+  `hint`), delete dialog (for me / for everyone), composer edit mode
+  that stashes and restores the draft, ↑ in an empty field edits the
+  latest own message, Escape cancels._
 - [ ] **T-907 Reactions** _(deps: T-904)_ — `reaction`, `reactions`
   table, chips under the message, quick reactions, picker.
 - [ ] **T-908 Markdown** _(deps: T-802)_ — `markdown-it` (html:false,

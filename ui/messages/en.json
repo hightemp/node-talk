@@ -513,5 +513,15 @@
 	"panel.features": "Features",
 	"chat.quote_jump": "Go to the message from {author}",
 	"chat.quote_unknown": "the original",
-	"chat.quote_missing": "Original message is not available"
+	"chat.quote_missing": "Original message is not available",
+	"chat.edit": "Edit",
+	"chat.delete": "Delete…",
+	"chat.delete_title": "Delete message?",
+	"chat.delete_for_me": "Delete for me",
+	"chat.delete_for_everyone": "Delete for everyone",
+	"chat.delete_hint_mine": "“For everyone” removes it from {name}’s device too.",
+	"chat.delete_hint_theirs": "It is removed from this device only; {name} keeps it.",
+	"chat.needs_online": "Available while {name} is online",
+	"composer.editing": "Editing message",
+	"composer.cancel_edit": "Cancel editing"
 }

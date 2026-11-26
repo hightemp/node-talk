@@ -180,6 +180,20 @@ pub enum Message {
         #[serde(default)]
         sha256_ok: bool,
     },
+    /// v2 (`edit` cap): the author changed a sent message.
+    MsgEdit {
+        msg_id: String,
+        #[serde(default)]
+        body: String,
+        #[serde(default, deserialize_with = "lenient::i64")]
+        edited_ts: i64,
+    },
+    /// v2 (`delete` cap): "delete for everyone" (`scope` is `"all"`).
+    MsgDelete {
+        msg_id: String,
+        #[serde(default)]
+        scope: String,
+    },
     /// A message type this version does not know. Ignored, for forward
     /// compatibility (v2 peers may send new types).
     #[serde(other)]
@@ -245,8 +259,27 @@ mod tests {
     #[test]
     fn unknown_types_are_tolerated() {
         assert_eq!(
-            parse(r#"{"type":"msg_edit","msg_id":"m","body":"x"}"#).unwrap(),
+            parse(r#"{"type":"reaction","msg_id":"m","emoji":"x","op":"add"}"#).unwrap(),
             Message::Unknown
+        );
+    }
+
+    #[test]
+    fn edits_and_deletes_parse() {
+        assert_eq!(
+            parse(r#"{"type":"msg_edit","msg_id":"m","body":"x","edited_ts":5.0}"#).unwrap(),
+            Message::MsgEdit {
+                msg_id: "m".into(),
+                body: "x".into(),
+                edited_ts: 5
+            }
+        );
+        assert_eq!(
+            parse(r#"{"type":"msg_delete","msg_id":"m","scope":"all"}"#).unwrap(),
+            Message::MsgDelete {
+                msg_id: "m".into(),
+                scope: "all".into()
+            }
         );
     }
 

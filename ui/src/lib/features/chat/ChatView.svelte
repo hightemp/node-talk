@@ -65,6 +65,8 @@
 	const STYLE_SETTING = 'chat.message_style';
 
 	let replyTo = $state<Message | null>(null);
+	let editing = $state<Message | null>(null);
+	const startEdit = (m: Message) => (editing = m);
 	let sendKey = $state<SendKey>('enter');
 	let messageStyle = $state<MessageStyle>('bubbles');
 	const dialogs = new PeerDialogState();
@@ -223,12 +225,14 @@
 			focus={hit}
 			highlight={terms}
 			onjump={jumpToQuote}
+			onedit={startEdit}
 		/>
 		<Composer
 			{peer}
 			chats={stores.chats}
 			transfers={stores.transfers}
 			bind:replyTo
+			bind:editing
 			{sendKey}
 			pickFiles={picker}
 			onfiles={(paths: string[]) => void stage(stores.outbox.stage(peer.id, paths))}

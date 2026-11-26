@@ -203,7 +203,7 @@ async fn unknown_message_types_and_frame_kinds_are_skipped() {
     .await
     .unwrap();
     let mut b = l.accept().await.unwrap().accept(hello("b")).await.unwrap();
-    let unknown = br#"{"type":"msg_edit","msg_id":"m"}"#;
+    let unknown = br#"{"type":"future_feature","msg_id":"m"}"#;
     let mut bytes = (unknown.len() as u32).to_be_bytes().to_vec();
     bytes.push(1);
     bytes.extend_from_slice(unknown);

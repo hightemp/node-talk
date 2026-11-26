@@ -535,5 +535,15 @@
 	"panel.features": "Возможности",
 	"chat.quote_jump": "Перейти к сообщению {author}",
 	"chat.quote_unknown": "исходному",
-	"chat.quote_missing": "Исходное сообщение недоступно"
+	"chat.quote_missing": "Исходное сообщение недоступно",
+	"chat.edit": "Изменить",
+	"chat.delete": "Удалить…",
+	"chat.delete_title": "Удалить сообщение?",
+	"chat.delete_for_me": "Удалить у меня",
+	"chat.delete_for_everyone": "Удалить у всех",
+	"chat.delete_hint_mine": "«У всех» удалит его и на устройстве {name}.",
+	"chat.delete_hint_theirs": "Сообщение удалится только с этого устройства; у {name} оно останется.",
+	"chat.needs_online": "Доступно, когда {name} в сети",
+	"composer.editing": "Изменение сообщения",
+	"composer.cancel_edit": "Отменить изменение"
 }

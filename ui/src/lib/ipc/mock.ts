@@ -245,6 +245,34 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			if (!body.trim() && !replyTo) drafts.delete(peerId);
 			else drafts.set(peerId, { peer_id: peerId, body, reply_to: replyTo, updated_at: 0 });
 		},
+		editMessage: (msgId, body) => {
+			record('editMessage', [msgId, body]);
+			const i = messages.findIndex((m) => m.id === msgId);
+			if (i < 0) throw new Error(`not found: ${msgId}`);
+			const queued = messages[i].status === 'queued';
+			const m = {
+				...messages[i],
+				body,
+				edited_at: queued ? null : Math.floor(Date.now() / 1000)
+			};
+			messages[i] = m;
+			emit({ kind: 'message_upserted', message: m });
+			return m;
+		},
+		deleteMessage: (msgId, everyone) => {
+			record('deleteMessage', [msgId, everyone]);
+			const i = messages.findIndex((m) => m.id === msgId);
+			if (i < 0) throw new Error(`not found: ${msgId}`);
+			const m = messages[i];
+			if (everyone && m.status !== 'queued') {
+				const gone = { ...m, body: '', deleted_at: Math.floor(Date.now() / 1000) };
+				messages[i] = gone;
+				emit({ kind: 'message_upserted', message: gone });
+			} else {
+				messages.splice(i, 1);
+				emit({ kind: 'message_removed', peer_id: m.peer_id, msg_id: msgId });
+			}
+		},
 		cancelQueued: (msgId) => {
 			record('cancelQueued', [msgId]);
 			const i = messages.findIndex((m) => m.id === msgId && m.status === 'queued');

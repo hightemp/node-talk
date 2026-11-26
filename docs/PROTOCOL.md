@@ -484,6 +484,10 @@ ignored.
 with a "message deleted" placeholder. `scope` is always `"all"`;
 "delete for me" never goes on the wire.
 
+NodeTalk 1.0 sends edits and deletes only over a live session (they are
+not queued); a message that is still in the offline queue is changed or
+removed locally instead. Receivers ignore both on plain v1 sessions.
+
 ### 14.4 `reaction`
 
 ```json v2-frame

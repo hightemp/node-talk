@@ -304,4 +304,77 @@ describe('ChatView', () => {
 		await view('a');
 		await expect.element(page.getByRole('img', { name: 'Open connection' })).toBeVisible();
 	});
+
+	const makeV2 = () =>
+		backend.emit({
+			kind: 'peer_updated',
+			peer: {
+				...stores.peers.get('a')!,
+				pubkey: 'k',
+				proto_max: 2,
+				encrypted: true,
+				caps: ['edit', 'delete'],
+				shared_caps: ['edit', 'delete']
+			}
+		});
+
+	async function sendOwn(text: string): Promise<void> {
+		const box = page.getByRole('textbox', { name: 'Message to alice' });
+		await box.fill(text);
+		await userEvent.keyboard('{Enter}');
+		await expect.element(page.getByText(text)).toBeVisible();
+	}
+
+	it('edits your message from the menu and with ↑ (T-906)', async () => {
+		makeV2();
+		await view('a');
+		await sendOwn('Lunch at 1');
+		await page.getByText('Lunch at 1', { exact: true }).click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Edit' }).click();
+		const box = page.getByRole('textbox', { name: 'Message to alice' });
+		await expect.element(box).toHaveValue('Lunch at 1');
+		await expect.element(page.getByText('Editing message')).toBeVisible();
+		await box.fill('Lunch at 2');
+		await userEvent.keyboard('{Enter}');
+		await expect.element(page.getByText('Lunch at 2')).toBeVisible();
+		await expect.element(page.getByText('edited')).toBeVisible();
+		expect(backend.calls.editMessage?.[0]?.[1]).toBe('Lunch at 2');
+		await expect.element(box).toHaveValue('');
+
+		// ↑ in an empty field picks the latest own message; Escape cancels.
+		await box.click();
+		await userEvent.keyboard('{ArrowUp}');
+		await expect.element(box).toHaveValue('Lunch at 2');
+		await userEvent.keyboard('{Escape}');
+		await expect.element(box).toHaveValue('');
+		expect(page.getByText('Editing message').query()).toBeNull();
+	});
+
+	it('explains why a v1 peer cannot get an edit (T-906)', async () => {
+		await view('a');
+		await sendOwn('plain');
+		await page.getByText('plain', { exact: true }).click({ button: 'right' });
+		const item = page.getByRole('menuitem', { name: /Edit/ });
+		await expect.element(item).toHaveAttribute('data-disabled');
+		await expect.element(page.getByText(/Needs an encrypted connection/)).toBeVisible();
+	});
+
+	it('deletes for me or for everyone (T-906)', async () => {
+		makeV2();
+		await view('a');
+		await page.getByText('Lunch at 1?').click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Delete…' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Delete message?' });
+		await expect.element(dialog.getByText(/alice keeps it/)).toBeVisible();
+		expect(dialog.getByRole('button', { name: 'Delete for everyone' }).query()).toBeNull();
+		await dialog.getByRole('button', { name: 'Delete for me' }).click();
+		await expect.element(page.getByText('Lunch at 1?')).not.toBeInTheDocument();
+		expect(backend.calls.deleteMessage).toEqual([['m1', false]]);
+
+		await sendOwn('oops');
+		await page.getByText('oops', { exact: true }).click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Delete…' }).click();
+		await page.getByRole('button', { name: 'Delete for everyone' }).click();
+		await expect.element(page.getByText('Message deleted')).toBeVisible();
+	});
 });

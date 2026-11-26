@@ -179,6 +179,28 @@ pub async fn send_text(
         .await
 }
 
+/// Edits your own text message (T-906).
+#[tauri::command]
+#[specta::specta]
+pub async fn edit_message(
+    state: State<'_, AppState>,
+    msg_id: String,
+    body: String,
+) -> Result<Message> {
+    state.node.edit_message(&msg_id, &body).await
+}
+
+/// Deletes a message for this device, or your own for everyone.
+#[tauri::command]
+#[specta::specta]
+pub async fn delete_message(
+    state: State<'_, AppState>,
+    msg_id: String,
+    everyone: bool,
+) -> Result<()> {
+    state.node.delete_message(&msg_id, everyone).await
+}
+
 /// Unsent text of a chat (FR-C11).
 #[tauri::command]
 #[specta::specta]
@@ -684,6 +706,14 @@ mod tests {
             (
                 "set_allow_downgrade",
                 serde_json::json!({ "peerId": "x", "allow": true }),
+            ),
+            (
+                "edit_message",
+                serde_json::json!({ "msgId": "x", "body": "y" }),
+            ),
+            (
+                "delete_message",
+                serde_json::json!({ "msgId": "x", "everyone": false }),
             ),
         ] {
             let err = invoke(&w, cmd, body).unwrap_err();

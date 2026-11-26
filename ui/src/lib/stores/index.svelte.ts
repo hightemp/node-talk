@@ -214,6 +214,24 @@ export class ChatStore {
 		return this.backend.markRead(peerId, msgId);
 	}
 
+	async edit(msgId: string, body: string): Promise<Message> {
+		const m = await this.backend.editMessage(msgId, body);
+		this.#upsert(m);
+		return m;
+	}
+
+	/** Removal arrives as an event; "for everyone" as an update. */
+	delete(msgId: string, everyone: boolean): Promise<void> {
+		return this.backend.deleteMessage(msgId, everyone);
+	}
+
+	/** Your latest text message you could edit, for ↑ in the composer. */
+	lastEditable(peerId: string): Message | undefined {
+		return this.messages(peerId).findLast(
+			(m) => m.direction === 'outgoing' && m.kind === 'text' && m.deleted_at === null
+		);
+	}
+
 	setTyping(peerId: string, active: boolean): Promise<void> {
 		return this.backend.setTyping(peerId, active);
 	}
@@ -242,6 +260,14 @@ export class ChatStore {
 			if (e.message.direction === 'incoming') this.#setTyping(e.message.peer_id, false);
 		}
 		if (e.kind === 'typing') this.#setTyping(e.peer_id, e.active);
+		if (e.kind === 'message_removed') {
+			const list = this.#messages.get(e.peer_id);
+			if (list)
+				this.#messages.set(
+					e.peer_id,
+					list.filter((m) => m.id !== e.msg_id)
+				);
+		}
 	}
 
 	dispose(): void {

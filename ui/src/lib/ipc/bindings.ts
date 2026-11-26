@@ -31,6 +31,10 @@ export const commands = {
 	messages: (peerId: string, before: string | null, limit: number, options?: InvokeOptions) => typedError<Message_Serialize[], ApiError>(__TAURI_INVOKE("messages", { peerId, before, limit }, options)),
 	search: (peerId: string | null, query: string, limit: number, options?: InvokeOptions) => typedError<Message_Serialize[], ApiError>(__TAURI_INVOKE("search", { peerId, query, limit }, options)),
 	sendText: (peerId: string, body: string, replyTo: string | null, options?: InvokeOptions) => typedError<Message_Serialize, ApiError>(__TAURI_INVOKE("send_text", { peerId, body, replyTo }, options)),
+	/**  Edits your own text message (T-906). */
+	editMessage: (msgId: string, body: string, options?: InvokeOptions) => typedError<Message_Serialize, ApiError>(__TAURI_INVOKE("edit_message", { msgId, body }, options)),
+	/**  Deletes a message for this device, or your own for everyone. */
+	deleteMessage: (msgId: string, everyone: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("delete_message", { msgId, everyone }, options)),
 	/**  Unsent text of a chat (FR-C11). */
 	draft: (peerId: string, options?: InvokeOptions) => typedError<Draft_Serialize | null, ApiError>(__TAURI_INVOKE("draft", { peerId }, options)),
 	/**  Saves the unsent text; empty removes the draft. */
@@ -144,6 +148,8 @@ export type CoreEvent_Deserialize =
 { kind: "trust_requested"; peer: PeerView_Deserialize; reason: TrustReason } | 
 /**  A chat message was created, received or changed state. */
 { kind: "message_upserted"; message: Message_Deserialize } | 
+/**  A message was deleted for this device only ("delete for me"). */
+{ kind: "message_removed"; peer_id: string; msg_id: string } | 
 /**  Typing indicator from a peer (FR-C4). */
 { kind: "typing"; peer_id: string; active: boolean } | 
 /**  A file transfer changed state or progressed (throttled, ≤ 10 Hz). */
@@ -165,6 +171,8 @@ export type CoreEvent_Serialize =
 { kind: "trust_requested"; peer: PeerView_Serialize; reason: TrustReason } | 
 /**  A chat message was created, received or changed state. */
 { kind: "message_upserted"; message: Message_Serialize } | 
+/**  A message was deleted for this device only ("delete for me"). */
+{ kind: "message_removed"; peer_id: string; msg_id: string } | 
 /**  Typing indicator from a peer (FR-C4). */
 { kind: "typing"; peer_id: string; active: boolean } | 
 /**  A file transfer changed state or progressed (throttled, ≤ 10 Hz). */

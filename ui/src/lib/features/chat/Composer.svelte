@@ -2,7 +2,7 @@
 	// Composer (T-804): auto-grow, configurable send key, length counter,
 	// drafts, reply chip, attach, quick emoji, locked without trust and an
 	// offline-queue hint.
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import type { Message, PeerView } from '#lib/ipc/backend.ts';
 	import type { ChatStore, TransfersStore } from '#lib/stores/index.svelte.ts';
@@ -17,6 +17,7 @@
 		type Platform
 	} from '#lib/ui/index.ts';
 	import { composerKey, lengthState, type SendKey } from './composer.ts';
+	import { changeState } from './changes.ts';
 	import { QUICK_EMOJI } from './emoji.ts';
 
 	interface Props {
@@ -24,6 +25,8 @@
 		chats: ChatStore;
 		transfers: TransfersStore;
 		replyTo?: Message | null;
+		/** Your message being edited (T-906); sending saves the edit. */
+		editing?: Message | null;
 		sendKey?: SendKey;
 		platform?: Platform;
 		/** Opens a native file picker; the attach button hides without it. */
@@ -41,6 +44,7 @@
 		chats,
 		transfers,
 		replyTo = $bindable(null),
+		editing = $bindable(null),
 		sendKey = 'enter',
 		platform = detectPlatform(),
 		pickFiles,
@@ -87,7 +91,8 @@
 
 	function oninput(): void {
 		clearTimeout(draftTimer);
-		draftTimer = setTimeout(flushDraft, DRAFT_DELAY_MS);
+		// An edit in progress is not a draft (the draft is stashed meanwhile).
+		draftTimer = editing ? undefined : setTimeout(flushDraft, DRAFT_DELAY_MS);
 		const active = text.trim().length > 0;
 		if (active !== typing || active) {
 			typing = active;
@@ -95,8 +100,52 @@
 		}
 	}
 
+	/** Text typed before editing started, restored when it ends. */
+	let stash = '';
+	let editingId: string | null = null;
+
+	// Entering edit mode fills the field with the message.
+	$effect(() => {
+		const m = editing;
+		untrack(() => {
+			if (m && m.id !== editingId) {
+				if (editingId === null) stash = text;
+				editingId = m.id;
+				replyTo = null;
+				text = m.body;
+				field?.focus();
+			} else if (!m && editingId !== null) {
+				editingId = null;
+				text = stash;
+				stash = '';
+			}
+		});
+	});
+
+	async function saveEdit(m: Message): Promise<void> {
+		sending = true;
+		try {
+			await chats.edit(m.id, text.trim());
+			editing = null;
+		} catch (e) {
+			toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' });
+		} finally {
+			sending = false;
+		}
+	}
+
+	/** ↑ in an empty field edits your latest message (if it can be edited). */
+	function editLast(): boolean {
+		const m = chats.lastEditable(peer.id);
+		const state = m ? changeState(m, peer, 'edit') : null;
+		if (!m || !state?.ok) return false;
+		editing = m;
+		return true;
+	}
+
 	async function send(): Promise<void> {
 		if (!canSend) return;
+		if (editing) return saveEdit(editing);
 		// The core turns the reference into a quote line for v1 peers.
 		const body = text.trim();
 		sending = true;
@@ -127,9 +176,23 @@
 			// is the textarea default.
 			e.preventDefault();
 			if (field) insertText(field, '\n');
+		} else if (e.key === 'Escape' && editing) {
+			e.preventDefault();
+			editing = null;
 		} else if (e.key === 'Escape' && replyTo) {
 			e.preventDefault();
 			replyTo = null;
+		} else if (
+			e.key === 'ArrowUp' &&
+			!text &&
+			!editing &&
+			!e.shiftKey &&
+			!e.altKey &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			editLast()
+		) {
+			e.preventDefault();
 		}
 	}
 
@@ -177,7 +240,20 @@
 		{#if !peer.connected}
 			<p class="hint">{t('composer.offline', { name })}</p>
 		{/if}
-		{#if replyTo}
+		{#if editing}
+			<div class="reply">
+				<span class="reply-text">
+					<strong>{t('composer.editing')}</strong>
+					{editing.body}
+				</span>
+				<IconButton
+					icon="close"
+					size="sm"
+					label={t('composer.cancel_edit')}
+					onclick={() => (editing = null)}
+				/>
+			</div>
+		{:else if replyTo}
 			<div class="reply">
 				<span class="reply-text">
 					<strong>
