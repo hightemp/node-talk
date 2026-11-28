@@ -6,6 +6,8 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { app, isTauri } from '#lib/stores/app.ts';
 	import {
+		Banner,
+		Button,
 		EmptyState,
 		IconButton,
 		detectPlatform,
@@ -35,6 +37,14 @@
 	import ChatView from '#lib/features/chat/ChatView.svelte';
 	import DropZone from '#lib/features/transfers/DropZone.svelte';
 	import ShareDialog from '#lib/features/share/ShareDialog.svelte';
+	import UpdateDialog from '#lib/features/updates/UpdateDialog.svelte';
+	import WhatsNew from '#lib/features/updates/WhatsNew.svelte';
+	import { UpdatesStore } from '#lib/features/updates/store.svelte.ts';
+	import {
+		createMockUpdatesApi,
+		makeOffer,
+		tauriUpdatesApi
+	} from '#lib/features/updates/updates.ts';
 	import TransfersScreen from '#lib/features/transfers/TransfersScreen.svelte';
 	import EventsScreen from '#lib/features/events/EventsScreen.svelte';
 	import type { Dropped } from '#lib/features/transfers/drop.ts';
@@ -123,6 +133,15 @@
 	onMount(() => {
 		const offKeys = shortcuts.install(window);
 		const offBack = installBack(nav);
+		void updates
+			.load()
+			.then(() => (isTauri() ? null : updates.check()))
+			.catch(() => {});
+		let offUpdates: (() => void) | undefined;
+		void app.backend
+			.onCoreEvent((e) => updates.handle(e))
+			.then((off) => (offUpdates = off))
+			.catch(() => {});
 		// A tapped Android notification opens its chat (T-1107), also one
 		// that started the app before this listener existed.
 		let offOpen: (() => void) | undefined;
@@ -160,9 +179,22 @@
 			offBind();
 			offKeys();
 			offBack();
+			offUpdates?.();
 			offOpen?.();
 		};
 	});
+
+	// T-1210: inside Tauri the real service; the browser demo shows an offer.
+	const updates = new UpdatesStore(
+		isTauri()
+			? tauriUpdatesApi
+			: createMockUpdatesApi({
+					offer:
+						typeof location !== 'undefined' && location.search.includes('update')
+							? makeOffer({ critical: location.search.includes('critical') })
+							: null
+				})
+	);
 
 	const settingsApi = appSettingsApi();
 	const settingsPickers = withNativePickers({}, isTauri());
@@ -193,8 +225,22 @@
 		ondnd={setDnd}
 		onpalette={() => (paletteOpen = true)}
 		windowControls={isTauri()}
+		update={updates.offer?.version ?? null}
+		onupdate={() => (updates.dialogOpen = true)}
 	/>
-	<div class="alerts"><IdentityConflict health={app.health} /></div>
+	<div class="alerts">
+		<IdentityConflict health={app.health} />
+		{#if updates.offer?.critical}
+			<!-- FR-UP10: persistent, never forced. -->
+			<Banner kind="warning" title={t('updates.banner', { version: updates.offer.version })}>
+				{#snippet actions()}
+					<Button size="sm" onclick={() => (updates.dialogOpen = true)}>
+						{t('updates.show', { version: updates.offer?.version ?? '' })}
+					</Button>
+				{/snippet}
+			</Banner>
+		{/if}
+	</div>
 	<div class="body">
 		{#if mode !== 'narrow'}
 			<Rail {nav} unread={app.peers.totalUnread} {me} />
@@ -265,6 +311,8 @@
 						ondnd={setDnd}
 						ontitlebar={onTitlebar}
 						section={nav.settingsSection}
+						{updates}
+						pickUpdatePackage={settingsPickers.pickUpdatePackage}
 					/>
 				{/if}
 			</main>
@@ -296,6 +344,8 @@
 	/>
 	<DropZone peer={dropPeer} ondrop={onDrop} />
 	<ShareDialog share={app.share} peers={app.peers.sorted} onsent={openChat} />
+	<UpdateDialog {updates} />
+	<WhatsNew {updates} />
 	{#if isTauri() && titlebar.custom && titlebar.platform === 'linux'}
 		<ResizeHandles />
 	{/if}

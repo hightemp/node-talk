@@ -1,9 +1,10 @@
 // First-run wizard (T-813, FR-U7): which steps to show and in what order.
 // The 0.1.x import step (T-1002) follows the language; Android asks for
-// its permissions near the end (T-1102). Update mode (T-1210) adds its
-// step here when it exists.
+// its permissions near the end (T-1102). Update mode and channel follow
+// the theme (T-1210, FR-UP4: "off" for air-gapped sites).
 
-export type Step = 'language' | 'import' | 'name' | 'theme' | 'firewall' | 'android' | 'done';
+export type Step =
+	'language' | 'import' | 'name' | 'theme' | 'updates' | 'firewall' | 'android' | 'done';
 
 /** Set to `1` once the wizard is finished or skipped. */
 export const ONBOARDED_KEY = 'ui.onboarded';
@@ -15,6 +16,7 @@ export function buildSteps(env: { platform: string; legacy?: boolean }): Step[] 
 		...(env.legacy ? (['import'] as const) : []),
 		'name',
 		'theme',
+		'updates',
 		// Windows asks to allow the app on the network on first listen.
 		...(env.platform === 'windows' ? (['firewall'] as const) : []),
 		// Android asks for notifications and background work (T-1102).

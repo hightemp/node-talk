@@ -32,6 +32,8 @@
 	import NetworkSettings from './NetworkSettings.svelte';
 	import LegacyImport from '#lib/features/import/LegacyImport.svelte';
 	import DevicePermissions from './DevicePermissions.svelte';
+	import UpdateSettings from '#lib/features/updates/UpdateSettings.svelte';
+	import type { UpdatesStore } from '#lib/features/updates/store.svelte.ts';
 	import NetworkDiagnostics from '#lib/features/health/NetworkDiagnostics.svelte';
 
 	interface Props {
@@ -49,6 +51,9 @@
 		desktop?: boolean;
 		/** Section to scroll to when the screen opens. */
 		section?: string | null;
+		/** Settings → Updates (T-1210); hidden without it. */
+		updates?: UpdatesStore | null;
+		pickUpdatePackage?: FilePickers['pickUpdatePackage'];
 	}
 
 	let {
@@ -61,7 +66,9 @@
 		ondnd,
 		ontitlebar,
 		desktop,
-		section = null
+		section = null,
+		updates = null,
+		pickUpdatePackage
 	}: Props = $props();
 
 	const store = untrack(() => new SettingsStore(api));
@@ -105,6 +112,7 @@
 		peers: ['trusted', 'blocked', 'v1_upgrade', 'v1_compat', 'reject_downgrade'],
 		language: ['language'],
 		data: ['legacy_import'],
+		updates: ['update_mode', 'update_channel', 'update_check'],
 		about: ['version']
 	};
 	// Android permissions (T-1102) exist only there.
@@ -112,7 +120,9 @@
 		id === 'notifications' && platform === 'android'
 			? ['device_permissions', 'foreground_service', ...ROWS_OF[id]]
 			: ROWS_OF[id];
-	const shownSections = $derived(sections.filter((s) => rowsOf(s.id).some(show)));
+	const shownSections = $derived(
+		sections.filter((s) => (s.id !== 'updates' || updates) && rowsOf(s.id).some(show))
+	);
 
 	onMount(() => {
 		const start = untrack(() => section);
@@ -852,6 +862,8 @@
 									/>
 								</div>
 							{/if}
+						{:else if s.id === 'updates' && updates}
+							<UpdateSettings {updates} {show} pickPackage={pickUpdatePackage} />
 						{:else if s.id === 'about'}
 							{#if show('version')}
 								<dl class="row about" data-row="version">

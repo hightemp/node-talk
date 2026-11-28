@@ -3,11 +3,18 @@ import { ONBOARDED_KEY, buildSteps, stepAfter, suggestLocale } from './onboardin
 
 describe('onboarding steps', () => {
 	it('adds the firewall hint on Windows only', () => {
-		expect(buildSteps({ platform: 'linux' })).toEqual(['language', 'name', 'theme', 'done']);
+		expect(buildSteps({ platform: 'linux' })).toEqual([
+			'language',
+			'name',
+			'theme',
+			'updates',
+			'done'
+		]);
 		expect(buildSteps({ platform: 'windows' })).toEqual([
 			'language',
 			'name',
 			'theme',
+			'updates',
 			'firewall',
 			'done'
 		]);
@@ -19,6 +26,7 @@ describe('onboarding steps', () => {
 			'import',
 			'name',
 			'theme',
+			'updates',
 			'done'
 		]);
 	});
@@ -28,6 +36,7 @@ describe('onboarding steps', () => {
 			'language',
 			'name',
 			'theme',
+			'updates',
 			'android',
 			'done'
 		]);

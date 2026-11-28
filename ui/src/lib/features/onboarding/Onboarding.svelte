@@ -60,6 +60,8 @@
 	let originalName = '';
 	let nameError = $state<string | undefined>();
 	let busy = $state(false);
+	let updateMode = $state('notify');
+	let updateChannel = $state('stable');
 	let heading = $state<HTMLElement>();
 
 	const suggested = $derived(
@@ -174,6 +176,7 @@
 		import: 'onboarding.import_title',
 		name: 'onboarding.name_title',
 		theme: 'onboarding.theme_title',
+		updates: 'onboarding.updates_title',
 		firewall: 'onboarding.firewall_title',
 		android: 'onboarding.android_title',
 		done: 'onboarding.done_title'
@@ -183,6 +186,7 @@
 		import: 'download',
 		name: 'peer',
 		theme: 'appearance',
+		updates: 'refresh',
 		firewall: 'network',
 		android: 'notifications',
 		done: 'success'
@@ -267,6 +271,35 @@
 				/>
 			{/if}
 			<p class="hint">{t('onboarding.theme_later')}</p>
+		{:else if step === 'updates'}
+			<p class="lead">{t('onboarding.updates_lead')}</p>
+			<RadioGroup
+				label={t('updates.mode')}
+				options={[
+					{ value: 'notify', label: t('updates.mode_notify') },
+					{ value: 'auto', label: t('updates.mode_auto') },
+					{ value: 'off', label: t('updates.mode_off') }
+				]}
+				value={updateMode}
+				onchange={(v: string) => {
+					updateMode = v;
+					void api.set('update.mode', v).catch(fail);
+				}}
+			/>
+			<RadioGroup
+				label={t('updates.channel')}
+				orientation="horizontal"
+				options={[
+					{ value: 'stable', label: t('updates.channel_stable') },
+					{ value: 'beta', label: t('updates.channel_beta') }
+				]}
+				value={updateChannel}
+				onchange={(v: string) => {
+					updateChannel = v;
+					void api.set('update.channel', v).catch(fail);
+				}}
+			/>
+			<p class="hint">{t('onboarding.updates_later')}</p>
 		{:else if step === 'android'}
 			<p class="lead">{t('onboarding.android_lead')}</p>
 			<DevicePermissions {api} />

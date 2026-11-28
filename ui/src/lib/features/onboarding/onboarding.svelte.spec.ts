@@ -55,9 +55,17 @@ describe('Onboarding', () => {
 		expect(theme.settings.paletteLight).toBe('sepia');
 		await page.getByRole('button', { name: 'Next' }).click();
 
+		// T-1210: update mode and channel (FR-UP4).
+		await expect.element(page.getByRole('heading', { name: 'Updates' })).toBeVisible();
+		await page.getByRole('radio', { name: "Don't check (offline networks)" }).click();
+		await page.getByRole('radio', { name: 'Beta' }).click();
+		expect(api.values.get('update.mode')).toBe('off');
+		expect(api.values.get('update.channel')).toBe('beta');
+		await page.getByRole('button', { name: 'Next' }).click();
+
 		await expect.element(page.getByRole('heading', { name: 'You’re all set' })).toBeVisible();
 		await page.getByRole('button', { name: 'Back' }).click();
-		await expect.element(page.getByRole('heading', { name: 'Pick a look' })).toBeVisible();
+		await expect.element(page.getByRole('heading', { name: 'Updates' })).toBeVisible();
 		await page.getByRole('button', { name: 'Next' }).click();
 		await page.getByRole('button', { name: 'Start' }).click();
 		await vi.waitFor(() => expect(oncomplete).toHaveBeenCalled());
@@ -81,8 +89,8 @@ describe('Onboarding', () => {
 		const api = createMockSettingsApi();
 		const oncomplete = vi.fn();
 		await render(Onboarding, { api, platform: 'windows', oncomplete });
-		await expect.element(page.getByRole('list', { name: 'Step 1 of 5' })).toBeVisible();
-		for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next' }).click();
+		await expect.element(page.getByRole('list', { name: 'Step 1 of 6' })).toBeVisible();
+		for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next' }).click();
 		await expect
 			.element(page.getByRole('heading', { name: 'Allow NodeTalk on your network' }))
 			.toBeVisible();
@@ -123,7 +131,7 @@ describe('Onboarding', () => {
 	it('asks Android for notifications and background work (T-1102)', async () => {
 		const api = createMockSettingsApi({}, { platform: 'android' });
 		await render(Onboarding, { api, platform: 'android', oncomplete: vi.fn() });
-		for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next' }).click();
+		for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next' }).click();
 		await expect.element(page.getByRole('heading', { name: 'Stay reachable' })).toBeVisible();
 		const allow = page.getByRole('button', { name: 'Allow' });
 		await expect.element(allow.first()).toBeVisible();

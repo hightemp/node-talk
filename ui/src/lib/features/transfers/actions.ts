@@ -14,6 +14,8 @@ export interface FilePickers {
 	pickSavePath?: (suggested: string) => Promise<string | null>;
 	/** A NodeTalk 0.1.x database to import (T-1002); null when cancelled. */
 	pickDatabase?: () => Promise<string | null>;
+	/** An offline update package, `.ntupdate` (T-1209). */
+	pickUpdatePackage?: () => Promise<string | null>;
 }
 
 /** The dialog plugin's folder and save pickers (inside Tauri only). */
@@ -29,6 +31,17 @@ export async function nativePickers(): Promise<FilePickers> {
 			const picked = await open({
 				multiple: false,
 				filters: [{ name: t('import.file_filter'), extensions: ['sqlite', 'db'] }]
+			});
+			return typeof picked === 'string' ? picked : null;
+		},
+		pickUpdatePackage: async () => {
+			// Android pickers know no .ntupdate type: no filter there.
+			const android = detectPlatform() === 'android';
+			const picked = await open({
+				multiple: false,
+				filters: android
+					? []
+					: [{ name: t('updates.file_filter'), extensions: ['ntupdate'] }]
 			});
 			return typeof picked === 'string' ? picked : null;
 		}
@@ -50,7 +63,9 @@ export function withNativePickers(
 			: (given.pickFolder ?? (async () => (await native).pickFolder?.() ?? null)),
 		pickSavePath:
 			given.pickSavePath ?? (async (name) => (await native).pickSavePath?.(name) ?? null),
-		pickDatabase: given.pickDatabase ?? (async () => (await native).pickDatabase?.() ?? null)
+		pickDatabase: given.pickDatabase ?? (async () => (await native).pickDatabase?.() ?? null),
+		pickUpdatePackage:
+			given.pickUpdatePackage ?? (async () => (await native).pickUpdatePackage?.() ?? null)
 	};
 }
 

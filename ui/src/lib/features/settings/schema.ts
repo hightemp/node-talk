@@ -15,6 +15,7 @@ export type SectionId =
 	| 'peers'
 	| 'language'
 	| 'data'
+	| 'updates'
 	| 'about';
 
 export interface SectionDef {
@@ -36,6 +37,7 @@ export const SECTIONS: SectionDef[] = [
 	{ id: 'peers', title: 'settings.section_peers', icon: 'trusted' },
 	{ id: 'language', title: 'settings.section_language', icon: 'language' },
 	{ id: 'data', title: 'settings.section_data', icon: 'download' },
+	{ id: 'updates', title: 'settings.section_updates', icon: 'refresh' },
 	{ id: 'about', title: 'settings.section_about', icon: 'info' }
 ];
 
@@ -121,6 +123,25 @@ export const ROWS: RowDef[] = [
 		'migrate',
 		'history',
 		'backup'
+	]),
+	row('updates', 'update_mode', 'settings.update_mode', [
+		'update',
+		'upgrade',
+		'automatic',
+		'offline'
+	]),
+	row('updates', 'update_channel', 'settings.update_channel', [
+		'update',
+		'beta',
+		'stable',
+		'channel'
+	]),
+	row('updates', 'update_check', 'settings.update_check', [
+		'update',
+		'check',
+		'version',
+		'file',
+		'ntupdate'
 	]),
 	row('about', 'version', 'settings.version', ['about', 'build'])
 ];

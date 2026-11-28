@@ -16,6 +16,9 @@
 		windowControls?: boolean;
 		/** Only the brand, drag area and window buttons (first-run wizard). */
 		minimal?: boolean;
+		/** An update is available: its version (T-1210). */
+		update?: string | null;
+		onupdate?: () => void;
 	}
 
 	let {
@@ -26,7 +29,9 @@
 		ondnd,
 		onpalette,
 		windowControls = true,
-		minimal = false
+		minimal = false,
+		update = null,
+		onupdate
 	}: Props = $props();
 	const mac = $derived(platform === 'macos');
 	const drag = $derived(custom ? '' : undefined);
@@ -50,6 +55,14 @@
 			<Kbd shortcut="Mod+K" {platform} />
 		</button>
 		<div class="status" data-tauri-drag-region={drag}>
+			{#if update}
+				<IconButton
+					icon="download"
+					label={t('updates.indicator', { version: update })}
+					size="sm"
+					onclick={() => onupdate?.()}
+				/>
+			{/if}
 			<span class="network" class:none={online === 0}>
 				<Icon name={online > 0 ? 'online' : 'offline'} size="sm" />
 				{online > 0
