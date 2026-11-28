@@ -426,9 +426,16 @@ mod tests {
 
     #[test]
     fn uris_escape_what_sqlite_would_parse() {
+        #[cfg(not(windows))]
         assert_eq!(
             sqlite_uri(Path::new("/a b/50%?#.sqlite"), "mode=ro").unwrap(),
             "file:///a b/50%25%3f%23.sqlite?mode=ro"
+        );
+        // Drive paths get a leading slash and forward slashes.
+        #[cfg(windows)]
+        assert_eq!(
+            sqlite_uri(Path::new(r"C:\a b\50%?#.sqlite"), "mode=ro").unwrap(),
+            "file:///C:/a b/50%25%3f%23.sqlite?mode=ro"
         );
     }
 }

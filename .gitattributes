@@ -1,0 +1,11 @@
+# LF everywhere: generated files (bindings, test vectors) are compared
+# byte for byte, and Windows checkouts would otherwise get CRLF.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+*.jks binary
+*.apk binary
+*.sqlite binary
+*.bin binary
