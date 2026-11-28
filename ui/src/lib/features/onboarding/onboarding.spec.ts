@@ -23,6 +23,16 @@ describe('onboarding steps', () => {
 		]);
 	});
 
+	it('asks for Android permissions before the end (T-1102)', () => {
+		expect(buildSteps({ platform: 'android' })).toEqual([
+			'language',
+			'name',
+			'theme',
+			'android',
+			'done'
+		]);
+	});
+
 	it('moves forward and back within bounds', () => {
 		const steps = buildSteps({ platform: 'linux' });
 		expect(stepAfter(steps, 'language', 1)).toBe('name');

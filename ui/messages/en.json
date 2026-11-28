@@ -592,5 +592,17 @@
 	"health.conflict_title": "NodeTalk with your identity is running on {address}",
 	"health.conflict_hint": "Two copies with one identity get each other’s messages and files at random. Stop the other one, for example NodeTalk 0.1.x after an import, or give it a fresh data folder.",
 	"health.conflict_dismiss": "Dismiss",
-	"events.kind_identity_conflict": "Identity used elsewhere"
+	"events.kind_identity_conflict": "Identity used elsewhere",
+	"health.network": "Network",
+	"health.not_on_lan": "Not on Wi-Fi: devices on your network cannot see you",
+	"device.notifications": "Notifications",
+	"device.notifications_hint": "New messages and files while NodeTalk is in the background.",
+	"device.notifications_denied": "Notifications are off. You can turn them on in Android settings.",
+	"device.background": "Background work",
+	"device.background_hint": "Lets battery saving keep NodeTalk reachable when the screen is off.",
+	"device.allow": "Allow",
+	"device.allowed": "Allowed",
+	"onboarding.android_title": "Stay reachable",
+	"onboarding.android_lead": "Android limits apps in the background. Allow these so messages reach you when NodeTalk is not on screen.",
+	"settings.device_permissions": "Android permissions"
 }

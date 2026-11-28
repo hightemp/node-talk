@@ -119,4 +119,18 @@ describe('Onboarding', () => {
 		await page.getByRole('button', { name: 'Next' }).click();
 		await expect.element(page.getByRole('textbox', { name: 'Display name' })).toBeVisible();
 	});
+
+	it('asks Android for notifications and background work (T-1102)', async () => {
+		const api = createMockSettingsApi({}, { platform: 'android' });
+		await render(Onboarding, { api, platform: 'android', oncomplete: vi.fn() });
+		for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next' }).click();
+		await expect.element(page.getByRole('heading', { name: 'Stay reachable' })).toBeVisible();
+		const allow = page.getByRole('button', { name: 'Allow' });
+		await expect.element(allow.first()).toBeVisible();
+		await allow.first().click();
+		await vi.waitFor(() => expect(api.calls.requestNotifications).toHaveLength(1));
+		await page.getByRole('button', { name: 'Allow' }).click();
+		await vi.waitFor(() => expect(api.calls.requestBatteryExemption).toHaveLength(1));
+		await vi.waitFor(() => expect(page.getByText('Allowed').all()).toHaveLength(2));
+	});
 });

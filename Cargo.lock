@@ -2882,6 +2882,7 @@ dependencies = [
  "tauri-plugin-autostart",
  "tauri-plugin-clipboard-manager",
  "tauri-plugin-dialog",
+ "tauri-plugin-nodetalk-android",
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
@@ -4905,6 +4906,17 @@ dependencies = [
  "thiserror 2.0.21",
  "toml 1.2.2+spec-1.1.0",
  "url",
+]
+
+[[package]]
+name = "tauri-plugin-nodetalk-android"
+version = "1.0.0-alpha.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

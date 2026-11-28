@@ -511,6 +511,7 @@ impl NodeTalk {
             downloads_dir: downloads.to_string_lossy().into_owned(),
             downloads_writable: writable,
             identity_conflicts: self.peers.identity_conflicts().await?,
+            local_network: None,
         })
     }
 

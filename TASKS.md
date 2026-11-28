@@ -699,9 +699,25 @@ T-301 is done.
   (header under the status bar, bottom navigation under the gesture
   bar) and shows desktop shortcut hints. The CI job itself has not run
   yet._
-- [ ] **T-1102 `nodetalk-android` plugin (Kotlin)** _(deps: T-1101)_ —
+- [x] **T-1102 `nodetalk-android` plugin (Kotlin)** _(deps: T-1101)_ —
   Rust ↔ Kotlin bridge: MulticastLock, Wi-Fi state, permission requests
   (POST_NOTIFICATIONS), battery optimization exemption request.
+  _`crates/tauri-plugin-nodetalk-android`: a Kotlin `NodeTalkPlugin`
+  called from Rust only. It takes a Wi-Fi multicast lock at plugin setup,
+  before discovery starts (`dumpsys wifi` shows
+  `Multicaster{nodetalk-discovery}`), reports Wi-Fi/Ethernet versus
+  other networks, and reads/requests the battery optimization exemption
+  (system dialog, with the settings list as fallback). On desktop it
+  answers "local network, no limits". POST_NOTIFICATIONS goes through
+  `tauri-plugin-notification`. Commands `device_status`,
+  `request_notifications`, `request_battery_exemption`;
+  `NetworkStatus.local_network` (filled on Android) makes the network
+  diagnostics say "Not on Wi-Fi". UI: an Android "Stay reachable" wizard
+  step and Settings → Notifications → "Android permissions", both
+  re-checking when the user returns from the system screen. Checked on
+  the Android 15 emulator: lock held, both system dialogs shown, statuses
+  turn to "Allowed". Wi-Fi state changes are read on demand (focus), not
+  pushed._
 - [ ] **T-1103 Foreground service** _(deps: T-1102)_ — `remoteMessaging`
   service with a persistent notification (peers online, active
   transfers); the core lives in the service and does not depend on the

@@ -19,6 +19,7 @@
 	import type { SettingsApi } from '#lib/features/settings/api.ts';
 	import PalettePicker from '#lib/features/settings/PalettePicker.svelte';
 	import LegacyImport from '#lib/features/import/LegacyImport.svelte';
+	import DevicePermissions from '#lib/features/settings/DevicePermissions.svelte';
 	import { wizardHasImport } from '#lib/features/import/import.ts';
 	import {
 		ONBOARDED_KEY,
@@ -174,6 +175,7 @@
 		name: 'onboarding.name_title',
 		theme: 'onboarding.theme_title',
 		firewall: 'onboarding.firewall_title',
+		android: 'onboarding.android_title',
 		done: 'onboarding.done_title'
 	};
 	const ICONS: Record<Step, IconName> = {
@@ -182,6 +184,7 @@
 		name: 'peer',
 		theme: 'appearance',
 		firewall: 'network',
+		android: 'notifications',
 		done: 'success'
 	};
 	const TIPS: { icon: IconName; text: MessageKey }[] = [
@@ -264,6 +267,9 @@
 				/>
 			{/if}
 			<p class="hint">{t('onboarding.theme_later')}</p>
+		{:else if step === 'android'}
+			<p class="lead">{t('onboarding.android_lead')}</p>
+			<DevicePermissions {api} />
 		{:else if step === 'firewall'}
 			<p class="lead">{t('onboarding.firewall_lead')}</p>
 			<p class="hint">{t('onboarding.firewall_hint')}</p>

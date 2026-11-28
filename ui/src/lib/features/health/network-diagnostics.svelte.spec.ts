@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { page } from 'vitest/browser';
+import type { NetworkStatus } from '#lib/ipc/backend.ts';
+import NetworkDiagnostics from './NetworkDiagnostics.svelte';
+
+const status = (o: Partial<NetworkStatus> = {}): NetworkStatus => ({
+	discovery: { state: 'active' },
+	tcp_port: 45823,
+	addresses: ['192.168.1.5'],
+	downloads_dir: '/dl',
+	downloads_writable: true,
+	identity_conflicts: [],
+	local_network: null,
+	...o
+});
+
+describe('NetworkDiagnostics', () => {
+	it('warns when the phone is not on Wi-Fi (T-1102)', async () => {
+		await render(NetworkDiagnostics, { status: status({ local_network: false }) });
+		await expect
+			.element(page.getByText('Not on Wi-Fi: devices on your network cannot see you'))
+			.toBeVisible();
+	});
+
+	it('says nothing about Wi-Fi where it is unknown or fine', async () => {
+		await render(NetworkDiagnostics, { status: status({ local_network: true }) });
+		await expect.element(page.getByText('192.168.1.5:45823')).toBeVisible();
+		expect(page.getByText(/Not on Wi-Fi/).query()).toBeNull();
+	});
+});

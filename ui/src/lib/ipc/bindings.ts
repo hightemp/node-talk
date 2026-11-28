@@ -68,7 +68,12 @@ export const commands = {
 	 *  Discovery state, listening port, own addresses and downloads folder
 	 *  health (empty and error states, T-814).
 	 */
-	networkStatus: (options?: InvokeOptions) => typedError<NetworkStatus, ApiError>(__TAURI_INVOKE("network_status", undefined, options)),
+	networkStatus: (options?: InvokeOptions) => typedError<NetworkStatus_Serialize, ApiError>(__TAURI_INVOKE("network_status", undefined, options)),
+	deviceStatus: (options?: InvokeOptions) => typedError<DeviceStatus, ApiError>(__TAURI_INVOKE("device_status", undefined, options)),
+	/**  Asks for the notification permission (Android 13+); returns the result. */
+	requestNotifications: (options?: InvokeOptions) => typedError<string, ApiError>(__TAURI_INVOKE("request_notifications", undefined, options)),
+	/**  Opens Android's "allow in background" dialog. */
+	requestBatteryExemption: (options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("request_battery_exemption", undefined, options)),
 	/**  A NodeTalk 0.1.x database on this device and the last import (T-1002). */
 	legacyStatus: (options?: InvokeOptions) => typedError<LegacyStatus_Serialize, ApiError>(__TAURI_INVOKE("legacy_status", undefined, options)),
 	/**
@@ -207,6 +212,14 @@ export type CoreEvent_Serialize =
  *  `address` is its `ip:port`. Repeats only after it went quiet.
  */
 { kind: "identity_conflict"; address: string };
+
+/**  What Android may restrict (T-1102): notifications and background work. */
+export type DeviceStatus = {
+	/**  `granted`, `denied` or `prompt`. */
+	notifications: string,
+	/**  Exempt from battery optimization (always true off Android). */
+	battery_exempt: boolean,
+};
 
 /**  Direction of a message or transfer relative to this device. */
 export type Direction = "outgoing" | "incoming";
@@ -390,7 +403,10 @@ export type Message_Serialize = {
 };
 
 /**  Network and storage health for empty/error states and diagnostics. */
-export type NetworkStatus = {
+export type NetworkStatus = NetworkStatus_Serialize | NetworkStatus_Deserialize;
+
+/**  Network and storage health for empty/error states and diagnostics. */
+export type NetworkStatus_Deserialize = {
 	discovery: DiscoveryStatus,
 	/**  TCP port this node listens on. */
 	tcp_port: number,
@@ -402,6 +418,31 @@ export type NetworkStatus = {
 	downloads_writable: boolean,
 	/**  `ip:port` of other NodeTalk copies using our identity (T-1005). */
 	identity_conflicts: string[],
+	/**
+	 *  On Wi-Fi or Ethernet, as the OS reports it; `None` where the shell
+	 *  does not know (desktop). Filled in by the Android shell (T-1102).
+	 */
+	local_network?: boolean | null,
+};
+
+/**  Network and storage health for empty/error states and diagnostics. */
+export type NetworkStatus_Serialize = {
+	discovery: DiscoveryStatus,
+	/**  TCP port this node listens on. */
+	tcp_port: number,
+	/**  Own non-loopback IPv4 addresses (to give to a peer for "add by IP"). */
+	addresses: string[],
+	/**  Effective downloads folder. */
+	downloads_dir: string,
+	/**  The folder exists (or can be created) and accepts new files. */
+	downloads_writable: boolean,
+	/**  `ip:port` of other NodeTalk copies using our identity (T-1005). */
+	identity_conflicts: string[],
+	/**
+	 *  On Wi-Fi or Ethernet, as the OS reports it; `None` where the shell
+	 *  does not know (desktop). Filled in by the Android shell (T-1102).
+	 */
+	local_network: boolean | null,
 };
 
 export type Peer = Peer_Serialize | Peer_Deserialize;

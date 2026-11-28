@@ -1,0 +1,183 @@
+//! Android bridge for NodeTalk (T-1102, PRD §5.13).
+//!
+//! * keeps a Wi-Fi **multicast lock** while the app runs: without it
+//!   Android drops the broadcast/multicast datagrams discovery relies on;
+//! * reports whether the device is on a **local network** (Wi-Fi or
+//!   Ethernet) for the network diagnostics;
+//! * reports and requests the **battery optimization exemption** that
+//!   keeps the core reachable in the background (foreground service:
+//!   T-1103).
+//!
+//! The POST_NOTIFICATIONS permission goes through
+//! `tauri-plugin-notification`, which already implements it.
+//!
+//! On other platforms every call answers with what a desktop has: a
+//! local network, no battery restrictions.
+
+use serde::{Deserialize, Serialize};
+use tauri::plugin::{Builder, TauriPlugin};
+use tauri::{Manager, Runtime};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[cfg(target_os = "android")]
+    #[error(transparent)]
+    PluginInvoke(#[from] tauri::plugin::mobile::PluginInvokeError),
+    #[error("{0}")]
+    Other(String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// The network the device is on now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkState {
+    /// Any network at all.
+    pub connected: bool,
+    /// Wi-Fi or Ethernet: other devices on the LAN can be reached.
+    pub local: bool,
+}
+
+/// Background restrictions that affect staying reachable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatteryState {
+    /// The app is exempt from battery optimization (Doze app standby).
+    pub ignoring_optimizations: bool,
+}
+
+/// Handle to the bridge, from [`NodeTalkAndroidExt::nodetalk_android`].
+pub struct NodeTalkAndroid<R: Runtime> {
+    #[cfg(target_os = "android")]
+    handle: tauri::plugin::PluginHandle<R>,
+    #[cfg(not(target_os = "android"))]
+    _runtime: std::marker::PhantomData<fn() -> R>,
+}
+
+#[cfg(target_os = "android")]
+impl<R: Runtime> NodeTalkAndroid<R> {
+    fn call<T: serde::de::DeserializeOwned>(&self, command: &str) -> Result<T> {
+        Ok(self.handle.run_mobile_plugin(command, ())?)
+    }
+
+    pub fn acquire_multicast_lock(&self) -> Result<()> {
+        self.call::<serde_json::Value>("acquireMulticastLock")
+            .map(|_| ())
+    }
+
+    pub fn network_state(&self) -> Result<NetworkState> {
+        self.call("networkState")
+    }
+
+    pub fn battery_state(&self) -> Result<BatteryState> {
+        self.call("batteryState")
+    }
+
+    /// Opens the system dialog that exempts the app; resolves once shown.
+    pub fn request_battery_exemption(&self) -> Result<()> {
+        self.call::<serde_json::Value>("requestBatteryExemption")
+            .map(|_| ())
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+impl<R: Runtime> NodeTalkAndroid<R> {
+    pub fn acquire_multicast_lock(&self) -> Result<()> {
+        Ok(())
+    }
+
+    pub fn network_state(&self) -> Result<NetworkState> {
+        Ok(NetworkState {
+            connected: true,
+            local: true,
+        })
+    }
+
+    pub fn battery_state(&self) -> Result<BatteryState> {
+        Ok(BatteryState {
+            ignoring_optimizations: true,
+        })
+    }
+
+    pub fn request_battery_exemption(&self) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// Access to the bridge from an app handle, window or webview.
+pub trait NodeTalkAndroidExt<R: Runtime> {
+    fn nodetalk_android(&self) -> &NodeTalkAndroid<R>;
+}
+
+impl<R: Runtime, T: Manager<R>> NodeTalkAndroidExt<R> for T {
+    fn nodetalk_android(&self) -> &NodeTalkAndroid<R> {
+        self.state::<NodeTalkAndroid<R>>().inner()
+    }
+}
+
+/// Registers the bridge and takes the multicast lock right away, before
+/// the core starts discovery.
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("nodetalk-android")
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            let bridge = NodeTalkAndroid::<R> {
+                handle: api.register_android_plugin("org.nodetalk.android", "NodeTalkPlugin")?,
+            };
+            #[cfg(not(target_os = "android"))]
+            let bridge = {
+                let _ = api;
+                NodeTalkAndroid::<R> {
+                    _runtime: std::marker::PhantomData,
+                }
+            };
+            if let Err(e) = bridge.acquire_multicast_lock() {
+                // Discovery degrades to "add by IP"; not fatal.
+                eprintln!("nodetalk-android: multicast lock unavailable: {e}");
+            }
+            app.manage(bridge);
+            Ok(())
+        })
+        .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_answers_like_a_lan_machine() {
+        let bridge = NodeTalkAndroid::<tauri::test::MockRuntime> {
+            _runtime: std::marker::PhantomData,
+        };
+        assert!(bridge.acquire_multicast_lock().is_ok());
+        assert_eq!(
+            bridge.network_state().unwrap(),
+            NetworkState {
+                connected: true,
+                local: true
+            }
+        );
+        assert!(bridge.battery_state().unwrap().ignoring_optimizations);
+        assert!(bridge.request_battery_exemption().is_ok());
+    }
+
+    #[test]
+    fn states_use_the_kotlin_field_names() {
+        let n: NetworkState = from_json(r#"{"connected":true,"local":false}"#);
+        assert_eq!(
+            n,
+            NetworkState {
+                connected: true,
+                local: false
+            }
+        );
+        let b: BatteryState = from_json(r#"{"ignoringOptimizations":false}"#);
+        assert!(!b.ignoring_optimizations);
+    }
+
+    fn from_json<T: serde::de::DeserializeOwned>(s: &str) -> T {
+        serde_json::from_str(s).unwrap()
+    }
+}

@@ -343,8 +343,75 @@ pub async fn local_files(state: State<'_, AppState>, paths: Vec<String>) -> Resu
 /// health (empty and error states, T-814).
 #[tauri::command]
 #[specta::specta]
-pub async fn network_status(state: State<'_, AppState>) -> Result<NetworkStatus> {
-    state.node.network_status().await
+pub async fn network_status(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+) -> Result<NetworkStatus> {
+    use tauri_plugin_nodetalk_android::NodeTalkAndroidExt;
+    let mut status = state.node.network_status().await?;
+    if cfg!(target_os = "android") {
+        status.local_network = app.nodetalk_android().network_state().ok().map(|n| n.local);
+    }
+    Ok(status)
+}
+
+/// What Android may restrict (T-1102): notifications and background work.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct DeviceStatus {
+    /// `granted`, `denied` or `prompt`.
+    pub notifications: String,
+    /// Exempt from battery optimization (always true off Android).
+    pub battery_exempt: bool,
+}
+
+fn permission_name(p: tauri::plugin::PermissionState) -> String {
+    use tauri::plugin::PermissionState as P;
+    match p {
+        P::Granted => "granted",
+        P::Denied => "denied",
+        _ => "prompt",
+    }
+    .to_owned()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn device_status(app: tauri::AppHandle<crate::AppRuntime>) -> Result<DeviceStatus> {
+    use tauri_plugin_nodetalk_android::NodeTalkAndroidExt;
+    use tauri_plugin_notification::NotificationExt;
+    let notifications = app
+        .notification()
+        .permission_state()
+        .map_or_else(|_| "prompt".to_owned(), permission_name);
+    let battery_exempt = app
+        .nodetalk_android()
+        .battery_state()
+        .map_or(true, |b| b.ignoring_optimizations);
+    Ok(DeviceStatus {
+        notifications,
+        battery_exempt,
+    })
+}
+
+/// Asks for the notification permission (Android 13+); returns the result.
+#[tauri::command]
+#[specta::specta]
+pub async fn request_notifications(app: tauri::AppHandle<crate::AppRuntime>) -> Result<String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification()
+        .request_permission()
+        .map(permission_name)
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidState, e))
+}
+
+/// Opens Android's "allow in background" dialog.
+#[tauri::command]
+#[specta::specta]
+pub async fn request_battery_exemption(app: tauri::AppHandle<crate::AppRuntime>) -> Result<()> {
+    use tauri_plugin_nodetalk_android::NodeTalkAndroidExt;
+    app.nodetalk_android()
+        .request_battery_exemption()
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidState, e))
 }
 
 /// A NodeTalk 0.1.x database on this device and the last import (T-1002).
@@ -657,6 +724,8 @@ mod tests {
 
     fn app(dir: &std::path::Path) -> (tauri::App<MockRuntime>, tauri::WebviewWindow<MockRuntime>) {
         let app = mock_builder()
+            .plugin(tauri_plugin_notification::init())
+            .plugin(tauri_plugin_nodetalk_android::init())
             .invoke_handler(specta_builder().invoke_handler())
             .build(mock_context(noop_assets()))
             .expect("mock app");
@@ -904,6 +973,11 @@ mod tests {
         let net = invoke(&w, "network_status", serde_json::json!({})).unwrap();
         assert_eq!(net["discovery"]["state"], "disabled");
         assert_eq!(net["downloads_writable"], true);
+        // T-1102: desktop knows no Wi-Fi state and has no battery limits.
+        assert_eq!(net["local_network"], serde_json::Value::Null);
+        let device = invoke(&w, "device_status", serde_json::json!({})).unwrap();
+        assert_eq!(device["battery_exempt"], true);
+        assert!(device["notifications"].is_string());
         // T-1002: no 0.1.x data in a test run; importing nothing fails.
         let legacy = invoke(&w, "legacy_status", serde_json::json!({})).unwrap();
         assert_eq!(legacy, serde_json::json!({ "found": null, "last": null }));

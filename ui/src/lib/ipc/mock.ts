@@ -384,6 +384,7 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			downloads_dir: '/home/me/Downloads',
 			downloads_writable: true,
 			identity_conflicts: [],
+			local_network: null,
 			...seed.network
 		}),
 		events: (limit) => log.slice(0, limit),

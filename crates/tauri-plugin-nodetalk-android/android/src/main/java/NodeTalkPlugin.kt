@@ -1,0 +1,94 @@
+// Android bridge for NodeTalk (T-1102): multicast lock, network state and
+// the battery optimization exemption. Called from Rust only
+// (crates/tauri-plugin-nodetalk-android/src/lib.rs).
+package org.nodetalk.android
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.PowerManager
+import android.provider.Settings
+import app.tauri.annotation.Command
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+
+@TauriPlugin
+class NodeTalkPlugin(private val activity: Activity) : Plugin(activity) {
+    private var multicastLock: WifiManager.MulticastLock? = null
+
+    /** Android drops broadcast/multicast datagrams without this lock. */
+    @Command
+    fun acquireMulticastLock(invoke: Invoke) {
+        try {
+            val lock = multicastLock ?: run {
+                val wifi = activity.applicationContext
+                    .getSystemService(Context.WIFI_SERVICE) as WifiManager
+                wifi.createMulticastLock("nodetalk-discovery").apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (!lock.isHeld) lock.acquire()
+            multicastLock = lock
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "multicast lock failed")
+        }
+    }
+
+    @Command
+    fun networkState(invoke: Invoke) {
+        val cm = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val result = JSObject()
+        result.put("connected", caps != null)
+        result.put("local", caps != null && isLocal(caps))
+        invoke.resolve(result)
+    }
+
+    @Command
+    fun batteryState(invoke: Invoke) {
+        val pm = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val result = JSObject()
+        result.put("ignoringOptimizations", pm.isIgnoringBatteryOptimizations(activity.packageName))
+        invoke.resolve(result)
+    }
+
+    /** Shows the system "allow in background" dialog for this app. */
+    @SuppressLint("BatteryLife")
+    @Command
+    fun requestBatteryExemption(invoke: Invoke) {
+        try {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                .setData(Uri.parse("package:" + activity.packageName))
+            activity.startActivity(intent)
+            invoke.resolve()
+        } catch (e: Exception) {
+            // Some vendors remove the dialog; fall back to the settings list.
+            try {
+                activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                invoke.resolve()
+            } catch (e2: Exception) {
+                invoke.reject(e2.message ?: "battery settings unavailable")
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        multicastLock?.takeIf { it.isHeld }?.release()
+        super.onDestroy()
+    }
+
+    companion object {
+        /** Wi-Fi and Ethernet reach the LAN; cellular and VPN-only do not. */
+        fun isLocal(caps: NetworkCapabilities): Boolean =
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+}

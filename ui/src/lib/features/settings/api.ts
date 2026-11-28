@@ -2,7 +2,13 @@
 // the few that have their own command because applying them does more
 // than storing a value.
 import { call, commands } from '#lib/ipc/index.ts';
-import type { AppInfo, IdentityInfo, TitlebarInfo, TitlebarMode } from '#lib/ipc/bindings.ts';
+import type {
+	AppInfo,
+	DeviceStatus,
+	IdentityInfo,
+	TitlebarInfo,
+	TitlebarMode
+} from '#lib/ipc/bindings.ts';
 import { setLanguage } from '#lib/i18n/index.ts';
 import { isTauri } from '#lib/stores/app.ts';
 import {
@@ -23,6 +29,12 @@ export interface SettingsApi extends ImportApi {
 	/** Applies the UI language and stores the preference. */
 	setLanguage(preference: string): Promise<void>;
 	setDnd(on: boolean): Promise<void>;
+	/** Android permissions (T-1102); desktop reports everything allowed. */
+	deviceStatus(): Promise<DeviceStatus>;
+	/** Asks for the notification permission; resolves to the new state. */
+	requestNotifications(): Promise<string>;
+	/** Opens the system "allow in background" dialog. */
+	requestBatteryExemption(): Promise<void>;
 }
 
 const ok = async (p: Promise<unknown>) => {
@@ -40,6 +52,9 @@ export const tauriSettingsApi: SettingsApi = {
 	setTitlebar: (mode) => call(commands.setTitlebarMode(mode)),
 	setLanguage,
 	setDnd: (on) => ok(call(commands.setDnd(on))),
+	deviceStatus: () => call(commands.deviceStatus()),
+	requestNotifications: () => call(commands.requestNotifications()),
+	requestBatteryExemption: () => ok(call(commands.requestBatteryExemption())),
 	legacyStatus: () => call(commands.legacyStatus()),
 	importLegacy: (path, adopt) => call(commands.importLegacy(path, adopt))
 };
@@ -60,6 +75,9 @@ export function createMockSettingsApi(
 	} = {}
 ): MockSettingsApi {
 	const legacy = createMockImportApi(opts.legacy ?? 'none');
+	// Android starts with nothing granted; desktop has nothing to grant.
+	const android = opts.platform === 'android';
+	const device = { notifications: android ? 'prompt' : 'granted', battery_exempt: !android };
 	const values = new Map(Object.entries(seed));
 	const calls: Record<string, unknown[][]> = {};
 	const record = (name: string, args: unknown[]) => (calls[name] ??= []).push(args);
@@ -112,6 +130,17 @@ export function createMockSettingsApi(
 		setDnd: (on) => {
 			record('setDnd', [on]);
 			values.set('notifications.dnd', on ? '1' : '0');
+			return Promise.resolve();
+		},
+		deviceStatus: () => Promise.resolve({ ...device }),
+		requestNotifications: () => {
+			record('requestNotifications', []);
+			device.notifications = 'granted';
+			return Promise.resolve(device.notifications);
+		},
+		requestBatteryExemption: () => {
+			record('requestBatteryExemption', []);
+			device.battery_exempt = true;
 			return Promise.resolve();
 		},
 		legacyStatus: () => legacy.legacyStatus(),

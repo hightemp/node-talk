@@ -31,6 +31,7 @@
 	import PalettePicker from './PalettePicker.svelte';
 	import NetworkSettings from './NetworkSettings.svelte';
 	import LegacyImport from '#lib/features/import/LegacyImport.svelte';
+	import DevicePermissions from './DevicePermissions.svelte';
 	import NetworkDiagnostics from '#lib/features/health/NetworkDiagnostics.svelte';
 
 	interface Props {
@@ -106,7 +107,12 @@
 		data: ['legacy_import'],
 		about: ['version']
 	};
-	const shownSections = $derived(sections.filter((s) => ROWS_OF[s.id].some(show)));
+	// Android permissions (T-1102) exist only there.
+	const rowsOf = (id: SectionId): string[] =>
+		id === 'notifications' && platform === 'android'
+			? ['device_permissions', ...ROWS_OF[id]]
+			: ROWS_OF[id];
+	const shownSections = $derived(sections.filter((s) => rowsOf(s.id).some(show)));
 
 	onMount(() => {
 		const start = untrack(() => section);
@@ -635,6 +641,12 @@
 								</div>
 							{/if}
 						{:else if s.id === 'notifications'}
+							{#if platform === 'android' && show('device_permissions')}
+								<div class="row" data-row="device_permissions">
+									<h3>{t('settings.device_permissions')}</h3>
+									<DevicePermissions {api} />
+								</div>
+							{/if}
 							{#if show('notify_enabled')}
 								<div class="row" data-row="notify_enabled">
 									<Switch

@@ -205,4 +205,22 @@ describe('SettingsScreen', () => {
 		await vi.waitFor(() => expect(api.calls.importLegacy).toEqual([[null, false]]));
 		await expect.element(page.getByRole('button', { name: 'Import again' })).toBeVisible();
 	});
+
+	it('shows Android permissions on Android only (T-1102)', async () => {
+		await view();
+		await expect
+			.element(page.getByRole('heading', { name: 'Notifications', level: 2 }))
+			.toBeVisible();
+		expect(page.getByRole('heading', { name: 'Android permissions' }).query()).toBeNull();
+	});
+
+	it('lists the Android permissions with Allow buttons (T-1102)', async () => {
+		api = createMockSettingsApi({}, { platform: 'android' });
+		await view({ desktop: false });
+		await expect
+			.element(page.getByRole('heading', { name: 'Android permissions' }))
+			.toBeVisible();
+		await page.getByRole('button', { name: 'Allow' }).first().click();
+		await vi.waitFor(() => expect(api.calls.requestNotifications).toHaveLength(1));
+	});
 });

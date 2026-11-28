@@ -32,6 +32,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2.12.7", features = ["tray-icon", "image-png", "protocol-asset"] }
 tauri-plugin-notification = "2.8"
+tauri-plugin-nodetalk-android = { path = "../crates/tauri-plugin-nodetalk-android" }
 tauri-plugin-dialog = "2.8"
 tauri-plugin-opener = "2.7"
 tauri-plugin-clipboard-manager = "2.5"

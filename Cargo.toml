@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/nodetalk-core", "crates/nodetalk-cli", "src-tauri"]
+members = ["crates/nodetalk-core", "crates/nodetalk-cli", "crates/tauri-plugin-nodetalk-android", "src-tauri"]
 
 [workspace.package]
 version = "1.0.0-alpha.0"

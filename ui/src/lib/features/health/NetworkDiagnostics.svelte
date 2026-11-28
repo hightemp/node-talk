@@ -12,6 +12,11 @@
 </script>
 
 <dl class="diag">
+	{#if status.local_network === false}
+		<!-- T-1102: on mobile data only, nobody on the LAN can be reached. -->
+		<dt>{t('health.network')}</dt>
+		<dd class="disabled">{t('health.not_on_lan')}</dd>
+	{/if}
 	<dt>{t('health.discovery')}</dt>
 	<dd class={status.discovery.state}>{discoveryLabel(status.discovery)}</dd>
 	<dt>{t('health.your_address')}</dt>

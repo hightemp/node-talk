@@ -67,6 +67,9 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::clear_transfers,
             commands::local_files,
             commands::network_status,
+            commands::device_status,
+            commands::request_notifications,
+            commands::request_battery_exemption,
             commands::legacy_status,
             commands::import_legacy,
             commands::events,
@@ -135,6 +138,8 @@ pub fn run() {
             Some(vec!["--minimized"]),
         ));
     app.plugin(tauri_plugin_notification::init())
+        // Multicast lock and device state on Android; a no-op elsewhere.
+        .plugin(tauri_plugin_nodetalk_android::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())

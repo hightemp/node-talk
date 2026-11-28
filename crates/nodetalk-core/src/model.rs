@@ -250,6 +250,9 @@ pub struct NetworkStatus {
     pub downloads_writable: bool,
     /// `ip:port` of other NodeTalk copies using our identity (T-1005).
     pub identity_conflicts: Vec<String>,
+    /// On Wi-Fi or Ethernet, as the OS reports it; `None` where the shell
+    /// does not know (desktop). Filled in by the Android shell (T-1102).
+    pub local_network: Option<bool>,
 }
 
 #[cfg(test)]

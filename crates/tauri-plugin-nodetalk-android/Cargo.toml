@@ -1,0 +1,26 @@
+[package]
+name = "tauri-plugin-nodetalk-android"
+description = "Android bridge for NodeTalk: multicast lock, network state, battery optimization"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+links = "tauri-plugin-nodetalk-android"
+
+[dependencies]
+tauri = { version = "2.12.7", default-features = false }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+serde_json = "1"
+
+[dev-dependencies]
+tauri = { version = "2.12.7", default-features = false, features = ["test"] }
+
+[build-dependencies]
+tauri-plugin = { version = "2.7.4", features = ["build"] }
+
+[lints]
+workspace = true

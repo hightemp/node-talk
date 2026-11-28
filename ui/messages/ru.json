@@ -622,5 +622,17 @@
 	"health.conflict_title": "NodeTalk с вашей идентичностью запущен на {address}",
 	"health.conflict_hint": "Две копии с одной идентичностью получают сообщения и файлы вперемешку. Остановите вторую — например, NodeTalk 0.1.x после импорта — или дайте ей новую папку данных.",
 	"health.conflict_dismiss": "Скрыть",
-	"events.kind_identity_conflict": "Идентичность используется в другом месте"
+	"events.kind_identity_conflict": "Идентичность используется в другом месте",
+	"health.network": "Сеть",
+	"health.not_on_lan": "Нет Wi-Fi: устройства в вашей сети вас не видят",
+	"device.notifications": "Уведомления",
+	"device.notifications_hint": "Новые сообщения и файлы, пока NodeTalk в фоне.",
+	"device.notifications_denied": "Уведомления выключены. Их можно включить в настройках Android.",
+	"device.background": "Работа в фоне",
+	"device.background_hint": "Чтобы режим экономии батареи не отключал NodeTalk при выключенном экране.",
+	"device.allow": "Разрешить",
+	"device.allowed": "Разрешено",
+	"onboarding.android_title": "Оставайтесь на связи",
+	"onboarding.android_lead": "Android ограничивает приложения в фоне. Разрешите это, чтобы сообщения доходили, даже когда NodeTalk не на экране.",
+	"settings.device_permissions": "Разрешения Android"
 }
