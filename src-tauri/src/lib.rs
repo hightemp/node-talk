@@ -4,6 +4,8 @@
 mod commands;
 mod external;
 mod i18n;
+#[cfg_attr(desktop, allow(dead_code))]
+mod mobile;
 mod notify;
 mod platform;
 mod security;
@@ -176,6 +178,8 @@ pub fn run() {
             #[cfg(mobile)]
             service::spawn(app.handle().clone(), &state);
             share::listen(app.handle());
+            #[cfg(mobile)]
+            mobile::apply_defaults(app.handle(), &state);
             #[cfg(not(desktop))]
             let tray_available = false;
             let start_in_tray =

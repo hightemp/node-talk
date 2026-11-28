@@ -58,6 +58,13 @@ class CopyArgs {
 }
 
 @InvokeArg
+class BarsArgs {
+    /** `#rrggbb` of the page background behind the system bars. */
+    var color: String = ""
+    var dark: Boolean = false
+}
+
+@InvokeArg
 class ShareHandlerArgs {
     lateinit var handler: Channel
 }
@@ -231,6 +238,47 @@ class NodeTalkPlugin(private val activity: Activity) : Plugin(activity) {
         } catch (e: Exception) {
             invoke.reject(e.message ?: "copy failed")
         }
+    }
+
+    // ---------------------------------------------- mobile layout (T-1106)
+
+    /** The name people gave this phone, else its model. */
+    @Command
+    fun deviceName(invoke: Invoke) {
+        // Vendors may guard the setting; the model always works.
+        val named = try {
+            Settings.Global.getString(activity.contentResolver, Settings.Global.DEVICE_NAME)
+        } catch (e: Exception) {
+            null
+        }
+        val name = named?.takeIf { it.isNotBlank() }
+            ?: listOf(Build.MANUFACTURER.replaceFirstChar { it.uppercase() }, Build.MODEL)
+                .distinct().joinToString(" ")
+        val result = JSObject()
+        result.put("name", name.trim())
+        invoke.resolve(result)
+    }
+
+    /** Colors the strips behind the status and navigation bars like the UI. */
+    @Command
+    fun setBars(invoke: Invoke) {
+        val args = invoke.parseArgs(BarsArgs::class.java)
+        activity.runOnUiThread {
+            try {
+                if (args.color.isNotEmpty()) {
+                    activity.findViewById<android.view.View>(android.R.id.content)
+                        .setBackgroundColor(android.graphics.Color.parseColor(args.color))
+                }
+                val window = activity.window
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !args.dark
+                    isAppearanceLightNavigationBars = !args.dark
+                }
+            } catch (e: Exception) {
+                // A malformed color keeps the theme default.
+            }
+        }
+        invoke.resolve()
     }
 
     // ------------------------------------------------------- share (T-1105)

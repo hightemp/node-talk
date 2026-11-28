@@ -7,10 +7,15 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.webkit.WebView
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,13 +23,52 @@ class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
   }
 
-  /** wry puts the WebView in place; an outdated one gets our screen (T-1109). */
+  /** Back goes to the UI (T-1106), which handles it ourselves below. */
+  override val handleBackNavigation: Boolean = false
+
+  /**
+   * wry puts the WebView in place. An outdated one gets our screen
+   * (T-1109); a supported one goes into a frame padded by the system bars,
+   * the display cutout and the keyboard (T-1106), so the UI never sits
+   * under them and shrinks while typing.
+   */
   override fun setContentView(view: View?) {
-    if (view is WebView && !WebViewCheck.supported(version)) {
+    if (view !is WebView) {
+      super.setContentView(view)
+      return
+    }
+    if (!WebViewCheck.supported(version)) {
       super.setContentView(outdatedScreen())
       return
     }
-    super.setContentView(view)
+    (view.parent as? ViewGroup)?.removeView(view)
+    val frame = FrameLayout(this)
+    frame.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
+    ViewCompat.setOnApplyWindowInsetsListener(frame) { v, insets ->
+      val i = insets.getInsets(
+        WindowInsetsCompat.Type.systemBars() or
+          WindowInsetsCompat.Type.displayCutout() or
+          WindowInsetsCompat.Type.ime()
+      )
+      v.setPadding(i.left, i.top, i.right, i.bottom)
+      WindowInsetsCompat.CONSUMED
+    }
+    super.setContentView(frame)
+  }
+
+  /**
+   * The back button or gesture first closes what the UI has open (dialog,
+   * panel, chat); on the main screen the app goes to the background
+   * instead of closing, so the core keeps running.
+   */
+  override fun onWebViewCreate(webView: WebView) {
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        webView.evaluateJavascript("window.nodetalkBack ? window.nodetalkBack() : false") {
+          if (it != "true") moveTaskToBack(true)
+        }
+      }
+    })
   }
 
   private fun outdatedScreen(): View {
@@ -73,6 +117,10 @@ class MainActivity : TauriActivity() {
         // Neither a store nor a browser: the text already says what to do.
       }
     }
+  }
+
+  private companion object {
+    const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
   }
 
   private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

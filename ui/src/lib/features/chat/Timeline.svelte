@@ -96,6 +96,11 @@
 	let info = $state<Message | null>(null);
 	/** Message whose reaction picker is open (T-907). */
 	let reacting = $state<Message | null>(null);
+	/** Text shown for selecting by finger (T-1106): touch has no drag-select in bubbles. */
+	let selectingText = $state<Message | null>(null);
+	const touchOnly =
+		typeof matchMedia === 'function' &&
+		matchMedia('(hover: none) and (pointer: coarse)').matches;
 	const pickerEmoji = [
 		...QUICK_REACTIONS,
 		...QUICK_EMOJI.filter((e) => !QUICK_REACTIONS.includes(e))
@@ -399,6 +404,13 @@
 					onSelect: () => void copyText(link)
 				});
 		}
+		if (touchOnly && m.deleted_at === null && m.kind === 'text')
+			items.push({
+				id: 'select-text',
+				label: t('chat.select_text'),
+				icon: 'edit',
+				onSelect: () => (selectingText = m)
+			});
 		if (m.deleted_at === null)
 			items.push({
 				id: 'select',
@@ -530,6 +542,9 @@
 						? (emoji: string, add: boolean) => react(r.message, emoji, add)
 						: undefined}
 					onquote={() => r.message.reply_to && onjump?.(r.message.reply_to)}
+					onswipe={onreply && r.message.deleted_at === null
+						? () => onreply(r.message)
+						: undefined}
 				/>
 			{/if}
 		{/snippet}
@@ -564,6 +579,16 @@
 		</button>
 	{/if}
 </div>
+
+<Dialog
+	open={selectingText !== null}
+	title={t('chat.select_text')}
+	onclose={() => (selectingText = null)}
+>
+	{#if selectingText}
+		<p class="select-text selectable" dir="auto">{plainText(selectingText)}</p>
+	{/if}
+</Dialog>
 
 <Dialog open={reacting !== null} title={t('chat.react_title')} onclose={() => (reacting = null)}>
 	<div class="picker" role="group" aria-label={t('chat.react_title')}>
@@ -751,5 +776,13 @@
 		font-family: var(--font-mono);
 		font-size: var(--text-sm);
 		overflow-wrap: anywhere;
+	}
+	.select-text {
+		max-block-size: 60vh;
+		margin: 0;
+		overflow-y: auto;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		-webkit-touch-callout: default;
 	}
 </style>

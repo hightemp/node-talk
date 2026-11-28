@@ -151,9 +151,10 @@ async fn two_instances_trust_each_other_chat_and_share_a_file() {
 async fn identity_and_settings_survive_a_restart() {
     let root = support::TempDir::new("nt-api-restart");
     let first = NodeTalk::start(config(root.path())).await.unwrap();
-    let id = first.identity().clone();
+    let id = first.identity();
     assert_eq!(id.safety_code.split(' ').count(), 12);
     first.set_display_name("Desk 42").await.unwrap();
+    assert_eq!(first.identity().nick, "Desk 42", "a rename shows at once");
     first
         .set_setting(settings::PEER_TIMEOUT_SECS.name, "45")
         .await

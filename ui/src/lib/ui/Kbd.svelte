@@ -21,4 +21,10 @@
 		line-height: 1.6;
 		white-space: nowrap;
 	}
+	/* Touch-only devices have no keyboard to press it on (T-1106). */
+	@media (hover: none) and (pointer: coarse) {
+		kbd {
+			display: none;
+		}
+	}
 </style>

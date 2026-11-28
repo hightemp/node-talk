@@ -32,8 +32,13 @@ describe('app shell', () => {
 		await app.start();
 		await render(Page);
 		await expect.element(page.getByRole('button', { name: /^Alice/ })).toBeVisible();
+		await expect
+			.element(page.getByRole('navigation', { name: 'Main navigation' }))
+			.toBeVisible();
 		await page.getByRole('button', { name: /^Alice/ }).click();
 		expect(page.getByRole('complementary').query()).toBeNull();
+		// T-1106: an open chat takes the whole screen, no bottom navigation.
+		expect(page.getByRole('navigation', { name: 'Main navigation' }).query()).toBeNull();
 		await page.getByRole('button', { name: 'Back' }).click();
 		await expect.element(page.getByRole('complementary')).toBeVisible();
 		app.stop();

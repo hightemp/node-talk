@@ -490,6 +490,7 @@
 	"chat.copy_link": "Copy link",
 	"chat.copy_path": "Copy path",
 	"chat.select": "Select",
+	"chat.select_text": "Select text",
 	"chat.selection_bar": "Selected messages",
 	"chat.selected": {
 		"one": "{count} message selected",

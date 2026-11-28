@@ -13,6 +13,7 @@
 	import { renderMarkdown } from './markdown.ts';
 	import { highlightCode } from './highlight-code.ts';
 	import { copyText } from '#lib/shell/clipboard.ts';
+	import { SWIPE_REPLY, SwipeTracker } from './swipe.ts';
 
 	interface Props {
 		message: Message;
@@ -47,6 +48,8 @@
 		/** Thumbnails and the image viewer for file cards (T-909). */
 		loadThumb?: (id: string) => Promise<string | null>;
 		onview?: (transfer: Transfer) => void;
+		/** Swiping the message left with a finger answers it (T-1106). */
+		onswipe?: () => void;
 	}
 
 	let {
@@ -70,8 +73,35 @@
 		nameOf = (a: string) => a,
 		markdown = false,
 		loadThumb,
-		onview
+		onview,
+		onswipe
 	}: Props = $props();
+
+	const swipe = new SwipeTracker();
+	let swiping = false;
+	let offset = $state(0);
+
+	function onpointerdown(e: PointerEvent): void {
+		if (e.pointerType !== 'touch' || !onswipe || selecting) return;
+		swiping = true;
+		swipe.start(e.clientX, e.clientY);
+	}
+
+	function onpointermove(e: PointerEvent): void {
+		if (!swiping) return;
+		const next = swipe.move(e.clientX, e.clientY);
+		if (next === null) {
+			swiping = false;
+			offset = 0;
+		} else offset = next;
+	}
+
+	function onpointerup(): void {
+		if (!swiping) return;
+		swiping = false;
+		offset = 0;
+		if (swipe.end()) onswipe?.();
+	}
 
 	const html = $derived(
 		markdown && message.kind === 'text'
@@ -127,7 +157,21 @@
 		class:selected
 		data-msg-id={message.id}
 		{onclick}
+		{onpointerdown}
+		{onpointermove}
+		{onpointerup}
+		onpointercancel={onpointerup}
+		style:--swipe="{offset}px"
 	>
+		{#if offset < 0}
+			<span
+				class="swipe-hint"
+				style:opacity={Math.min(1, -offset / SWIPE_REPLY)}
+				aria-hidden="true"
+			>
+				<Icon name="reply" />
+			</span>
+		{/if}
 		{#if style === 'list' && first}
 			<div class="meta">
 				<span class="author">{author}</span>
@@ -206,12 +250,37 @@
 
 <style>
 	.msg {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
 		padding-inline: var(--space-4);
 		padding-block-start: 2px;
 		user-select: none;
+	}
+	.bubble,
+	.reactions {
+		transform: translateX(var(--swipe, 0));
+	}
+	.swipe-hint {
+		position: absolute;
+		inset-block-start: 50%;
+		inset-inline-end: var(--space-2);
+		transform: translateY(-50%);
+		color: var(--accent);
+	}
+	/* Touch (T-1106): horizontal drags reach the swipe handler, and a long
+	   press opens the menu instead of selecting a word; "Select text" in the
+	   menu shows the text to select it. */
+	@media (hover: none) and (pointer: coarse) {
+		.msg {
+			touch-action: pan-y;
+			-webkit-touch-callout: none;
+		}
+		.msg .body {
+			user-select: none;
+			-webkit-user-select: none;
+		}
 	}
 	.msg.first {
 		padding-block-start: var(--space-2);

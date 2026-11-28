@@ -35,6 +35,48 @@
 		panel = null
 	}: Props = $props();
 
+	/** Below this width the view buttons move into the menu (T-1106). */
+	const COMPACT_BELOW = 480;
+	let width = $state(Infinity);
+	const compact = $derived(width < COMPACT_BELOW);
+	const items = $derived<MenuEntry[]>(
+		compact
+			? [
+					...(onsearch
+						? [
+								{
+									id: 'search',
+									label: t('chat.search'),
+									icon: 'search' as const,
+									onSelect: onsearch
+								}
+							]
+						: []),
+					...(onfiles
+						? [
+								{
+									id: 'files',
+									label: t('chat.peer_files'),
+									icon: 'folder' as const,
+									onSelect: onfiles
+								}
+							]
+						: []),
+					...(oninfo
+						? [
+								{
+									id: 'info',
+									label: t('chat.peer_info'),
+									icon: 'info' as const,
+									onSelect: oninfo
+								}
+							]
+						: []),
+					{ separator: true as const },
+					...menu
+				]
+			: menu
+	);
 	const name = $derived(peer.display_name || peer.nickname);
 	const encrypted = $derived(isEncrypted(peer));
 	const status = $derived(
@@ -48,7 +90,7 @@
 	);
 </script>
 
-<header class="chat-header">
+<header class="chat-header" class:compact bind:clientWidth={width}>
 	{#if onback}<IconButton icon="back" label={t('nav.back')} onclick={onback} />{/if}
 	<Avatar id={peer.id} {name} online={peer.online} />
 	<div class="who">
@@ -68,8 +110,10 @@
 			</button>
 		{/snippet}
 	</Tooltip>
-	{#if onsearch}<IconButton icon="search" label={t('chat.search')} onclick={onsearch} />{/if}
-	{#if onfiles}
+	{#if onsearch && !compact}
+		<IconButton icon="search" label={t('chat.search')} onclick={onsearch} />
+	{/if}
+	{#if onfiles && !compact}
 		<IconButton
 			icon="folder"
 			label={t('chat.peer_files')}
@@ -77,7 +121,7 @@
 			onclick={onfiles}
 		/>
 	{/if}
-	{#if oninfo}
+	{#if oninfo && !compact}
 		<IconButton
 			icon="info"
 			label={t('chat.peer_info')}
@@ -85,7 +129,7 @@
 			onclick={oninfo}
 		/>
 	{/if}
-	<Menu items={menu} label={t('peers.more', { name })}>
+	<Menu {items} label={t('peers.more', { name })}>
 		{#snippet trigger(props)}
 			<IconButton {...props} icon="more" label={t('peers.more', { name })} />
 		{/snippet}
@@ -101,6 +145,10 @@
 		padding: var(--space-2) var(--space-4);
 		border-block-end: 1px solid var(--border);
 		background: var(--surface-1);
+	}
+	.chat-header.compact {
+		gap: var(--space-2);
+		padding-inline: var(--space-2);
 	}
 	.who {
 		flex: 1;

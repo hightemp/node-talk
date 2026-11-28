@@ -192,6 +192,24 @@ impl<R: Runtime> NodeTalkAndroid<R> {
         Ok(self.call::<SharedContent>("takeShare")?.sanitized())
     }
 
+    /// The device name from Android settings, else the model (T-1106).
+    pub fn device_name(&self) -> Result<String> {
+        #[derive(Deserialize)]
+        struct Name {
+            name: String,
+        }
+        Ok(self.call::<Name>("deviceName")?.name)
+    }
+
+    /// Colors the system bar strips like the UI background (T-1106).
+    pub fn set_bars(&self, color: &str, dark: bool) -> Result<()> {
+        self.handle.run_mobile_plugin::<serde_json::Value>(
+            "setBars",
+            serde_json::json!({ "color": color, "dark": dark }),
+        )?;
+        Ok(())
+    }
+
     /// Calls `f` whenever something is shared, at once if a share waits.
     pub fn on_share(&self, f: impl Fn() + Send + Sync + 'static) -> Result<()> {
         #[derive(Serialize)]
@@ -267,6 +285,16 @@ impl<R: Runtime> NodeTalkAndroid<R> {
         Err(Error::Other(format!(
             "content URIs exist on Android only: {uri}"
         )))
+    }
+
+    /// Desktop names come from the host name in the core.
+    pub fn device_name(&self) -> Result<String> {
+        Err(Error::Other("not on Android".into()))
+    }
+
+    /// Desktop windows draw their own frame.
+    pub fn set_bars(&self, _color: &str, _dark: bool) -> Result<()> {
+        Ok(())
     }
 
     /// Desktop has no share sheet; files arrive by drag and drop.
@@ -396,6 +424,8 @@ mod tests {
         };
         assert_eq!(bridge.take_share().unwrap(), None);
         assert!(bridge.on_share(|| {}).is_ok());
+        assert!(bridge.device_name().is_err(), "the core names desktops");
+        assert!(bridge.set_bars("#ffffff", false).is_ok());
     }
 
     fn from_json<T: serde::de::DeserializeOwned>(s: &str) -> T {

@@ -776,7 +776,7 @@ T-301 is done.
   dialog. Verified on a Galaxy A16 (Android 15): a link with a title
   shared as one message, and an image shared from My Files arrived with
   the same SHA-256._
-- [ ] **T-1106 Mobile layout** _(deps: T-710)_ — "list → chat" stack,
+- [x] **T-1106 Mobile layout** _(deps: T-710)_ — "list → chat" stack,
   bottom navigation, back gesture/button, safe-area insets, keyboard
   handling (`visualViewport`), larger touch targets, long-press instead
   of context menu, swipe to reply. From T-816: the long-press message
@@ -792,6 +792,31 @@ T-301 is done.
   reports `window_ready`, so the window waits for the timeout. Discovery,
   the encrypted session, chat both ways and the service notification
   ("1 peer online") already work over Wi-Fi with a desktop peer._
+  _Done: MainActivity puts the WebView in a frame padded by the system
+  bars, the display cutout and the keyboard (`adjustResize`), so nothing
+  sits under the bars and the layout shrinks while typing; the strips
+  behind the bars take the theme background (`ui.window_bg`, light or
+  dark icons). Back (button or gesture) goes to `window.nodetalkBack()`:
+  it closes an open dialog or menu, then the panel, the chat, the
+  section, and on the main screen the app moves to the background
+  instead of closing. An open chat hides the bottom navigation. The
+  shell and content grids are `minmax(0, 1fr)` (a long titlebar had
+  widened the page past the screen); below 480 px the chat header moves
+  search, files and info into its menu. Touch-only screens get 44 px
+  controls, a 48 px titlebar and no shortcut hints. Long press opens the
+  message menu (bits-ui, 700 ms) as a floating menu rather than a bottom
+  sheet; on touch the bubble text is not selectable directly, and the
+  new "Select text" item shows the text in a dialog to select. Swiping a
+  message left answers it. The default name on Android is the device
+  name (Settings.Global.DEVICE_NAME, else the model), also replacing the
+  old "user" fallback saved by earlier builds; `identity()` now follows
+  renames (it returned the start-up nick). `window_ready`: not
+  reproduced, no "did not report" warning in the phone's logs over a
+  day of launches. Verified on the Galaxy A16: insets, keyboard, back
+  through keyboard → chat → list → background, long press, "Select
+  text", swipe to reply, device name seen by a desktop peer, no
+  horizontal overflow at 360-412 px (also checked in Playwright). Not
+  checked: a dark theme's bar icons on the phone._
 - [ ] **T-1107 Android notifications** _(deps: T-607, T-1103)_ —
   channels (messages, files, service), "Reply" (inline reply) and "Mark
   read" actions, grouping by peer.

@@ -17,6 +17,7 @@
 	import Splitter from './Splitter.svelte';
 	import ResizeHandles from './ResizeHandles.svelte';
 	import { nav } from './nav.svelte.ts';
+	import { installBack } from './back.ts';
 	import { shortcuts } from './shortcuts.ts';
 	import { applyZoom } from './index.ts';
 	import { currentTheme } from '#lib/theme/index.ts';
@@ -121,6 +122,7 @@
 
 	onMount(() => {
 		const offKeys = shortcuts.install(window);
+		const offBack = installBack(nav);
 		const offBind = bindShortcuts(shortcuts, commandList);
 		// Folder permissions and interfaces change while the app runs.
 		const refreshHealth = () => void app.health.load();
@@ -144,6 +146,7 @@
 			window.removeEventListener('focus', refreshHealth);
 			offBind();
 			offKeys();
+			offBack();
 		};
 	});
 
@@ -253,7 +256,8 @@
 			</main>
 		{/if}
 	</div>
-	{#if mode === 'narrow'}
+	{#if mode === 'narrow' && !(nav.section === 'chats' && nav.peerId)}
+		<!-- An open chat takes the screen; Back returns to the list (T-1106). -->
 		<Rail {nav} unread={app.peers.totalUnread} {me} bottom />
 	{/if}
 	<Palette
@@ -287,6 +291,8 @@
 	.shell {
 		display: grid;
 		grid-template-rows: auto auto 1fr auto;
+		/* Never wider than the screen: a long titlebar shrinks instead (T-1106). */
+		grid-template-columns: minmax(0, 1fr);
 		block-size: 100vh;
 		background: var(--bg);
 	}
@@ -309,6 +315,7 @@
 		position: relative;
 		display: grid;
 		flex: 1;
+		grid-template-columns: minmax(0, 1fr);
 		place-items: center;
 		min-inline-size: 0;
 	}

@@ -60,6 +60,15 @@
 	--text: #e8eaed;
 }
 
+/* Fingers need bigger targets than a mouse (T-1106): 44px controls and a
+   taller titlebar on touch-only screens, whatever the density. */
+@media (hover: none) and (pointer: coarse) {
+	:root {
+		--control-h: calc(44px * var(--scale, 1));
+		--titlebar-h: calc(48px * var(--scale, 1));
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	:root {
 		--dur-fast: 0ms;

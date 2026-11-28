@@ -35,7 +35,7 @@ pub fn app_info() -> AppInfo {
 #[tauri::command]
 #[specta::specta]
 pub fn identity(state: State<'_, AppState>) -> IdentityInfo {
-    state.node.identity().clone()
+    state.node.identity()
 }
 
 #[tauri::command]
@@ -52,8 +52,18 @@ pub async fn get_setting(state: State<'_, AppState>, key: String) -> Result<Opti
 
 #[tauri::command]
 #[specta::specta]
-pub async fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Result<()> {
-    state.node.set_setting(&key, &value).await
+pub async fn set_setting(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+    key: String,
+    value: String,
+) -> Result<()> {
+    state.node.set_setting(&key, &value).await?;
+    // The theme background also colors Android's system bars (T-1106).
+    if key == nodetalk_core::store::settings::UI_WINDOW_BG.name {
+        crate::mobile::apply_bars(&app, &value);
+    }
+    Ok(())
 }
 
 // ------------------------------------------------------------------ peers

@@ -514,6 +514,7 @@
 	"chat.copy_link": "Скопировать ссылку",
 	"chat.copy_path": "Скопировать путь",
 	"chat.select": "Выбрать",
+	"chat.select_text": "Выделить текст",
 	"chat.selection_bar": "Выбранные сообщения",
 	"chat.selected": {
 		"one": "Выбрано {count} сообщение",

@@ -433,8 +433,12 @@ impl NodeTalk {
         Ok(node)
     }
 
-    pub fn identity(&self) -> &IdentityInfo {
-        &self.identity
+    /// Who we are; the nickname follows renames (`set_display_name`).
+    pub fn identity(&self) -> IdentityInfo {
+        IdentityInfo {
+            nick: self.hello.borrow().nick.clone(),
+            ..self.identity.clone()
+        }
     }
 
     pub fn tcp_port(&self) -> u16 {
