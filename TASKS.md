@@ -734,10 +734,11 @@ T-301 is done.
   → "Keep running in the background" (Android) starts or stops it at
   once. Checked on the Android 15 emulator: the service is foreground
   with type `remoteMessaging`, the notification shows, and the process
-  survives going home plus `am kill`. **Not yet verified on Android
-  8/12/14** (needs those system images), and the peer count in the
-  notification was only checked by unit test (no peer reachable from the
-  emulator). Seen for T-1106: on mobile the UI never reports
+  survives going home plus `am kill`; the same on Android 8.0, 12 and 14
+  emulators and on a real Galaxy A16 (Android 15), where the notification
+  read "1 peer online" with a desktop peer on the same Wi-Fi. The service
+  is not sticky: a copy restarted by the system would have no core
+  behind it, so it stops instead. Seen for T-1106: on mobile the UI never reports
   `window_ready`, so the window is shown after the timeout._
 - [ ] **T-1104 Files on Android** _(deps: T-1102, T-510)_ — save to
   `Download/NodeTalk` via MediaStore and to a SAF-picked folder; send
@@ -763,6 +764,13 @@ T-301 is done.
 - [ ] **T-1107 Android notifications** _(deps: T-607, T-1103)_ —
   channels (messages, files, service), "Reply" (inline reply) and "Mark
   read" actions, grouping by peer.
+- [ ] **T-1109 Minimum WebView** _(deps: T-1101)_ — the UI is built for
+  current engines: the Android 8.0 image's WebView (Chrome 69) shows a
+  blank screen, Chrome 91 (Android 12 image) works. Pick the minimum
+  (syntax needs about Chrome 80; `color-mix()` in the styles needs 111),
+  check it before the UI loads and, if the WebView is older, show a
+  native screen asking to update "Android System WebView" with a link to
+  the store; document it in the PRD.
 - [ ] **T-1108 Android smoke in CI** _(deps: T-1101, T-513)_ — emulator,
   launch, discovery against `nodetalk-cli` on the host, message
   exchange.

@@ -20,8 +20,15 @@ class NodeTalkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val title = intent?.getStringExtra(EXTRA_TITLE) ?: lastTitle
-        val text = intent?.getStringExtra(EXTRA_TEXT) ?: lastText
+        // The core starts with the activity, not with this service: a
+        // service brought back on its own would claim to run while nothing
+        // does. Never ask for a restart; stop when started without us.
+        if (intent == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val title = intent.getStringExtra(EXTRA_TITLE) ?: lastTitle
+        val text = intent.getStringExtra(EXTRA_TEXT) ?: lastText
         lastTitle = title
         lastText = text
         val notification = build(this, title, text)
@@ -34,8 +41,7 @@ class NodeTalkService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        // Restarted by the system after it was killed for memory.
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     companion object {
