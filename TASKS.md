@@ -795,13 +795,24 @@ T-301 is done.
 - [ ] **T-1107 Android notifications** _(deps: T-607, T-1103)_ —
   channels (messages, files, service), "Reply" (inline reply) and "Mark
   read" actions, grouping by peer.
-- [ ] **T-1109 Minimum WebView** _(deps: T-1101)_ — the UI is built for
+- [x] **T-1109 Minimum WebView** _(deps: T-1101)_ — the UI is built for
   current engines: the Android 8.0 image's WebView (Chrome 69) shows a
   blank screen, Chrome 91 (Android 12 image) works. Pick the minimum
   (syntax needs about Chrome 80; `color-mix()` in the styles needs 111),
   check it before the UI loads and, if the WebView is older, show a
   native screen asking to update "Android System WebView" with a link to
   the store; document it in the PRD.
+  _Minimum: Chromium 111. Chrome 80 was considered and rejected: beyond
+  our five `color-mix()` calls, Svelte 5 emits scoped `:where()`
+  selectors (88+), flex `gap` is used in about 140 places (84+), and
+  logical shorthands and `translate`/`scale` need 87/104, so an 80
+  build would lose whole rules. The UI build targets `chrome111`.
+  `MainActivity` replaces the WebView with a native screen (title, text
+  with both versions, "Update" opening the WebView's store page, falling
+  back to the web page) when its major version is below 111; unknown
+  versions are let through. Kotlin unit tests (`make android-unit`, CI).
+  Verified on emulators: Android 12 (WebView 91) shows the screen and
+  "Update" opens the store page in the browser, Android 15 loads the UI._
 - [ ] **T-1108 Android smoke in CI** _(deps: T-1101, T-513)_ — emulator,
   launch, discovery against `nodetalk-cli` on the host, message
   exchange.

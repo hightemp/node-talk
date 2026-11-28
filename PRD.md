@@ -82,7 +82,13 @@ air-gapped sites, classrooms.
 | Windows  | Windows 10 1809+ | x64, arm64 | WebView2 (Evergreen) |
 | macOS    | macOS 11 Big Sur+ | universal (x64 + arm64) | WKWebView |
 | Linux    | glibc 2.35+, WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+, Fedora 38+) | x86_64, aarch64 | WebKitGTK |
-| Android  | Android 8.0 (API 26)+, target = current API | arm64-v8a, armeabi-v7a, x86_64 | Android System WebView |
+| Android  | Android 8.0 (API 26)+, target = current API | arm64-v8a, armeabi-v7a, x86_64 | Android System WebView 111+ |
+
+The UI is built for Chromium 111 and newer (`color-mix()`; Svelte's
+scoped `:where()` selectors and flex `gap` already need 88+). Android
+System WebView updates through the Play Store independently of Android;
+when the installed one is older, the app shows a native screen asking
+to update it, with a link to its store page, instead of a blank window.
 
 Both X11 and Wayland are supported. Features a platform lacks (tray on
 some Wayland desktops, icon badges) are disabled automatically, without

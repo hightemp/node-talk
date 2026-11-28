@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webview_outdated_title">Обновите Android System WebView</string>
+    <string name="webview_outdated_text">NodeTalk нужен Android System WebView версии %2$d или новее. На этом устройстве версия %1$s.</string>
+    <string name="webview_outdated_update">Обновить</string>
+</resources>

@@ -85,7 +85,13 @@
 | Windows   | Windows 10 1809+                          | x64, arm64               | WebView2 (Evergreen) |
 | macOS     | macOS 11 Big Sur+                         | universal (x64 + arm64)  | WKWebView           |
 | Linux     | glibc 2.35+, WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+, Fedora 38+) | x86_64, aarch64 | WebKitGTK |
-| Android   | Android 8.0 (API 26)+, target — актуальный API | arm64-v8a, armeabi-v7a, x86_64 | Android System WebView |
+| Android   | Android 8.0 (API 26)+, target — актуальный API | arm64-v8a, armeabi-v7a, x86_64 | Android System WebView 111+ |
+
+UI собирается под Chromium 111 и новее (`color-mix()`; scoped-селекторы
+Svelte `:where()` и `gap` во flex и так требуют 88+). Android System
+WebView обновляется через Play Store независимо от Android; если
+установленный старше, приложение показывает нативный экран с просьбой
+обновить его и ссылкой на страницу в магазине вместо пустого окна.
 
 Поддерживаются и X11, и Wayland. Возможности, которых на платформе нет
 (трей на части Wayland-окружений, бейдж на иконке), отключаются

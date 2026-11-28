@@ -17,6 +17,11 @@ export default defineConfig({
 		// Icons are compiled into Svelte components at build time (offline, tree-shaken).
 		Icons({ compiler: 'svelte' })
 	],
+	// T-1109: the oldest engine supported is Chromium 111 (Android System
+	// WebView 111): `color-mix()`, and Svelte's scoped `:where()` selectors
+	// and flex `gap` rule out anything before 88. The Android app checks
+	// the WebView natively before loading the UI (MainActivity.kt).
+	build: { target: 'chrome111', cssTarget: 'chrome111' },
 	// Pre-bundle the Tauri plugins so a first browser test run does not
 	// trigger a mid-run dependency reload.
 	optimizeDeps: {

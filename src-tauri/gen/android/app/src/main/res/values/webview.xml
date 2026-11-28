@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- T-1109: shown instead of the UI when the WebView is too old. -->
+<resources>
+    <string name="webview_outdated_title">Update Android System WebView</string>
+    <string name="webview_outdated_text">NodeTalk needs Android System WebView %2$d or newer. This device has version %1$s.</string>
+    <string name="webview_outdated_update">Update</string>
+</resources>
