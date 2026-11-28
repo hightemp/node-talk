@@ -20,14 +20,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Pinned images: Qt 6.7.2 does not build with the GCC of newer
+        # Ubuntu images (duplicate IsFloatType_v<_Float16>) nor with
+        # Xcode 16+ (no AGL framework). The 0.1.x code is frozen.
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             qt_host: linux
             qt_arch: linux_gcc_64
           - os: windows-latest
             qt_host: windows
             qt_arch: win64_msvc2019_64
-          - os: macos-latest
+          - os: macos-14
             qt_host: mac
             qt_arch: clang_64
 
