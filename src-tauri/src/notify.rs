@@ -1,10 +1,14 @@
-//! Desktop notifications (T-607, FR-N3): which core events notify, with
-//! what text. `notice_for` is pure and unit-tested; delivery is thin.
+//! Notifications (T-607, FR-N3; Android: T-1107): which core events
+//! notify, with what text. `notice_for` and `android_notice` are pure and
+//! unit-tested; delivery is thin. Desktop uses tauri-plugin-notification,
+//! Android our plugin (channels, one conversation per peer, inline reply
+//! and "Mark read" that come back as [`NoticeAction`]s).
 
 use crate::i18n::tr;
 use nodetalk_core::CoreEvent;
 use nodetalk_core::model::{Direction, MessageKind, MessageStatus, TransferState};
 use nodetalk_core::peers::TrustReason;
+use tauri_plugin_nodetalk_android::{AndroidNotice, NoticeAction};
 
 /// Notification preferences and window state at the time of the event.
 #[derive(Debug, Clone, Default)]
@@ -16,12 +20,99 @@ pub struct NoticeContext {
     pub when_focused: bool,
 }
 
+/// What a notice is about: picks the Android channel and actions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeKind {
+    Message,
+    File,
+    Peer,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
+    pub kind: NoticeKind,
     pub title: String,
     pub body: String,
-    /// Peer the notice is about (mute check, future click-to-open).
+    /// Peer the notice is about (mute check, click-to-open).
     pub peer_id: Option<String>,
+    /// The message itself, for "Mark read" up to it.
+    pub msg_id: Option<String>,
+}
+
+/// The Android form of a notice, with translated labels.
+#[cfg_attr(desktop, allow(dead_code))]
+pub fn android_notice(notice: &Notice, trust_peer: &str, locale: &str) -> AndroidNotice {
+    let kind = match notice.kind {
+        NoticeKind::Message => "message",
+        NoticeKind::File => "file",
+        NoticeKind::Peer => "peer",
+    };
+    AndroidNotice {
+        kind: kind.into(),
+        // Trust prompts are not muted (no peer_id) but still group by peer.
+        peer_id: notice
+            .peer_id
+            .clone()
+            .unwrap_or_else(|| trust_peer.to_owned()),
+        title: notice.title.clone(),
+        body: notice.body.clone(),
+        msg_id: notice.msg_id.clone(),
+        hidden: tr(locale, "notify.new_message", &[]),
+        messages_channel: tr(locale, "notify.channel_messages", &[]),
+        files_channel: tr(locale, "notify.channel_files", &[]),
+        reply: tr(locale, "notify.reply", &[]),
+        reply_hint: tr(locale, "notify.reply_hint", &[]),
+        mark_read: tr(locale, "notify.mark_read", &[]),
+        you: tr(locale, "notify.you", &[]),
+    }
+}
+
+/// Ask the UI to open a chat (a notification was tapped).
+#[derive(Debug, Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
+pub struct OpenChat {
+    pub peer_id: String,
+}
+
+/// Carries out a notification action against the core.
+#[cfg_attr(desktop, allow(dead_code))]
+pub async fn run_action(
+    node: &nodetalk_core::api::NodeTalk,
+    action: &NoticeAction,
+) -> Result<(), nodetalk_core::api::ApiError> {
+    match action {
+        NoticeAction::Reply {
+            peer_id,
+            text,
+            msg_id,
+        } => {
+            node.send_text(peer_id, text).await?;
+            // Answering means it was read.
+            if let Some(m) = msg_id {
+                node.mark_read(peer_id, m).await?;
+            }
+        }
+        NoticeAction::Read {
+            peer_id,
+            msg_id: Some(m),
+        } => node.mark_read(peer_id, m).await?,
+        NoticeAction::Read { msg_id: None, .. } | NoticeAction::Open { .. } => {}
+    }
+    Ok(())
+}
+
+/// The peer whose conversation notification should go: their messages
+/// were read here or on another device of ours.
+#[cfg_attr(desktop, allow(dead_code))]
+pub fn read_peer(event: &CoreEvent) -> Option<&str> {
+    match event {
+        CoreEvent::MessageUpserted { message }
+            if message.direction == Direction::Incoming
+                && message.status == MessageStatus::Read =>
+        {
+            Some(&message.peer_id)
+        }
+        _ => None,
+    }
 }
 
 const PREVIEW_MAX: usize = 120;
@@ -55,6 +146,7 @@ pub fn notice_for(
                 && message.deleted_at.is_none() =>
         {
             Notice {
+                kind: NoticeKind::Message,
                 title: peer_name(&message.peer_id),
                 body: if ctx.preview {
                     preview(&message.body)
@@ -62,11 +154,14 @@ pub fn notice_for(
                     tr(locale, "notify.new_message", &[])
                 },
                 peer_id: Some(message.peer_id.clone()),
+                msg_id: Some(message.id.clone()),
             }
         }
         CoreEvent::TransferUpdated { transfer } if transfer.direction == Direction::Incoming => {
             match transfer.state {
                 TransferState::Pending => Notice {
+                    kind: NoticeKind::File,
+                    msg_id: None,
                     title: peer_name(&transfer.peer_id),
                     body: tr(
                         locale,
@@ -76,11 +171,15 @@ pub fn notice_for(
                     peer_id: Some(transfer.peer_id.clone()),
                 },
                 TransferState::Done => Notice {
+                    kind: NoticeKind::File,
+                    msg_id: None,
                     title: tr(locale, "notify.file_received", &[]),
                     body: transfer.file_name.clone(),
                     peer_id: Some(transfer.peer_id.clone()),
                 },
                 TransferState::Failed => Notice {
+                    kind: NoticeKind::File,
+                    msg_id: None,
                     title: tr(locale, "notify.file_failed", &[]),
                     body: transfer.file_name.clone(),
                     peer_id: Some(transfer.peer_id.clone()),
@@ -93,12 +192,16 @@ pub fn notice_for(
                 && transfer.state == TransferState::Failed =>
         {
             Notice {
+                kind: NoticeKind::File,
                 title: tr(locale, "notify.file_failed", &[]),
                 body: transfer.file_name.clone(),
                 peer_id: Some(transfer.peer_id.clone()),
+                msg_id: None,
             }
         }
         CoreEvent::TrustRequested { peer, reason } => Notice {
+            kind: NoticeKind::Peer,
+            msg_id: None,
             title: match reason {
                 TrustReason::New => tr(locale, "notify.new_peer", &[]),
                 TrustReason::KeyChanged => tr(locale, "notify.key_changed", &[]),
@@ -120,13 +223,24 @@ pub fn notice_for(
     }
 }
 
+/// A tap on a notification that arrived before the UI listened.
+static PENDING_OPEN: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The chat a notification tap asked for, once (UI start-up).
+#[tauri::command]
+#[specta::specta]
+pub fn take_open_chat() -> Option<String> {
+    PENDING_OPEN.lock().ok().and_then(|mut p| p.take())
+}
+
 #[cfg(not(test))]
-pub fn spawn(app: tauri::AppHandle, state: &crate::state::AppState) {
+pub fn spawn(app: tauri::AppHandle<crate::AppRuntime>, state: &crate::state::AppState) {
     use crate::state::AppState;
     use nodetalk_core::store::settings as keys;
     use tauri::Manager;
-    use tauri_plugin_notification::NotificationExt;
 
+    #[cfg(mobile)]
+    listen_actions(&app);
     let mut rx = state.node.subscribe();
     tauri::async_runtime::spawn(async move {
         loop {
@@ -135,6 +249,11 @@ pub fn spawn(app: tauri::AppHandle, state: &crate::state::AppState) {
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(_) => break,
             };
+            #[cfg(mobile)]
+            if let Some(peer) = read_peer(&event) {
+                use tauri_plugin_nodetalk_android::NodeTalkAndroidExt;
+                let _ = app.nodetalk_android().cancel_peer(peer);
+            }
             if !matches!(
                 event,
                 CoreEvent::MessageUpserted { .. }
@@ -156,15 +275,12 @@ pub fn spawn(app: tauri::AppHandle, state: &crate::state::AppState) {
                         .map_or(default, |v| v == "1")
                 }
             };
-            let window_focused = app.get_webview_window("main").is_some_and(|w| {
-                w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false)
-            });
             let ctx = NoticeContext {
                 enabled: flag(keys::NOTIFICATIONS_ENABLED.name, true).await,
                 dnd: flag(keys::NOTIFICATIONS_DND.name, false).await,
                 preview: flag(keys::NOTIFICATIONS_PREVIEW.name, true).await,
                 when_focused: flag(keys::NOTIFICATIONS_WHEN_FOCUSED.name, false).await,
-                window_focused,
+                window_focused: focused(&app),
             };
             let peers = state.node.peers().await.unwrap_or_default();
             let name = |id: &str| {
@@ -175,18 +291,96 @@ pub fn spawn(app: tauri::AppHandle, state: &crate::state::AppState) {
             };
             let muted = |id: &str| peers.iter().any(|p| p.peer.id == id && p.peer.muted);
             let loc = crate::i18n::locale(&state).await;
-            if let Some(notice) = notice_for(&event, &ctx, loc, name, muted)
-                && let Err(e) = app
-                    .notification()
-                    .builder()
-                    .title(notice.title)
-                    .body(notice.body)
-                    .show()
-            {
-                tracing::debug!(error = %e, "notification not shown");
+            if let Some(notice) = notice_for(&event, &ctx, loc, name, muted) {
+                let trust_peer = match &event {
+                    CoreEvent::TrustRequested { peer, .. } => peer.peer.id.as_str(),
+                    _ => "",
+                };
+                deliver(&app, &notice, trust_peer, loc);
             }
         }
     });
+}
+
+/// Whether the user is looking at the app right now.
+#[cfg(not(test))]
+fn focused(app: &tauri::AppHandle<crate::AppRuntime>) -> bool {
+    #[cfg(mobile)]
+    {
+        use tauri_plugin_nodetalk_android::NodeTalkAndroidExt;
+        app.nodetalk_android().app_foreground().unwrap_or(false)
+    }
+    #[cfg(desktop)]
+    {
+        use tauri::Manager;
+        app.get_webview_window("main")
+            .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
+    }
+}
+
+#[cfg(not(test))]
+fn deliver(
+    app: &tauri::AppHandle<crate::AppRuntime>,
+    notice: &Notice,
+    trust_peer: &str,
+    locale: &str,
+) {
+    #[cfg(mobile)]
+    let shown = {
+        use tauri_plugin_nodetalk_android::NodeTalkAndroidExt;
+        app.nodetalk_android()
+            .notify(&android_notice(notice, trust_peer, locale))
+            .map_err(|e| e.to_string())
+    };
+    #[cfg(desktop)]
+    let shown = {
+        use tauri_plugin_notification::NotificationExt;
+        let _ = (trust_peer, locale);
+        app.notification()
+            .builder()
+            .title(notice.title.clone())
+            .body(notice.body.clone())
+            .show()
+            .map_err(|e| e.to_string())
+    };
+    if let Err(e) = shown {
+        tracing::debug!(error = %e, "notification not shown");
+    }
+}
+
+/// Reply / Mark read / tap from Android notifications.
+#[cfg(all(mobile, not(test)))]
+fn listen_actions(app: &tauri::AppHandle<crate::AppRuntime>) {
+    use tauri::Manager;
+    use tauri_plugin_nodetalk_android::NodeTalkAndroidExt;
+    use tauri_specta::Event;
+    let handle = app.clone();
+    let result = app.nodetalk_android().on_notice_action(move |action| {
+        let handle = handle.clone();
+        tauri::async_runtime::spawn(async move {
+            if let NoticeAction::Open { peer_id } = &action {
+                if !peer_id.is_empty() {
+                    if let Ok(mut p) = PENDING_OPEN.lock() {
+                        *p = Some(peer_id.clone());
+                    }
+                    let _ = OpenChat {
+                        peer_id: peer_id.clone(),
+                    }
+                    .emit(&handle);
+                }
+                return;
+            }
+            let Some(state) = handle.try_state::<crate::state::AppState>() else {
+                return;
+            };
+            if let Err(e) = run_action(&state.node, &action).await {
+                tracing::warn!(error = %e, "notification action failed");
+            }
+        });
+    });
+    if let Err(e) = result {
+        tracing::warn!(error = %e, "notification actions unavailable");
+    }
 }
 
 #[cfg(test)]
@@ -300,6 +494,87 @@ mod tests {
             notice(&CoreEvent::MessageUpserted { message: m }, &on()).is_none(),
             "own messages"
         );
+    }
+
+    #[test]
+    fn android_notices_carry_kind_message_and_labels() {
+        let n = notice(&incoming("hi"), &on()).unwrap();
+        let a = android_notice(&n, "", "ru");
+        assert_eq!((a.kind.as_str(), a.peer_id.as_str()), ("message", "p"));
+        assert_eq!(a.msg_id, n.msg_id);
+        assert!(a.msg_id.is_some(), "Mark read needs the message");
+        assert_eq!(
+            (a.reply.as_str(), a.mark_read.as_str()),
+            ("Ответить", "Прочитано")
+        );
+        assert_eq!(a.hidden, "Новое сообщение");
+        let trust = Notice {
+            kind: NoticeKind::Peer,
+            title: "t".into(),
+            body: "b".into(),
+            peer_id: None,
+            msg_id: None,
+        };
+        let a = android_notice(&trust, "bob", "en");
+        assert_eq!((a.kind.as_str(), a.peer_id.as_str()), ("peer", "bob"));
+    }
+
+    #[test]
+    fn reading_a_peer_clears_its_notification() {
+        let read = |direction, status| CoreEvent::MessageUpserted {
+            message: Message {
+                peer_id: "p".into(),
+                direction,
+                status,
+                ..Message::default()
+            },
+        };
+        assert_eq!(
+            read_peer(&read(Direction::Incoming, MessageStatus::Read)),
+            Some("p")
+        );
+        assert_eq!(
+            read_peer(&read(Direction::Incoming, MessageStatus::Delivered)),
+            None
+        );
+        assert_eq!(
+            read_peer(&read(Direction::Outgoing, MessageStatus::Read)),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn notification_actions_reach_the_core() {
+        use nodetalk_core::CorePaths;
+        use nodetalk_core::api::{NodeTalk, NodeTalkConfig};
+        let dir = std::env::temp_dir().join(format!("nt-notify-{}", std::process::id()));
+        let node = NodeTalk::start(NodeTalkConfig {
+            listen: Some("127.0.0.1:0".parse().unwrap()),
+            lan_discovery: false,
+            ..NodeTalkConfig::new(CorePaths::new(dir.join("d"), dir.join("dl")))
+        })
+        .await
+        .unwrap();
+        let open = NoticeAction::Open {
+            peer_id: "p".into(),
+        };
+        assert!(run_action(&node, &open).await.is_ok(), "the UI opens chats");
+        let read = NoticeAction::Read {
+            peer_id: "p".into(),
+            msg_id: None,
+        };
+        assert!(run_action(&node, &read).await.is_ok());
+        let reply = NoticeAction::Reply {
+            peer_id: "stranger".into(),
+            text: "hi".into(),
+            msg_id: None,
+        };
+        assert!(
+            run_action(&node, &reply).await.is_err(),
+            "replies go through send_text and its trust check"
+        );
+        node.shutdown().await;
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -130,11 +130,14 @@ export const commands = {
 	setDnd: (on: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_dnd", { on }, options)),
 	/**  The pending share, if any; taking it clears it. */
 	takeShare: (options?: InvokeOptions) => typedError<IncomingShare_Serialize | null, ApiError>(__TAURI_INVOKE("take_share", undefined, options)),
+	/**  The chat a notification tap asked for, once (UI start-up). */
+	takeOpenChat: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_open_chat", undefined, options),
 };
 
 /** Events */
 export const events = {
 	coreEventPayload: makeEvent<CoreEventPayload_Serialize, CoreEventPayload_Deserialize>("core-event-payload"),
+	openChat: makeEvent<OpenChat, OpenChat>("open-chat"),
 	shareReceived: makeEvent<ShareReceived, ShareReceived>("share-received"),
 };
 
@@ -476,6 +479,11 @@ export type NetworkStatus_Serialize = {
 	 *  does not know (desktop). Filled in by the Android shell (T-1102).
 	 */
 	local_network: boolean | null,
+};
+
+/**  Ask the UI to open a chat (a notification was tapped). */
+export type OpenChat = {
+	peer_id: string,
 };
 
 export type Peer = Peer_Serialize | Peer_Deserialize;

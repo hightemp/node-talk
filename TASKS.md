@@ -821,9 +821,23 @@ T-301 is done.
   interfaces; the core and the diagnostics now list addresses once, and
   the notification plugin's `window.Notification` shim may read the
   permission state (it errored on every page load)._
-- [ ] **T-1107 Android notifications** _(deps: T-607, T-1103)_ —
+- [x] **T-1107 Android notifications** _(deps: T-607, T-1103)_ —
   channels (messages, files, service), "Reply" (inline reply) and "Mark
   read" actions, grouping by peer.
+  _Our plugin posts Android notifications (desktop keeps
+  tauri-plugin-notification): channels "Messages" (high) and "Files",
+  next to the service channel; one MessagingStyle conversation per peer
+  (last six lines) under a group summary; "Reply" (RemoteInput) and
+  "Mark read" go through a BroadcastReceiver and a Channel to Rust,
+  which sends the text and marks up to the notified message as read; an
+  inline reply shows in the conversation without a new sound. Tapping
+  opens that chat (`open-chat` event, `take_open_chat` for a cold
+  start). Reading a peer anywhere removes its notification; the lock
+  screen shows "New message" only. "When focused" uses the activity's
+  foreground state. Verified on the Galaxy A16 with the CLI peer's new
+  `--say`: notification with both actions, inline reply delivered, Mark
+  read reported to the sender, tap opens the chat, notification gone
+  after reading._
 - [x] **T-1109 Minimum WebView** _(deps: T-1101)_ — the UI is built for
   current engines: the Android 8.0 image's WebView (Chrome 69) shows a
   blank screen, Chrome 91 (Android 12 image) works. Pick the minimum

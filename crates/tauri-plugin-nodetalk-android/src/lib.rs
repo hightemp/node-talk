@@ -89,6 +89,50 @@ impl SharedContent {
     }
 }
 
+/// A notification as Android shows it (T-1107). Labels come translated.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AndroidNotice {
+    /// `"message"`, `"file"` or `"peer"` (trust request).
+    pub kind: String,
+    pub peer_id: String,
+    pub title: String,
+    pub body: String,
+    /// Newest message, so "Mark read" marks up to it.
+    pub msg_id: Option<String>,
+    /// Lock screen text instead of the content.
+    pub hidden: String,
+    pub messages_channel: String,
+    pub files_channel: String,
+    pub reply: String,
+    pub reply_hint: String,
+    pub mark_read: String,
+    pub you: String,
+}
+
+/// What the user did with a notification.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(
+    tag = "action",
+    rename_all = "lowercase",
+    rename_all_fields = "camelCase"
+)]
+pub enum NoticeAction {
+    /// Inline "Reply".
+    Reply {
+        peer_id: String,
+        text: String,
+        msg_id: Option<String>,
+    },
+    /// "Mark read".
+    Read {
+        peer_id: String,
+        msg_id: Option<String>,
+    },
+    /// Tapped: open this chat (empty: just the app).
+    Open { peer_id: String },
+}
+
 /// Text of the foreground service notification (T-1103).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ServiceNotice {
@@ -192,6 +236,48 @@ impl<R: Runtime> NodeTalkAndroid<R> {
         Ok(self.call::<SharedContent>("takeShare")?.sanitized())
     }
 
+    /// Shows (or updates) a notification (T-1107).
+    pub fn notify(&self, notice: &AndroidNotice) -> Result<()> {
+        self.handle
+            .run_mobile_plugin::<serde_json::Value>("notify", notice)?;
+        Ok(())
+    }
+
+    /// Removes a peer's conversation notification (read elsewhere).
+    pub fn cancel_peer(&self, peer_id: &str) -> Result<()> {
+        self.handle.run_mobile_plugin::<serde_json::Value>(
+            "cancelPeer",
+            serde_json::json!({ "peerId": peer_id }),
+        )?;
+        Ok(())
+    }
+
+    /// Whether the app is on screen now.
+    pub fn app_foreground(&self) -> Result<bool> {
+        #[derive(Deserialize)]
+        struct State {
+            foreground: bool,
+        }
+        Ok(self.call::<State>("appState")?.foreground)
+    }
+
+    /// Calls `f` for every notification action (reply, read, open).
+    pub fn on_notice_action(&self, f: impl Fn(NoticeAction) + Send + Sync + 'static) -> Result<()> {
+        #[derive(Serialize)]
+        struct Args {
+            handler: tauri::ipc::Channel<serde_json::Value>,
+        }
+        let handler = tauri::ipc::Channel::new(move |body: tauri::ipc::InvokeResponseBody| {
+            if let Ok(action) = body.deserialize::<NoticeAction>() {
+                f(action);
+            }
+            Ok(())
+        });
+        self.handle
+            .run_mobile_plugin::<serde_json::Value>("setNoticeHandler", Args { handler })?;
+        Ok(())
+    }
+
     /// The device name from Android settings, else the model (T-1106).
     pub fn device_name(&self) -> Result<String> {
         #[derive(Deserialize)]
@@ -285,6 +371,27 @@ impl<R: Runtime> NodeTalkAndroid<R> {
         Err(Error::Other(format!(
             "content URIs exist on Android only: {uri}"
         )))
+    }
+
+    /// Desktop notifications go through tauri-plugin-notification.
+    pub fn notify(&self, _notice: &AndroidNotice) -> Result<()> {
+        Err(Error::Other("not on Android".into()))
+    }
+
+    pub fn cancel_peer(&self, _peer_id: &str) -> Result<()> {
+        Ok(())
+    }
+
+    /// Desktop asks the window instead.
+    pub fn app_foreground(&self) -> Result<bool> {
+        Err(Error::Other("not on Android".into()))
+    }
+
+    pub fn on_notice_action(
+        &self,
+        _f: impl Fn(NoticeAction) + Send + Sync + 'static,
+    ) -> Result<()> {
+        Ok(())
     }
 
     /// Desktop names come from the host name in the core.
@@ -426,6 +533,41 @@ mod tests {
         assert!(bridge.on_share(|| {}).is_ok());
         assert!(bridge.device_name().is_err(), "the core names desktops");
         assert!(bridge.set_bars("#ffffff", false).is_ok());
+    }
+
+    #[test]
+    fn notice_actions_use_the_kotlin_shape() {
+        assert_eq!(
+            from_json::<NoticeAction>(r#"{"action":"reply","peerId":"p","text":"ok","msgId":"m"}"#),
+            NoticeAction::Reply {
+                peer_id: "p".into(),
+                text: "ok".into(),
+                msg_id: Some("m".into())
+            }
+        );
+        assert_eq!(
+            from_json::<NoticeAction>(r#"{"action":"read","peerId":"p"}"#),
+            NoticeAction::Read {
+                peer_id: "p".into(),
+                msg_id: None
+            }
+        );
+        assert_eq!(
+            from_json::<NoticeAction>(r#"{"action":"open","peerId":""}"#),
+            NoticeAction::Open {
+                peer_id: String::new()
+            }
+        );
+        let json = serde_json::to_value(AndroidNotice {
+            kind: "message".into(),
+            peer_id: "p".into(),
+            msg_id: Some("m".into()),
+            ..AndroidNotice::default()
+        })
+        .unwrap();
+        assert_eq!(json["peerId"], "p");
+        assert_eq!(json["msgId"], "m");
+        assert!(json.get("replyHint").is_some());
     }
 
     fn from_json<T: serde::de::DeserializeOwned>(s: &str) -> T {

@@ -2,7 +2,7 @@
 	import IdentityConflict from '#lib/features/health/IdentityConflict.svelte';
 	import { onMount } from 'svelte';
 	import type { PeerView } from '#lib/ipc/backend.ts';
-	import { call, commands } from '#lib/ipc/index.ts';
+	import { call, commands, events } from '#lib/ipc/index.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { app, isTauri } from '#lib/stores/app.ts';
 	import {
@@ -123,6 +123,19 @@
 	onMount(() => {
 		const offKeys = shortcuts.install(window);
 		const offBack = installBack(nav);
+		// A tapped Android notification opens its chat (T-1107), also one
+		// that started the app before this listener existed.
+		let offOpen: (() => void) | undefined;
+		if (isTauri()) {
+			void events.openChat
+				.listen((e) => nav.openChat(e.payload.peer_id))
+				.then((off) => (offOpen = off))
+				.catch(() => {});
+			void commands
+				.takeOpenChat()
+				.then((id) => id && nav.openChat(id))
+				.catch(() => {});
+		}
 		const offBind = bindShortcuts(shortcuts, commandList);
 		// Folder permissions and interfaces change while the app runs.
 		const refreshHealth = () => void app.health.load();
@@ -147,6 +160,7 @@
 			offBind();
 			offKeys();
 			offBack();
+			offOpen?.();
 		};
 	});
 

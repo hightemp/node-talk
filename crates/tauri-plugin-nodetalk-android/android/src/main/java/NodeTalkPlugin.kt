@@ -286,10 +286,63 @@ class NodeTalkPlugin(private val activity: Activity) : Plugin(activity) {
     override fun load(webView: WebView) {
         super.load(webView)
         receiveShare(activity.intent)
+        receiveOpen(activity.intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         receiveShare(intent)
+        receiveOpen(intent)
+    }
+
+    // ------------------------------------------------ notifications (T-1107)
+
+    @Volatile private var foreground = false
+    /** A notification tap that started the app before Rust listened. */
+    @Volatile private var pendingOpen: String? = null
+
+    override fun onResume() {
+        foreground = true
+    }
+
+    override fun onPause() {
+        foreground = false
+    }
+
+    private fun receiveOpen(intent: Intent?) {
+        val peer = intent?.getStringExtra(Notices.EXTRA_PEER) ?: return
+        intent.removeExtra(Notices.EXTRA_PEER)
+        if (Notices.handler != null) Notices.emit("open", peer) else pendingOpen = peer
+    }
+
+    @Command
+    fun setNoticeHandler(invoke: Invoke) {
+        val args = invoke.parseArgs(ShareHandlerArgs::class.java)
+        Notices.handler = args.handler
+        pendingOpen?.let { if (it.isNotEmpty()) Notices.emit("open", it) }
+        pendingOpen = null
+        invoke.resolve()
+    }
+
+    @Command
+    fun notify(invoke: Invoke) {
+        val args = invoke.parseArgs(NoticeArgs::class.java)
+        Notices.show(activity.applicationContext, args)
+        invoke.resolve()
+    }
+
+    @Command
+    fun cancelPeer(invoke: Invoke) {
+        val args = invoke.parseArgs(PeerArgs::class.java)
+        Notices.cancel(activity.applicationContext, args.peerId)
+        invoke.resolve()
+    }
+
+    /** Whether the app is on screen (notifications follow "when focused"). */
+    @Command
+    fun appState(invoke: Invoke) {
+        val result = JSObject()
+        result.put("foreground", foreground)
+        invoke.resolve(result)
     }
 
     private fun receiveShare(intent: Intent?) {

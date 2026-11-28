@@ -30,5 +30,7 @@
             android:name="org.nodetalk.android.NodeTalkService"
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
+        <!-- "Reply" / "Mark read" in notifications (T-1107). -->
+        <receiver android:name="org.nodetalk.android.NoticeReceiver" android:exported="false" />
     </application>
 </manifest>

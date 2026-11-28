@@ -96,8 +96,13 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::set_language,
             commands::set_dnd,
             share::take_share,
+            notify::take_open_chat,
         ])
-        .events(collect_events![CoreEventPayload, share::ShareReceived])
+        .events(collect_events![
+            CoreEventPayload,
+            share::ShareReceived,
+            notify::OpenChat
+        ])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps and file sizes stay far below 2^53.
         .dangerously_cast_bigints_to_number()

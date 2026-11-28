@@ -45,9 +45,12 @@ struct Args {
     /// Send these files to every trusted peer once it connects (repeatable).
     #[arg(long = "send")]
     send: Vec<PathBuf>,
+    /// Send these texts to every trusted peer once it connects (repeatable).
+    #[arg(long = "say")]
+    say: Vec<String>,
 }
 
-/// The peer to send `--send` files to, if this event makes one ready:
+/// The peer to send `--send` files and `--say` texts to, if this event makes one ready:
 /// connected, trusted and not served yet.
 fn ready_for_files(
     event: &CoreEvent,
@@ -172,10 +175,15 @@ async fn main() -> std::process::ExitCode {
                     if let Err(e) = result {
                         eprintln!("nodetalk-cli: {e}");
                     }
-                    if !args.send.is_empty()
+                    if !(args.send.is_empty() && args.say.is_empty())
                         && let Some(peer_id) = ready_for_files(&event, &served)
                     {
                         served.insert(peer_id.clone());
+                        for text in &args.say {
+                            if let Err(e) = node.send_text(&peer_id, text).await {
+                                eprintln!("nodetalk-cli: say: {e}");
+                            }
+                        }
                         for file in &args.send {
                             if let Err(e) = node.send_file(&peer_id, file).await {
                                 eprintln!("nodetalk-cli: send {}: {e}", file.display());
