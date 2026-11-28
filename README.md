@@ -68,6 +68,16 @@ make dev-sandbox  # app with a throwaway data dir, no LAN, no 0.1.x import (Linu
 make check        # lint + all tests, as in CI
 ```
 
+Android (min. 8.0, API 26) also needs the Android SDK, the NDK
+(`NDK_HOME`), JDK 17 and the Rust Android targets
+(`rustup target add aarch64-linux-android armv7-linux-androideabi
+i686-linux-android x86_64-linux-android`):
+
+```bash
+make android-dev  # run on a connected device or emulator
+make android-apk  # debug APK per ABI
+```
+
 ## Documentation
 
 | Document | Subject |

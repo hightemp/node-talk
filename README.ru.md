@@ -65,6 +65,16 @@ make dev-sandbox  # приложение с временной папкой да
 make check        # lint и все тесты, как в CI
 ```
 
+Для Android (от 8.0, API 26) нужны ещё Android SDK, NDK (`NDK_HOME`),
+JDK 17 и Rust-таргеты Android
+(`rustup target add aarch64-linux-android armv7-linux-androideabi
+i686-linux-android x86_64-linux-android`):
+
+```bash
+make android-dev  # запуск на подключённом устройстве или эмуляторе
+make android-apk  # debug APK для каждого ABI
+```
+
 ## Документация
 
 | Документ | Тема |

@@ -55,6 +55,7 @@
       "icons/icon.ico"
     ],
     "android": {
+      "minSdkVersion": 26,
       "debugApplicationIdSuffix": ".debug"
     },
     "category": "SocialNetworking",

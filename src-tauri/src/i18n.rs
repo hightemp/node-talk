@@ -113,6 +113,13 @@ pub fn tr(locale: &str, key: &str, params: &[(&str, String)]) -> String {
     })
 }
 
+/// UI locale from the saved preference (`i18n.language`).
+#[cfg(not(test))]
+pub async fn locale(state: &crate::state::AppState) -> &'static str {
+    let pref = state.node.setting("i18n.language").await.ok().flatten();
+    resolve(pref.as_deref(), system_locale().as_deref())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

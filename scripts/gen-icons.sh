@@ -29,6 +29,13 @@ sed -i.bak "s|<color name=\"ic_launcher_background\">#[0-9A-Fa-f]*</color>|<colo
     "$out/android/values/ic_launcher_background.xml"
 rm -f "$out/android/values/ic_launcher_background.xml.bak"
 
+# The Android project (T-1101) uses the same resources.
+res="$out/../gen/android/app/src/main/res"
+if [[ -d "$res" ]]; then
+    cp -r "$out"/android/mipmap-* "$res"/
+    cp "$out/android/values/ic_launcher_background.xml" "$res/values/"
+fi
+
 # Tray icons (Windows/Linux, colored) and the macOS template glyph.
 for state in normal unread dnd; do
     file="$src/tray.svg"

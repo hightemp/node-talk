@@ -120,7 +120,7 @@ pub fn notice_for(
     }
 }
 
-#[cfg(all(desktop, not(test)))]
+#[cfg(not(test))]
 pub fn spawn(app: tauri::AppHandle, state: &crate::state::AppState) {
     use crate::state::AppState;
     use nodetalk_core::store::settings as keys;
@@ -174,7 +174,7 @@ pub fn spawn(app: tauri::AppHandle, state: &crate::state::AppState) {
                     .map_or_else(|| "NodeTalk".to_owned(), |p| p.peer.shown_name().to_owned())
             };
             let muted = |id: &str| peers.iter().any(|p| p.peer.id == id && p.peer.muted);
-            let loc = crate::tray::locale(&state).await;
+            let loc = crate::i18n::locale(&state).await;
             if let Some(notice) = notice_for(&event, &ctx, loc, name, muted)
                 && let Err(e) = app
                     .notification()

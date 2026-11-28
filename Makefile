@@ -23,7 +23,7 @@ ARGS ?=
 
 .PHONY: help install dev dev-ui dev-sandbox build build-ui \
 	test test-rust test-ui test-scripts lint format check bench coverage \
-	bindings icons deny version-check cli legacy clean
+	bindings icons deny version-check cli legacy clean android-dev android-apk
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z0-9_-]+:.*## / { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -69,6 +69,12 @@ check: lint test ## Everything CI checks
 
 bench: ## Transfer throughput benchmark (NFR-4, release build)
 	cargo test --release -p nodetalk-core --test chunks -- --ignored --nocapture
+
+android-dev: ## Run on an Android device or emulator (needs the Android SDK/NDK)
+	$(PNPM) tauri android dev
+
+android-apk: ## Debug APKs per ABI, without Rust debug info (smaller to install)
+	$(NODE_ENV_SETUP) CARGO_PROFILE_DEV_DEBUG=0 pnpm tauri android build --debug --apk --split-per-abi
 
 coverage: ## Coverage for the core and the UI (with thresholds)
 	$(PNPM) coverage

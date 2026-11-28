@@ -71,6 +71,44 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+  android:
+    name: Android debug APK
+    needs: ui
+    runs-on: ubuntu-24.04
+    env:
+      NDK_VERSION: 28.0.12433566
+      # Debug info makes each .so ~250 MB; the CI APK is for smoke runs.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Install the NDK
+        run: sdkmanager --install "ndk;${NDK_VERSION}"
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+      - run: pnpm install --frozen-lockfile
+      - name: Build debug APKs (one per ABI)
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+        run: pnpm tauri android build --debug --apk --split-per-abi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          retention-days: 7
+
   coverage:
     name: Rust coverage (core >= 85 %)
     needs: ui

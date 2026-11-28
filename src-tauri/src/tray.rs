@@ -53,11 +53,7 @@ mod imp {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
     use tauri::{AppHandle, Manager, Wry};
 
-    /// UI locale from the saved preference (`i18n.language`).
-    pub async fn locale(state: &AppState) -> &'static str {
-        let pref = state.node.setting("i18n.language").await.ok().flatten();
-        crate::i18n::resolve(pref.as_deref(), crate::i18n::system_locale().as_deref())
-    }
+    use crate::i18n::locale;
 
     fn menu(app: &AppHandle, locale: &str, dnd_on: bool) -> tauri::Result<Menu<Wry>> {
         use crate::i18n::tr;

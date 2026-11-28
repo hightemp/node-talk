@@ -683,8 +683,22 @@ T-301 is done.
 
 ## M11 — Android
 
-- [ ] **T-1101 Android init** _(deps: T-601)_ — `tauri android init`,
+- [x] **T-1101 Android init** _(deps: T-601)_ — `tauri android init`,
   minSdk 26, ABI targets, adaptive icons, splash, debug APK build in CI.
+  _`src-tauri/gen/android` is committed (build output stays ignored);
+  `minSdkVersion` 26 in `tauri.conf.json`, ABIs arm64-v8a, armeabi-v7a,
+  x86, x86_64. Our adaptive icon replaces Tauri's (`make icons` keeps
+  it in sync); the window and the Android 12+ splash use the app
+  background (light/dark), so there is no white flash. Desktop-only code
+  (tray, close/minimize to tray) is gated; notifications now start on
+  mobile too. `make android-dev` / `make android-apk`; CI job "Android
+  debug APK" uploads one APK per ABI (Rust debug info off: 60 MB
+  instead of 280 MB). Checked on an Android 15 x86_64 emulator: the
+  app starts, the core runs (discovery up, TCP port bound), wizard and
+  peer list render. Seen for T-1106: the UI ignores safe-area insets
+  (header under the status bar, bottom navigation under the gesture
+  bar) and shows desktop shortcut hints. The CI job itself has not run
+  yet._
 - [ ] **T-1102 `nodetalk-android` plugin (Kotlin)** _(deps: T-1101)_ —
   Rust ↔ Kotlin bridge: MulticastLock, Wi-Fi state, permission requests
   (POST_NOTIFICATIONS), battery optimization exemption request.

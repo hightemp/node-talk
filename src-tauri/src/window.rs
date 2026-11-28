@@ -88,7 +88,7 @@ pub fn parse_hex_color(s: &str) -> Option<(u8, u8, u8)> {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct StartupFlags {
     pub start_hidden: bool,
-    #[cfg_attr(test, allow(dead_code))]
+    #[cfg_attr(any(test, mobile), allow(dead_code))]
     pub tray_available: bool,
 }
 

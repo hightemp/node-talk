@@ -8,6 +8,8 @@ mod notify;
 mod platform;
 mod security;
 mod state;
+// Tray helpers are pure and tested on the host; mobile has no tray.
+#[cfg_attr(mobile, allow(dead_code))]
 mod tray;
 mod window;
 
@@ -160,9 +162,10 @@ pub fn run() {
             let tray_available = {
                 let tray = tray::create(app.handle(), &state);
                 tray::spawn_updater(app.handle().clone(), &state);
-                notify::spawn(app.handle().clone(), &state);
                 tray.is_some()
             };
+            // Desktop and Android alike (channels and actions: T-1107).
+            notify::spawn(app.handle().clone(), &state);
             #[cfg(not(desktop))]
             let tray_available = false;
             let start_in_tray =
@@ -178,8 +181,12 @@ pub fn run() {
             });
             if let Some(main) = app.get_webview_window("main") {
                 prepare_main_window(&main, &state, hidden);
-                let handle = app.handle().clone();
-                main.on_window_event(move |event| on_main_window_event(&handle, event));
+                // Tray, close-to-tray and minimize exist on desktop only.
+                #[cfg(desktop)]
+                {
+                    let handle = app.handle().clone();
+                    main.on_window_event(move |event| on_main_window_event(&handle, event));
+                }
             }
             app.manage(state);
             app.manage(LogGuard(guard));
@@ -241,7 +248,7 @@ fn setting_bool(state: &AppState, key: &str) -> bool {
 }
 
 /// Close and minimize go to the tray when configured (FR-N2).
-#[cfg(not(test))]
+#[cfg(all(not(test), desktop))]
 fn on_main_window_event(app: &tauri::AppHandle, event: &tauri::WindowEvent) {
     use nodetalk_core::store::settings as keys;
     use tauri::Manager;
