@@ -4,9 +4,19 @@
 package org.nodetalk.android
 
 import android.annotation.SuppressLint
+import android.Manifest
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Environment
+import android.webkit.MimeTypeMap
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -26,6 +36,23 @@ class ServiceArgs {
     var text: String = ""
     /** Name of the notification channel in Android settings. */
     var channel: String = "NodeTalk"
+}
+
+@InvokeArg
+class UriArgs {
+    var uri: String = ""
+}
+
+@InvokeArg
+class PathArgs {
+    var path: String = ""
+    var mime: String? = null
+}
+
+@InvokeArg
+class CopyArgs {
+    var path: String = ""
+    var uri: String = ""
 }
 
 @TauriPlugin
@@ -105,6 +132,95 @@ class NodeTalkPlugin(private val activity: Activity) : Plugin(activity) {
     fun stopService(invoke: Invoke) {
         NodeTalkService.stop(activity.applicationContext)
         invoke.resolve()
+    }
+
+    // ------------------------------------------------------- files (T-1104)
+
+    /** Public Download folder; NodeTalk saves into Download/NodeTalk. */
+    @Command
+    fun downloadsDir(invoke: Invoke) {
+        @Suppress("DEPRECATION")
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val result = JSObject()
+        result.put("path", dir.absolutePath)
+        invoke.resolve(result)
+    }
+
+    /** Android 8-9 need WRITE_EXTERNAL_STORAGE to write there. */
+    @Command
+    fun ensureStoragePermission(invoke: Invoke) {
+        val result = JSObject()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            result.put("granted", true)
+        } else {
+            val perm = Manifest.permission.WRITE_EXTERNAL_STORAGE
+            val granted = ContextCompat.checkSelfPermission(activity, perm) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!granted) ActivityCompat.requestPermissions(activity, arrayOf(perm), 4502)
+            result.put("granted", granted)
+        }
+        invoke.resolve(result)
+    }
+
+    @Command
+    fun importUri(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(UriArgs::class.java)
+            val f = Files.import(activity, Uri.parse(args.uri))
+            val result = JSObject()
+            result.put("path", f.path)
+            result.put("name", f.name)
+            result.put("size", f.size)
+            invoke.resolve(result)
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "import failed")
+        }
+    }
+
+    /** Opens a file in another app through our FileProvider. */
+    @Command
+    fun openFile(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(PathArgs::class.java)
+            val file = File(args.path)
+            val uri = FileProvider.getUriForFile(activity, Files.authority(activity), file)
+            val mime = args.mime?.takeIf { it.isNotEmpty() }
+                ?: MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(file.extension.lowercase())
+                ?: "application/octet-stream"
+            val view = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            activity.startActivity(Intent.createChooser(view, null))
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "cannot open file")
+        }
+    }
+
+    /** "Show in folder" on Android: the system downloads list. */
+    @Command
+    fun openDownloads(invoke: Invoke) {
+        try {
+            activity.startActivity(
+                Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "no downloads app")
+        }
+    }
+
+    /** Copies a file into a document picked with "save as". */
+    @Command
+    fun copyToUri(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(CopyArgs::class.java)
+            Files.copyTo(activity, args.path, Uri.parse(args.uri))
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "copy failed")
+        }
     }
 
     override fun onDestroy() {

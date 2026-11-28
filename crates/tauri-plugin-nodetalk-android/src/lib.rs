@@ -47,6 +47,19 @@ pub struct BatteryState {
     pub ignoring_optimizations: bool,
 }
 
+/// A `content://` document copied into the cache (T-1104).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ImportedFile {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+}
+
+/// Whether a path from a picker is an Android content URI.
+pub fn is_content_uri(path: &str) -> bool {
+    path.starts_with("content://")
+}
+
 /// Text of the foreground service notification (T-1103).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ServiceNotice {
@@ -99,6 +112,51 @@ impl<R: Runtime> NodeTalkAndroid<R> {
     pub fn stop_service(&self) -> Result<()> {
         self.call::<serde_json::Value>("stopService").map(|_| ())
     }
+
+    /// The public Download folder.
+    pub fn downloads_dir(&self) -> Result<std::path::PathBuf> {
+        #[derive(Deserialize)]
+        struct Dir {
+            path: String,
+        }
+        Ok(self.call::<Dir>("downloadsDir")?.path.into())
+    }
+
+    /// Asks for storage access where it is needed (Android 8-9); returns
+    /// whether it is granted now.
+    pub fn ensure_storage_permission(&self) -> Result<bool> {
+        #[derive(Deserialize)]
+        struct Granted {
+            granted: bool,
+        }
+        Ok(self.call::<Granted>("ensureStoragePermission")?.granted)
+    }
+
+    pub fn import_uri(&self, uri: &str) -> Result<ImportedFile> {
+        Ok(self
+            .handle
+            .run_mobile_plugin("importUri", serde_json::json!({ "uri": uri }))?)
+    }
+
+    pub fn open_file(&self, path: &std::path::Path, mime: Option<&str>) -> Result<()> {
+        self.handle.run_mobile_plugin::<serde_json::Value>(
+            "openFile",
+            serde_json::json!({ "path": path, "mime": mime }),
+        )?;
+        Ok(())
+    }
+
+    pub fn open_downloads(&self) -> Result<()> {
+        self.call::<serde_json::Value>("openDownloads").map(|_| ())
+    }
+
+    pub fn copy_to_uri(&self, path: &std::path::Path, uri: &str) -> Result<()> {
+        self.handle.run_mobile_plugin::<serde_json::Value>(
+            "copyToUri",
+            serde_json::json!({ "path": path, "uri": uri }),
+        )?;
+        Ok(())
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -131,6 +189,35 @@ impl<R: Runtime> NodeTalkAndroid<R> {
 
     pub fn stop_service(&self) -> Result<()> {
         Ok(())
+    }
+
+    /// Desktop uses the shell's own downloads folder.
+    pub fn downloads_dir(&self) -> Result<std::path::PathBuf> {
+        Err(Error::Other("not on Android".into()))
+    }
+
+    pub fn ensure_storage_permission(&self) -> Result<bool> {
+        Ok(true)
+    }
+
+    pub fn import_uri(&self, uri: &str) -> Result<ImportedFile> {
+        Err(Error::Other(format!(
+            "content URIs exist on Android only: {uri}"
+        )))
+    }
+
+    pub fn open_file(&self, _path: &std::path::Path, _mime: Option<&str>) -> Result<()> {
+        Err(Error::Other("not on Android".into()))
+    }
+
+    pub fn open_downloads(&self) -> Result<()> {
+        Err(Error::Other("not on Android".into()))
+    }
+
+    pub fn copy_to_uri(&self, _path: &std::path::Path, uri: &str) -> Result<()> {
+        Err(Error::Other(format!(
+            "content URIs exist on Android only: {uri}"
+        )))
     }
 }
 
@@ -197,6 +284,24 @@ mod tests {
         };
         assert!(bridge.start_service(&notice).is_ok());
         assert!(bridge.stop_service().is_ok());
+    }
+
+    #[test]
+    fn content_uris_are_told_from_paths() {
+        assert!(is_content_uri("content://media/external/images/1"));
+        assert!(!is_content_uri("/storage/emulated/0/Download/a.txt"));
+        assert!(!is_content_uri("file:///x"));
+        let f: ImportedFile = from_json(r#"{"path":"/c/a.jpg","name":"a.jpg","size":3}"#);
+        assert_eq!(f.size, 3);
+        let bridge = NodeTalkAndroid::<tauri::test::MockRuntime> {
+            _runtime: std::marker::PhantomData,
+        };
+        assert!(
+            bridge.import_uri("content://x").is_err(),
+            "desktop has none"
+        );
+        assert!(bridge.downloads_dir().is_err());
+        assert!(bridge.ensure_storage_permission().unwrap());
     }
 
     #[test]

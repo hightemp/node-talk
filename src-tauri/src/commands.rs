@@ -256,11 +256,35 @@ pub async fn cancel_queued(state: State<'_, AppState>, msg_id: String) -> Result
 #[tauri::command]
 #[specta::specta]
 pub async fn send_file(
+    app: tauri::AppHandle<crate::AppRuntime>,
     state: State<'_, AppState>,
     peer_id: String,
     path: String,
 ) -> Result<Transfer> {
-    state.node.send_file(&peer_id, &PathBuf::from(path)).await
+    let path = local_path(&app, &path)?.path;
+    state.node.send_file(&peer_id, Path::new(&path)).await
+}
+
+/// A picked file as a path the core can read: Android pickers return
+/// `content://` documents, which are copied into the cache (T-1104).
+fn local_path(app: &tauri::AppHandle<crate::AppRuntime>, path: &str) -> Result<LocalFile> {
+    use tauri_plugin_nodetalk_android::{NodeTalkAndroidExt, is_content_uri};
+    if !is_content_uri(path) {
+        return Ok(LocalFile {
+            path: path.to_owned(),
+            name: String::new(),
+            size: 0,
+        });
+    }
+    let f = app
+        .nodetalk_android()
+        .import_uri(path)
+        .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?;
+    Ok(LocalFile {
+        path: f.path,
+        name: f.name,
+        size: f.size,
+    })
 }
 
 #[tauri::command]
@@ -334,8 +358,17 @@ pub async fn stage_file(state: State<'_, AppState>, name: String, data: Vec<u8>)
 /// Names and sizes of dropped or picked files for the pre-send preview.
 #[tauri::command]
 #[specta::specta]
-pub async fn local_files(state: State<'_, AppState>, paths: Vec<String>) -> Result<Vec<LocalFile>> {
-    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+pub async fn local_files(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<Vec<LocalFile>> {
+    // Unreadable content URIs are skipped like missing files.
+    let paths: Vec<PathBuf> = paths
+        .iter()
+        .filter_map(|p| local_path(&app, p).ok())
+        .map(|f| PathBuf::from(f.path))
+        .collect();
     Ok(state.node.local_files(&paths).await)
 }
 
@@ -457,7 +490,21 @@ pub async fn import_legacy(
 /// Copies a finished file to a path picked in the native save dialog.
 #[tauri::command]
 #[specta::specta]
-pub async fn save_transfer_as(state: State<'_, AppState>, id: String, dest: String) -> Result<()> {
+pub async fn save_transfer_as(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+    id: String,
+    dest: String,
+) -> Result<()> {
+    use tauri_plugin_nodetalk_android::{NodeTalkAndroidExt, is_content_uri};
+    if is_content_uri(&dest) {
+        // Android "save as" picks a document, not a path (T-1104).
+        let src = transfer_path(&state, &id).await?;
+        return app
+            .nodetalk_android()
+            .copy_to_uri(&src, &dest)
+            .map_err(|e| ApiError::new(ApiErrorKind::Io, e));
+    }
     state.node.save_transfer_as(&id, Path::new(&dest)).await
 }
 

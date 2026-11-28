@@ -10,7 +10,22 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
 
-    <application>
+    <!-- Downloads into Download/NodeTalk by path: Android 8-9 need the
+         permission, Android 10 the legacy flag, 11+ neither (T-1104). -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <application android:requestLegacyExternalStorage="true">
+        <provider
+            android:name="org.nodetalk.android.NodeTalkFileProvider"
+            android:authorities="${applicationId}.nodetalk.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/nodetalk_file_paths" />
+        </provider>
         <service
             android:name="org.nodetalk.android.NodeTalkService"
             android:exported="false"

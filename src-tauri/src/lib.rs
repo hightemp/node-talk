@@ -152,11 +152,7 @@ pub fn run() {
         .setup(move |app| {
             builder.mount_events(app);
             let data_dir = app.path().app_data_dir()?;
-            let downloads = app
-                .path()
-                .download_dir()
-                .map(|d| d.join("NodeTalk"))
-                .unwrap_or_else(|_| data_dir.join("downloads"));
+            let downloads = downloads_dir(app.handle(), &data_dir);
             let guard = nodetalk_core::logging::init(&data_dir.join("logs"), "info").ok();
             // Developer switch: keep a local run off the real LAN.
             let lan = std::env::var_os("NODETALK_NO_LAN").is_none();
@@ -256,6 +252,24 @@ fn setting_bool(state: &AppState, key: &str) -> bool {
         .ok()
         .flatten()
         .is_some_and(|v| v == "1")
+}
+
+/// `<Downloads>/NodeTalk`. On Android that is the public Download folder
+/// (written by path; Android 8-9 ask for storage access first, T-1104).
+#[cfg(not(test))]
+fn downloads_dir(app: &tauri::AppHandle, data_dir: &std::path::Path) -> std::path::PathBuf {
+    use tauri::Manager;
+    use tauri_plugin_nodetalk_android::NodeTalkAndroidExt;
+    let base = if cfg!(target_os = "android") {
+        let bridge = app.nodetalk_android();
+        if let Ok(false) = bridge.ensure_storage_permission() {
+            tracing::warn!("storage permission not granted yet; downloads may fail");
+        }
+        bridge.downloads_dir().ok()
+    } else {
+        app.path().download_dir().ok()
+    };
+    base.map_or_else(|| data_dir.join("downloads"), |d| d.join("NodeTalk"))
 }
 
 /// Close and minimize go to the tray when configured (FR-N2).

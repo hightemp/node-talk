@@ -1,6 +1,7 @@
 // What the file card buttons do (T-805). Native pickers are injected so
 // tests and the browser demo can stand in for the dialog plugin.
 import { t } from '#lib/i18n/index.ts';
+import { detectPlatform } from '#lib/ui/util.ts';
 import type { PeerView, Transfer } from '#lib/ipc/backend.ts';
 import type { TransfersStore } from '#lib/stores/index.svelte.ts';
 import { toasts } from '#lib/ui/index.ts';
@@ -35,11 +36,18 @@ export async function nativePickers(): Promise<FilePickers> {
 }
 
 /** Pickers for a view: the given ones, else native ones inside Tauri. */
-export function withNativePickers(given: FilePickers, tauri: boolean): FilePickers {
+export function withNativePickers(
+	given: FilePickers,
+	tauri: boolean,
+	android = detectPlatform() === 'android'
+): FilePickers {
 	if (!tauri) return given;
 	const native = nativePickers();
 	return {
-		pickFolder: given.pickFolder ?? (async () => (await native).pickFolder?.() ?? null),
+		// Android folders are content trees the core cannot write (T-1104).
+		pickFolder: android
+			? given.pickFolder
+			: (given.pickFolder ?? (async () => (await native).pickFolder?.() ?? null)),
 		pickSavePath:
 			given.pickSavePath ?? (async (name) => (await native).pickSavePath?.(name) ?? null),
 		pickDatabase: given.pickDatabase ?? (async () => (await native).pickDatabase?.() ?? null)

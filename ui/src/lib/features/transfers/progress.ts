@@ -1,5 +1,6 @@
 // File transfer presentation (T-805): sizes, durations, speed and ETA,
 // and which actions a transfer offers in its current state.
+import { detectPlatform } from '#lib/ui/util.ts';
 import type { MessageKey } from '#lib/i18n/index.ts';
 import type { IconName } from '#lib/icons/index.ts';
 import type { Transfer } from '#lib/ipc/backend.ts';
@@ -109,20 +110,30 @@ export type FileAction =
 	| 'reveal'
 	| 'save_as';
 
-export function fileActions(t: Transfer): FileAction[] {
+/**
+ * Actions for a transfer. On Android (T-1104) files always land in
+ * Download/NodeTalk, so there is no "accept to folder", and "show in
+ * folder" (the downloads list) only fits received files.
+ */
+export function fileActions(t: Transfer, android = detectPlatform() === 'android'): FileAction[] {
 	const out = t.direction === 'outgoing';
+	const reveal: FileAction[] = android && out ? [] : ['reveal'];
 	switch (t.state) {
 		case 'pending':
-			return out ? ['cancel'] : ['accept', 'accept_to', 'reject'];
+			return out
+				? ['cancel']
+				: android
+					? ['accept', 'reject']
+					: ['accept', 'accept_to', 'reject'];
 		case 'active':
 			return ['pause', 'cancel'];
 		case 'paused':
 			return ['resume', 'cancel'];
 		case 'done':
-			return out ? ['open', 'reveal'] : ['open', 'reveal', 'save_as'];
+			return out ? ['open', ...reveal] : ['open', ...reveal, 'save_as'];
 		default:
 			// An outgoing file is still on disk after a failure or cancel.
-			return out && t.state === 'cancelled' ? ['open', 'reveal'] : [];
+			return out && t.state === 'cancelled' ? ['open', ...reveal] : [];
 	}
 }
 

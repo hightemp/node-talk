@@ -740,9 +740,27 @@ T-301 is done.
   is not sticky: a copy restarted by the system would have no core
   behind it, so it stops instead. Seen for T-1106: on mobile the UI never reports
   `window_ready`, so the window is shown after the timeout._
-- [ ] **T-1104 Files on Android** _(deps: T-1102, T-510)_ — save to
+- [x] **T-1104 Files on Android** _(deps: T-1102, T-510)_ — save to
   `Download/NodeTalk` via MediaStore and to a SAF-picked folder; send
   from `content://` URIs; open files via intent.
+  _Downloads go to the public `Download/NodeTalk` by path, so the core is
+  unchanged: Android 11+ lets the app create files there, Android 10 gets
+  `requestLegacyExternalStorage`, Android 8-9 are asked for
+  WRITE_EXTERNAL_STORAGE at start. Picked `content://` documents are
+  copied into the cache (keeping the name) by `local_files` /
+  `send_file`, so the preview and sending work unchanged. "Open" goes
+  through our own FileProvider and the system chooser, "show in folder"
+  opens the downloads list (received files only), "Save as…" copies into
+  the document picked in the system dialog. A downloads folder cannot be
+  picked on Android (SAF trees are not paths): "accept to folder…" and
+  the folder picker are hidden there; a different place is reached per
+  file with "Save as…". `nodetalk-cli --send <file>` sends files to each
+  trusted peer on connect (for these checks and T-1108). Checked on the
+  Galaxy A16 (Android 15) with a desktop peer: a received picture lands
+  in Download/NodeTalk with its preview, opens via the chooser, "Save
+  as" writes a copy, and a file picked on the phone arrives intact
+  (same SHA-256). Not checked on Android 8-10. Imported copies stay in
+  the cache (Android may clear it) so sent files can still be opened._
 - [ ] **T-1105 Share target** _(deps: T-1104)_ — handle `ACTION_SEND`/
   `SEND_MULTIPLE` (files and text) → peer picker → send.
 - [ ] **T-1106 Mobile layout** _(deps: T-710)_ — "list → chat" stack,

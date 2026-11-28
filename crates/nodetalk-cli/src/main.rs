@@ -42,6 +42,27 @@ struct Args {
     /// Accept every incoming file offer into the downloads directory.
     #[arg(long)]
     accept_files: bool,
+    /// Send these files to every trusted peer once it connects (repeatable).
+    #[arg(long = "send")]
+    send: Vec<PathBuf>,
+}
+
+/// The peer to send `--send` files to, if this event makes one ready:
+/// connected, trusted and not served yet.
+fn ready_for_files(
+    event: &CoreEvent,
+    served: &std::collections::HashSet<String>,
+) -> Option<String> {
+    match event {
+        CoreEvent::PeerUpdated { peer }
+            if peer.connected
+                && peer.peer.trust == Trust::Trusted
+                && !served.contains(&peer.peer.id) =>
+        {
+            Some(peer.peer.id.clone())
+        }
+        _ => None,
+    }
 }
 
 /// Behaviour switches derived from the flags.
@@ -135,6 +156,7 @@ async fn main() -> std::process::ExitCode {
         echo: args.echo,
         accept_files: args.accept_files,
     };
+    let mut served = std::collections::HashSet::new();
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => break,
@@ -149,6 +171,16 @@ async fn main() -> std::process::ExitCode {
                     };
                     if let Err(e) = result {
                         eprintln!("nodetalk-cli: {e}");
+                    }
+                    if !args.send.is_empty()
+                        && let Some(peer_id) = ready_for_files(&event, &served)
+                    {
+                        served.insert(peer_id.clone());
+                        for file in &args.send {
+                            if let Err(e) = node.send_file(&peer_id, file).await {
+                                eprintln!("nodetalk-cli: send {}: {e}", file.display());
+                            }
+                        }
                     }
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => eprintln!("nodetalk-cli: dropped {n} events"),
@@ -229,5 +261,33 @@ mod tests {
             },
         };
         assert_eq!(react(all, &mine), None);
+    }
+
+    #[test]
+    fn files_go_once_to_each_trusted_connected_peer() {
+        let view = |trust, connected| CoreEvent::PeerUpdated {
+            peer: PeerView {
+                peer: Peer {
+                    id: "p".into(),
+                    trust,
+                    ..Peer::default()
+                },
+                online: true,
+                connected,
+                encrypted: false,
+                downgrade_rejected: false,
+                outdated: false,
+                shared_caps: vec![],
+            },
+        };
+        let mut served = std::collections::HashSet::new();
+        assert_eq!(ready_for_files(&view(Trust::Unknown, true), &served), None);
+        assert_eq!(ready_for_files(&view(Trust::Trusted, false), &served), None);
+        assert_eq!(
+            ready_for_files(&view(Trust::Trusted, true), &served),
+            Some("p".into())
+        );
+        served.insert("p".into());
+        assert_eq!(ready_for_files(&view(Trust::Trusted, true), &served), None);
     }
 }

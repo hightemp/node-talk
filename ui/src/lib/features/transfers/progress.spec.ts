@@ -65,6 +65,19 @@ describe('eta', () => {
 });
 
 describe('fileActions and statusKey', () => {
+	it('has no folder choice and no "show" for sent files on Android (T-1104)', () => {
+		const pending = t({ id: '1', direction: 'incoming', state: 'pending' });
+		expect(fileActions(pending, true)).toEqual(['accept', 'reject']);
+		expect(fileActions(t({ id: '2', direction: 'incoming', state: 'done' }), true)).toEqual([
+			'open',
+			'reveal',
+			'save_as'
+		]);
+		expect(fileActions(t({ id: '3', direction: 'outgoing', state: 'done' }), true)).toEqual([
+			'open'
+		]);
+	});
+
 	const t = (o: Parameters<typeof makeTransfer>[0]) => makeTransfer(o);
 
 	it('offers the right buttons per state and direction', () => {

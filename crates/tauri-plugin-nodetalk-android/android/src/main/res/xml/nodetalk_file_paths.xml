@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files NodeTalk may hand to other apps (T-1104): downloads in shared
+     storage, the app's data dir and imported/staged files in the cache. -->
+<paths>
+    <external-path name="shared" path="." />
+    <files-path name="files" path="." />
+    <cache-path name="cache" path="." />
+    <external-files-path name="external_files" path="." />
+</paths>
