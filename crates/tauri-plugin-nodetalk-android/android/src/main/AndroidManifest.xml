@@ -16,6 +16,9 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!-- In-app updates (T-1208): the system still asks the user. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application android:requestLegacyExternalStorage="true">
         <provider
             android:name="org.nodetalk.android.NodeTalkFileProvider"
@@ -32,5 +35,6 @@
             android:foregroundServiceType="remoteMessaging" />
         <!-- "Reply" / "Mark read" in notifications (T-1107). -->
         <receiver android:name="org.nodetalk.android.NoticeReceiver" android:exported="false" />
+        <receiver android:name="org.nodetalk.android.InstallReceiver" android:exported="false" />
     </application>
 </manifest>

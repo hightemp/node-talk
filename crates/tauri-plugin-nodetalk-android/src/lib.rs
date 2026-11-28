@@ -131,6 +131,22 @@ pub enum NoticeAction {
     },
     /// Tapped: open this chat (empty: just the app).
     Open { peer_id: String },
+    /// The system refused an update package (T-1208).
+    #[serde(rename = "install_failed")]
+    InstallFailed {
+        #[serde(default)]
+        text: Option<String>,
+    },
+}
+
+/// Result of handing an APK to the system installer (T-1208).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApkInstall {
+    /// "Install unknown apps" is off; its settings screen was opened.
+    NeedsPermission,
+    /// The system confirmation is on its way.
+    Started,
 }
 
 /// Text of the foreground service notification (T-1103).
@@ -278,6 +294,18 @@ impl<R: Runtime> NodeTalkAndroid<R> {
         Ok(())
     }
 
+    /// Hands a verified APK to PackageInstaller (T-1208).
+    pub fn install_apk(&self, path: &std::path::Path) -> Result<ApkInstall> {
+        #[derive(Deserialize)]
+        struct Status {
+            status: ApkInstall,
+        }
+        Ok(self
+            .handle
+            .run_mobile_plugin::<Status>("installApk", serde_json::json!({ "path": path }))?
+            .status)
+    }
+
     /// The device name from Android settings, else the model (T-1106).
     pub fn device_name(&self) -> Result<String> {
         #[derive(Deserialize)]
@@ -392,6 +420,11 @@ impl<R: Runtime> NodeTalkAndroid<R> {
         _f: impl Fn(NoticeAction) + Send + Sync + 'static,
     ) -> Result<()> {
         Ok(())
+    }
+
+    /// Desktop installs through tauri-plugin-updater.
+    pub fn install_apk(&self, _path: &std::path::Path) -> Result<ApkInstall> {
+        Err(Error::Other("not on Android".into()))
     }
 
     /// Desktop names come from the host name in the core.
@@ -551,6 +584,16 @@ mod tests {
                 peer_id: "p".into(),
                 msg_id: None
             }
+        );
+        assert_eq!(
+            from_json::<NoticeAction>(r#"{"action":"install_failed","peerId":"","text":"x"}"#),
+            NoticeAction::InstallFailed {
+                text: Some("x".into())
+            }
+        );
+        assert_eq!(
+            from_json::<ApkInstall>(r#""needs_permission""#),
+            ApkInstall::NeedsPermission
         );
         assert_eq!(
             from_json::<NoticeAction>(r#"{"action":"open","peerId":""}"#),

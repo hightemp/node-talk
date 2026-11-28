@@ -602,12 +602,28 @@ pub async fn install_update(
             on_quit: false,
         })
     }
-    #[cfg(any(mobile, test))]
+    #[cfg(mobile)]
+    {
+        // FR-UP7: verified download, then the system installer.
+        use tauri_plugin_nodetalk_android::{ApkInstall, NodeTalkAndroidExt};
+        let apk = state.node.download_android_update().await?;
+        let result = app
+            .nodetalk_android()
+            .install_apk(&apk)
+            .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?;
+        Ok(InstallOutcome {
+            started: result == ApkInstall::Started,
+            blocked: (result == ApkInstall::NeedsPermission)
+                .then_some(crate::updates::InstallBlock::NeedsPermission),
+            on_quit: false,
+        })
+    }
+    #[cfg(all(desktop, test))]
     {
         let _ = app;
         Err(ApiError::new(
             ApiErrorKind::InvalidState,
-            "installs in place on desktop only",
+            "no installs in tests",
         ))
     }
 }

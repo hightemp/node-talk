@@ -1229,6 +1229,41 @@ impl NodeTalk {
             .map_err(ApiError::from)
     }
 
+    /// FR-UP7: downloads the offered universal APK, checks its SHA-256 and
+    /// signature, and saves it under `updates/`; returns the file.
+    pub async fn download_android_update(&self) -> Result<PathBuf, ApiError> {
+        const APK_MAX_BYTES: usize = 200 * 1024 * 1024;
+        let manifest = self
+            .update_manifest()
+            .ok_or_else(|| ApiError::new(ApiErrorKind::InvalidState, "no update offered"))?;
+        let apk = manifest.android.ok_or_else(|| {
+            ApiError::new(ApiErrorKind::NotFound, "this update has no Android package")
+        })?;
+        let ctx = self.update_ctx()?;
+        let data = ctx
+            .updater
+            .client
+            .download(&apk.url, APK_MAX_BYTES)
+            .await
+            .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?;
+        crate::update::verify_android(&ctx.keys().await?, &apk, &data)
+            .map_err(|e| ApiError::new(ApiErrorKind::InvalidInput, e))?;
+        let dir = self.core.paths().data_dir().join("updates");
+        let file = dir.join(format!("NodeTalk-{}.apk", manifest.version));
+        tokio::task::spawn_blocking(move || {
+            std::fs::create_dir_all(&dir)?;
+            // Only the newest package is kept.
+            for old in std::fs::read_dir(&dir)?.filter_map(Result::ok) {
+                let _ = std::fs::remove_file(old.path());
+            }
+            std::fs::write(&file, &data)?;
+            Ok::<_, std::io::Error>(file)
+        })
+        .await
+        .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?
+        .map_err(|e| ApiError::new(ApiErrorKind::Io, e))
+    }
+
     /// Trusted update signing keys, the compiled-in one first and the newest
     /// accepted successor last (installers verify with the newest).
     pub async fn update_signing_keys(&self) -> Result<Vec<String>, ApiError> {

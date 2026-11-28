@@ -378,7 +378,9 @@ export type IncomingShare_Serialize = {
 /**  Why an install did not start now. */
 export type InstallBlock = 
 /**  Files are being sent or received (FR-UP8): try later or on quit. */
-"transfers_active";
+"transfers_active" | 
+/**  Android: "install unknown apps" is off; its settings were opened. */
+"needs_permission";
 
 /**  How this installation updates (T-1207): in place, by link, or Android. */
 export type InstallInfo = {

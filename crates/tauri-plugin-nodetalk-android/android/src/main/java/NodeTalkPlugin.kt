@@ -369,6 +369,27 @@ class NodeTalkPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(share ?: JSObject())
     }
 
+    // ------------------------------------------------- updates (T-1208)
+
+    /** Installs a verified APK: "needs_permission" or "started". */
+    @Command
+    fun installApk(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(PathArgs::class.java)
+            val result = JSObject()
+            if (!Installer.canInstall(activity)) {
+                Installer.openPermissionSettings(activity)
+                result.put("status", "needs_permission")
+            } else {
+                Installer.install(activity.applicationContext, File(args.path))
+                result.put("status", "started")
+            }
+            invoke.resolve(result)
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "install failed")
+        }
+    }
+
     override fun onDestroy() {
         multicastLock?.takeIf { it.isHeld }?.release()
         super.onDestroy()

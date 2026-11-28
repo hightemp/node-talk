@@ -72,6 +72,9 @@ fn bundle_name() -> Option<&'static str> {
 pub enum InstallBlock {
     /// Files are being sent or received (FR-UP8): try later or on quit.
     TransfersActive,
+    /// Android: "install unknown apps" is off; its settings were opened.
+    #[cfg_attr(desktop, allow(dead_code))]
+    NeedsPermission,
 }
 
 /// FR-UP8: never while transfers run.

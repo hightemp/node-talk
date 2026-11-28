@@ -478,3 +478,72 @@ async fn a_new_version_backs_the_database_up_first() {
     );
     node.shutdown().await;
 }
+
+#[tokio::test]
+async fn android_packages_are_verified_before_they_are_saved() {
+    use nodetalk_core::CorePaths;
+    use nodetalk_core::api::{NodeTalk, NodeTalkConfig, UpdateConfig};
+    let payload = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/update/payload.bin"),
+    )
+    .unwrap();
+    let manifest = |sha: &str| {
+        serde_json::json!({
+            "version": "1.1.0",
+            "platforms": {},
+            "android": { "url": "URL", "sha256": sha, "signature": fixture("payload.bin.k1.sig") }
+        })
+        .to_string()
+    };
+    for (sha, ok) in [
+        (update::sha256_hex(&payload), true),
+        ("00".repeat(32), false),
+    ] {
+        let base = serve(vec![
+            ("/updater/stable.json", 200, String::new()),
+            (
+                "/payload.apk",
+                200,
+                String::from_utf8(payload.clone()).unwrap(),
+            ),
+        ])
+        .await;
+        let origin = base.trim_end_matches("/updater").to_owned();
+        let base = serve(vec![(
+            "/updater/stable.json",
+            200,
+            manifest(&sha).replace("URL", &format!("{origin}/payload.apk")),
+        )])
+        .await;
+        let dir = support::TempDir::new("nt-update-apk");
+        let node = NodeTalk::start(NodeTalkConfig {
+            listen: Some("127.0.0.1:0".parse().unwrap()),
+            lan_discovery: false,
+            updates: Some(UpdateConfig {
+                base_url: base,
+                app_version: "1.0.0".into(),
+                pubkeys: vec![fixture("k1.pub")],
+                allow_http: true,
+                schedule: false,
+            }),
+            ..NodeTalkConfig::new(CorePaths::new(dir.path().join("d"), dir.path().join("dl")))
+        })
+        .await
+        .unwrap();
+        assert!(
+            node.download_android_update().await.is_err(),
+            "nothing offered yet"
+        );
+        node.check_updates().await.unwrap().unwrap();
+        let saved = node.download_android_update().await;
+        if ok {
+            let path = saved.unwrap();
+            assert_eq!(std::fs::read(&path).unwrap(), payload);
+            assert!(path.ends_with("updates/NodeTalk-1.1.0.apk"));
+        } else {
+            assert!(saved.is_err(), "a wrong checksum is refused");
+            assert!(!dir.path().join("d/updates/NodeTalk-1.1.0.apk").exists());
+        }
+        node.shutdown().await;
+    }
+}

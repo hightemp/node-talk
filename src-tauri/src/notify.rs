@@ -95,6 +95,12 @@ pub async fn run_action(
             peer_id,
             msg_id: Some(m),
         } => node.mark_read(peer_id, m).await?,
+        NoticeAction::InstallFailed { text } => {
+            tracing::warn!(
+                reason = text.as_deref().unwrap_or(""),
+                "update package refused"
+            );
+        }
         NoticeAction::Read { msg_id: None, .. } | NoticeAction::Open { .. } => {}
     }
     Ok(())
