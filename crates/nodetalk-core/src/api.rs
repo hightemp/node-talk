@@ -1264,6 +1264,27 @@ impl NodeTalk {
         .map_err(|e| ApiError::new(ApiErrorKind::Io, e))
     }
 
+    /// FR-UP9: opens an offline `.ntupdate` package for this device
+    /// (`target`: Tauri target and installer, `None` = Android) and checks
+    /// it like a download; the artifact lands under `updates/`.
+    pub async fn open_update_package(
+        &self,
+        path: PathBuf,
+        target: Option<(String, Option<String>)>,
+    ) -> Result<crate::update::LocalUpdate, ApiError> {
+        let ctx = self.update_ctx()?;
+        let ring = ctx.keys().await?;
+        let installed = ctx.updater.config.app_version.clone();
+        let out = self.core.paths().data_dir().join("updates");
+        tokio::task::spawn_blocking(move || {
+            let target = target.as_ref().map(|(t, i)| (t.as_str(), i.as_deref()));
+            crate::update::open_package(&path, &installed, target, &ring, &out)
+        })
+        .await
+        .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidInput, e))
+    }
+
     /// Trusted update signing keys, the compiled-in one first and the newest
     /// accepted successor last (installers verify with the newest).
     pub async fn update_signing_keys(&self) -> Result<Vec<String>, ApiError> {

@@ -103,6 +103,7 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::update_install_info,
             commands::install_update,
             commands::updated_from,
+            commands::install_update_file,
             notify::take_open_chat,
         ])
         .events(collect_events![

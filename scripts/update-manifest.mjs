@@ -67,6 +67,48 @@ export function buildManifest({ version, notes, pubDate, baseUrl, assets, notesU
 	return m;
 }
 
+/** Offline package per device kind: name → the manifest targets it holds. */
+const PACKAGES = {
+	'linux-x86_64': ['linux-x86_64'],
+	'linux-aarch64': ['linux-aarch64'],
+	'macos-universal': ['darwin-x86_64', 'darwin-aarch64'],
+	'windows-x86_64': ['windows-x86_64', 'windows-x86_64-nsis', 'windows-x86_64-msi'],
+	'windows-aarch64': ['windows-aarch64', 'windows-aarch64-nsis', 'windows-aarch64-msi']
+};
+
+const basename = (url) => url.slice(url.lastIndexOf('/') + 1);
+
+/**
+ * The `.ntupdate` packages (T-1209, FR-UP9) for a manifest: each holds the
+ * artifacts for one device kind and a manifest whose URLs name them.
+ */
+export function packageContents(manifest) {
+	const packs = [];
+	const head = { ...manifest };
+	delete head.android;
+	for (const [kind, targets] of Object.entries(PACKAGES)) {
+		const platforms = {};
+		for (const t of targets)
+			if (manifest.platforms[t])
+				platforms[t] = { ...manifest.platforms[t], url: basename(manifest.platforms[t].url) };
+		if (!Object.keys(platforms).length) continue;
+		packs.push({
+			name: `NodeTalk_${manifest.version}_${kind}.ntupdate`,
+			manifest: { ...head, platforms },
+			files: [...new Set(Object.values(platforms).map((p) => p.url))].sort()
+		});
+	}
+	if (manifest.android) {
+		const url = basename(manifest.android.url);
+		packs.push({
+			name: `NodeTalk_${manifest.version}_android.ntupdate`,
+			manifest: { ...head, platforms: {}, android: { ...manifest.android, url } },
+			files: [url]
+		});
+	}
+	return packs;
+}
+
 /** Reads `<dir>`: every file plus its `.sig`; APKs get a SHA-256. */
 export function readAssets(dir) {
 	const names = readdirSync(dir).filter((n) => !n.endsWith('.sig'));
@@ -97,6 +139,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 		critical: process.env.UPDATE_CRITICAL === '1'
 	});
 	mkdirSync(out, { recursive: true });
+	// Staging folders for the offline packages; CI zips each one.
+	for (const pack of packageContents(manifest)) {
+		const stage = join(out, 'packages', pack.name);
+		mkdirSync(stage, { recursive: true });
+		writeFileSync(join(stage, 'manifest.json'), JSON.stringify(pack.manifest, null, 2) + '\n');
+		writeFileSync(join(stage, 'files.txt'), pack.files.map((f) => join(resolve(dir), f)).join('\n') + '\n');
+	}
 	for (const channel of channelsFor(tag)) {
 		writeFileSync(join(out, `${channel}.json`), JSON.stringify(manifest, null, 2) + '\n');
 		console.log(`wrote ${channel}.json for ${manifest.version}`);

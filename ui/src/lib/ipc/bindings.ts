@@ -143,6 +143,11 @@ export const commands = {
 	installUpdate: (onQuit: boolean, options?: InvokeOptions) => typedError<InstallOutcome_Serialize, ApiError>(__TAURI_INVOKE("install_update", { onQuit }, options)),
 	/**  The version this start updated from, once per update ("What's new"). */
 	updatedFrom: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("updated_from", undefined, options),
+	/**
+	 *  "Install update from file…" (T-1209, FR-UP9): a `.ntupdate` package,
+	 *  checked like a download (signature, version), installed offline.
+	 */
+	installUpdateFile: (path: string, options?: InvokeOptions) => typedError<InstallOutcome_Serialize, ApiError>(__TAURI_INVOKE("install_update_file", { path }, options)),
 	/**  The chat a notification tap asked for, once (UI start-up). */
 	takeOpenChat: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_open_chat", undefined, options),
 };

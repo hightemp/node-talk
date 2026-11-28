@@ -132,6 +132,108 @@ pub async fn download_and_install(
     Ok(true)
 }
 
+/// The installer name used in manifest keys (`nsis`, `msi`, ...).
+#[cfg_attr(any(mobile, test), allow(dead_code))]
+pub fn bundle_installer() -> Option<String> {
+    bundle_name().map(str::to_owned)
+}
+
+/// The Tauri updater target of this build (`linux-x86_64`, ...).
+#[cfg_attr(any(mobile, test), allow(dead_code))]
+pub fn tauri_target() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    };
+    format!("{os}-{}", std::env::consts::ARCH)
+}
+
+/// Installs a verified offline package on desktop (FR-UP9) without the
+/// network: the core already checked the artifact's signature.
+/// - Windows: runs the NSIS installer (`/P`, passive) or `msiexec /passive`;
+/// - Linux: replaces the running AppImage;
+/// - macOS: unpacks the `.app.tar.gz` over the running bundle.
+///
+/// Says `bye` first. On Windows the caller exits so the installer can
+/// replace files; elsewhere it restarts.
+#[cfg(all(desktop, not(test)))]
+pub async fn install_local(
+    node: &nodetalk_core::api::NodeTalk,
+    artifact: &std::path::Path,
+) -> Result<(), nodetalk_core::api::ApiError> {
+    use nodetalk_core::api::{ApiError, ApiErrorKind};
+    let io = |e: std::io::Error| ApiError::new(ApiErrorKind::Io, e);
+    let name = artifact
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    node.shutdown().await;
+    match std::env::consts::OS {
+        "windows" if name.ends_with(".msi") => {
+            std::process::Command::new("msiexec")
+                .arg("/i")
+                .arg(artifact)
+                .arg("/passive")
+                .spawn()
+                .map_err(io)?;
+        }
+        "windows" => {
+            std::process::Command::new(artifact)
+                .arg("/P")
+                .spawn()
+                .map_err(io)?;
+        }
+        "linux" => {
+            let target = std::env::var_os("APPIMAGE").ok_or_else(|| {
+                ApiError::new(ApiErrorKind::InvalidState, "not running as an AppImage")
+            })?;
+            let target = std::path::PathBuf::from(target);
+            let staged = target.with_extension("new");
+            std::fs::copy(artifact, &staged).map_err(io)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
+                    .map_err(io)?;
+            }
+            std::fs::rename(&staged, &target).map_err(io)?;
+        }
+        "macos" => {
+            // .../NodeTalk.app/Contents/MacOS/nodetalk → the folder holding the .app
+            let exe = std::env::current_exe().map_err(io)?;
+            let bundle = exe
+                .ancestors()
+                .find(|p| p.extension().is_some_and(|e| e == "app"))
+                .ok_or_else(|| {
+                    ApiError::new(ApiErrorKind::InvalidState, "not running from an .app")
+                })?;
+            let parent = bundle
+                .parent()
+                .ok_or_else(|| ApiError::new(ApiErrorKind::InvalidState, "no parent folder"))?;
+            let status = std::process::Command::new("tar")
+                .arg("-xzf")
+                .arg(artifact)
+                .arg("-C")
+                .arg(parent)
+                .status()
+                .map_err(io)?;
+            if !status.success() {
+                return Err(ApiError::new(
+                    ApiErrorKind::Io,
+                    "could not unpack the update",
+                ));
+            }
+        }
+        other => {
+            return Err(ApiError::new(
+                ApiErrorKind::InvalidState,
+                format!("no offline install on {other}"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

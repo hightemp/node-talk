@@ -437,3 +437,97 @@ async fn read_limited(resp: reqwest::Response, max: usize) -> Result<Vec<u8>, Up
     }
     Ok(body)
 }
+
+/// An offline update package (T-1209, FR-UP9): a zip holding
+/// `manifest.json` (the usual format, URLs naming files in the zip) and
+/// the signed artifacts.
+pub const PACKAGE_EXTENSION: &str = "ntupdate";
+const PACKAGE_MAX_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// What a package holds for this device, extracted and verified.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalUpdate {
+    pub offer: UpdateOffer,
+    pub manifest: Manifest,
+    /// The artifact for this device, extracted next to the package data.
+    pub artifact: std::path::PathBuf,
+    pub signature: String,
+}
+
+/// Where in a package the artifact for `target` is: `None` = Android.
+fn package_entry(
+    manifest: &Manifest,
+    target: Option<(&str, Option<&str>)>,
+) -> Option<(String, String)> {
+    match target {
+        Some((t, installer)) => manifest
+            .asset(t, installer)
+            .map(|a| (a.url.clone(), a.signature.clone())),
+        None => manifest
+            .android
+            .as_ref()
+            .map(|a| (a.url.clone(), a.signature.clone())),
+    }
+}
+
+/// Opens a package, picks the artifact for `target` (Tauri target and
+/// installer, or `None` for Android), extracts it into `out_dir` and
+/// checks it: newer than `installed`, signed by `ring` (and the SHA-256
+/// for Android).
+pub fn open_package(
+    path: &std::path::Path,
+    installed: &str,
+    target: Option<(&str, Option<&str>)>,
+    ring: &KeyRing,
+    out_dir: &std::path::Path,
+) -> Result<LocalUpdate, UpdateError> {
+    use std::io::Read;
+    let bad = |e: String| UpdateError::Manifest(e);
+    let file = std::fs::File::open(path).map_err(|e| bad(e.to_string()))?;
+    let mut zip =
+        zip::ZipArchive::new(file).map_err(|e| bad(format!("not an update package: {e}")))?;
+    let mut manifest_text = String::new();
+    zip.by_name("manifest.json")
+        .map_err(|_| bad("manifest.json missing".into()))?
+        .take(MANIFEST_MAX_BYTES as u64)
+        .read_to_string(&mut manifest_text)
+        .map_err(|e| bad(e.to_string()))?;
+    let manifest = Manifest::parse(&manifest_text)?;
+    let installed_v = parse_version(installed)?;
+    if manifest.semver() <= installed_v {
+        return Err(UpdateError::Version(format!(
+            "{} is not newer than {installed}",
+            manifest.version
+        )));
+    }
+    let (entry, signature) = package_entry(&manifest, target)
+        .ok_or_else(|| bad("nothing in this package for this device".into()))?;
+    // Names inside the zip only: no paths.
+    if entry.contains(['/', '\\']) || entry.starts_with('.') {
+        return Err(bad(format!("bad file name {entry:?}")));
+    }
+    let mut data = Vec::new();
+    zip.by_name(&entry)
+        .map_err(|_| bad(format!("{entry} missing")))?
+        .take(PACKAGE_MAX_BYTES + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| bad(e.to_string()))?;
+    if data.len() as u64 > PACKAGE_MAX_BYTES {
+        return Err(UpdateError::TooLarge(PACKAGE_MAX_BYTES as usize));
+    }
+    match (&manifest.android, target) {
+        (Some(apk), None) => verify_android(ring, apk, &data)?,
+        _ => ring.verify(&data, &signature)?,
+    }
+    std::fs::create_dir_all(out_dir).map_err(|e| bad(e.to_string()))?;
+    let artifact = out_dir.join(&entry);
+    std::fs::write(&artifact, &data).map_err(|e| bad(e.to_string()))?;
+    let (offer, _) = choose(installed, Channel::Beta, None, Some(&manifest), None)
+        .ok_or_else(|| bad("not an update".into()))?;
+    Ok(LocalUpdate {
+        offer,
+        manifest,
+        artifact,
+        signature,
+    })
+}

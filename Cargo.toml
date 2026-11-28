@@ -43,6 +43,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "http2"] }
 semver = "1"
 minisign-verify = "0.3"
+# Offline update packages (.ntupdate, T-1209).
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

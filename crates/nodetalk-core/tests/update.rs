@@ -547,3 +547,116 @@ async fn android_packages_are_verified_before_they_are_saved() {
         node.shutdown().await;
     }
 }
+
+/// Writes a .ntupdate zip (stored entries) with `files`.
+fn package(dir: &Path, files: &[(&str, &[u8])]) -> std::path::PathBuf {
+    use std::io::Write;
+    let path = dir.join("NodeTalk.ntupdate");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let opts =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, data) in files {
+        zip.start_file(*name, opts).unwrap();
+        zip.write_all(data).unwrap();
+    }
+    zip.finish().unwrap();
+    path
+}
+
+#[test]
+fn offline_packages_are_checked_like_downloads() {
+    let dir = support::TempDir::new("nt-ntupdate");
+    let payload = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/update/payload.bin"),
+    )
+    .unwrap();
+    let ring = KeyRing::new([fixture("k1.pub")]);
+    let manifest = |artifact: &str| {
+        serde_json::json!({
+            "version": "1.1.0",
+            "platforms": { "linux-x86_64": { "url": artifact, "signature": fixture("payload.bin.k1.sig") } },
+            "android": { "url": "app.apk", "sha256": update::sha256_hex(&payload), "signature": fixture("payload.bin.k1.sig") }
+        })
+        .to_string()
+    };
+    let m = manifest("app.AppImage");
+    let pkg = package(
+        dir.path(),
+        &[
+            ("manifest.json", m.as_bytes()),
+            ("app.AppImage", &payload),
+            ("app.apk", &payload),
+        ],
+    );
+    let out = dir.path().join("out");
+    let local =
+        update::open_package(&pkg, "1.0.0", Some(("linux-x86_64", None)), &ring, &out).unwrap();
+    assert_eq!(local.offer.version, "1.1.0");
+    assert_eq!(std::fs::read(&local.artifact).unwrap(), payload);
+    let apk = update::open_package(&pkg, "1.0.0", None, &ring, &out).unwrap();
+    assert!(apk.artifact.ends_with("app.apk"));
+
+    assert!(
+        matches!(
+            update::open_package(&pkg, "1.1.0", None, &ring, &out),
+            Err(UpdateError::Version(_))
+        ),
+        "not newer"
+    );
+    assert!(
+        update::open_package(
+            &pkg,
+            "1.0.0",
+            Some(("windows-x86_64", Some("nsis"))),
+            &ring,
+            &out
+        )
+        .is_err(),
+        "no artifact for it"
+    );
+    let other = KeyRing::new([fixture("k2.pub")]);
+    assert!(matches!(
+        update::open_package(&pkg, "1.0.0", Some(("linux-x86_64", None)), &other, &out),
+        Err(UpdateError::Signature(_))
+    ));
+
+    let evil = manifest("../../evil");
+    let sub = dir.path().join("evil");
+    std::fs::create_dir_all(&sub).unwrap();
+    let pkg3 = package(&sub, &[("manifest.json", evil.as_bytes())]);
+    assert!(
+        update::open_package(&pkg3, "1.0.0", Some(("linux-x86_64", None)), &ring, &out).is_err(),
+        "no paths"
+    );
+    let junk = dir.path().join("junk.ntupdate");
+    std::fs::write(&junk, b"not a zip").unwrap();
+    assert!(update::open_package(&junk, "1.0.0", None, &ring, &out).is_err());
+}
+
+#[test]
+fn a_tampered_artifact_in_a_package_is_refused() {
+    let dir = support::TempDir::new("nt-ntupdate-bad");
+    let mut data = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/update/payload.bin"),
+    )
+    .unwrap();
+    data[0] ^= 1;
+    let m = serde_json::json!({
+        "version": "1.1.0",
+        "platforms": { "linux-x86_64": { "url": "app.AppImage", "signature": fixture("payload.bin.k1.sig") } }
+    })
+    .to_string();
+    let pkg = package(
+        dir.path(),
+        &[("manifest.json", m.as_bytes()), ("app.AppImage", &data)],
+    );
+    let ring = KeyRing::new([fixture("k1.pub")]);
+    let out = dir.path().join("out");
+    assert!(
+        update::open_package(&pkg, "1.0.0", Some(("linux-x86_64", None)), &ring, &out).is_err()
+    );
+    assert!(
+        !out.join("app.AppImage").exists(),
+        "nothing unverified is written"
+    );
+}

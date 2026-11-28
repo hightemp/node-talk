@@ -276,7 +276,16 @@ jobs:
       - name: Update manifests
         run: node scripts/update-manifest.mjs assets "$TAG" notes.md manifests
       - name: Check them with the client parser (dry run)
-        run: cargo run -q -p nodetalk-cli -- --check-manifest manifests/*.json
+        run: cargo run -q -p nodetalk-cli -- --check-manifest manifests/*.json manifests/packages/*/manifest.json
+      - name: Offline update packages (.ntupdate, FR-UP9)
+        run: |
+          mkdir -p ntupdate
+          for stage in manifests/packages/*/; do
+            name=$(basename "$stage")
+            zip -j -q "ntupdate/$name" "$stage/manifest.json" $(cat "$stage/files.txt")
+          done
+          (cd ntupdate && sha256sum *.ntupdate >> ../assets/SHA256SUMS.txt)
+          gh release upload "$TAG" ntupdate/*.ntupdate assets/SHA256SUMS.txt --clobber
       - name: Publish manifests to the rolling updater release
         run: |
           gh release view updater >/dev/null 2>&1 || \

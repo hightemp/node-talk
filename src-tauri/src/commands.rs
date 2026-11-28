@@ -628,6 +628,78 @@ pub async fn install_update(
     }
 }
 
+/// "Install update from file…" (T-1209, FR-UP9): a `.ntupdate` package,
+/// checked like a download (signature, version), installed offline.
+#[tauri::command]
+#[specta::specta]
+pub async fn install_update_file(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<InstallOutcome> {
+    let active = state.node.active_transfers().await?.len();
+    if let Some(block) = crate::updates::blocked(active) {
+        return Ok(InstallOutcome {
+            started: false,
+            blocked: Some(block),
+            on_quit: false,
+        });
+    }
+    let file = local_path(&app, &path)?.path;
+    #[cfg(mobile)]
+    {
+        use tauri_plugin_nodetalk_android::{ApkInstall, NodeTalkAndroidExt};
+        let local = state.node.open_update_package(file.into(), None).await?;
+        let result = app
+            .nodetalk_android()
+            .install_apk(&local.artifact)
+            .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?;
+        Ok(InstallOutcome {
+            started: result == ApkInstall::Started,
+            blocked: (result == ApkInstall::NeedsPermission)
+                .then_some(crate::updates::InstallBlock::NeedsPermission),
+            on_quit: false,
+        })
+    }
+    #[cfg(all(desktop, not(test)))]
+    {
+        if crate::updates::current_kind() != crate::updates::InstallKind::SelfUpdate {
+            return Err(ApiError::new(
+                ApiErrorKind::InvalidState,
+                "this installation is updated by its package manager",
+            ));
+        }
+        let target = (
+            crate::updates::tauri_target(),
+            crate::updates::bundle_installer(),
+        );
+        let local = state
+            .node
+            .open_update_package(file.into(), Some(target))
+            .await?;
+        crate::updates::install_local(&state.node, &local.artifact).await?;
+        if cfg!(windows) {
+            // The installer replaces the files and starts the new version.
+            app.exit(0);
+        } else {
+            app.restart();
+        }
+        Ok(InstallOutcome {
+            started: true,
+            blocked: None,
+            on_quit: false,
+        })
+    }
+    #[cfg(all(desktop, test))]
+    {
+        let _ = (app, file);
+        Err(ApiError::new(
+            ApiErrorKind::InvalidState,
+            "no installs in tests",
+        ))
+    }
+}
+
 /// Copies a finished file to a path picked in the native save dialog.
 #[tauri::command]
 #[specta::specta]

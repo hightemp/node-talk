@@ -64,3 +64,30 @@ test('releases go to beta; only stable versions also go to stable', () => {
 	assert.deepEqual(channelsFor('v1.3.0-rc.1'), ['beta']);
 	assert.deepEqual(channelsFor('1.3.0-alpha.2'), ['beta']);
 });
+
+test('offline packages carry one artifact and a manifest naming it (T-1209)', async () => {
+	const { packageContents } = await import('../update-manifest.mjs');
+	const m = buildManifest({ version: '1.2.0', notes: 'n', baseUrl: BASE, assets });
+	const packs = packageContents(m);
+	const names = packs.map((p) => p.name).sort();
+	assert.deepEqual(names, [
+		'NodeTalk_1.2.0_android.ntupdate',
+		'NodeTalk_1.2.0_linux-aarch64.ntupdate',
+		'NodeTalk_1.2.0_linux-x86_64.ntupdate',
+		'NodeTalk_1.2.0_macos-universal.ntupdate',
+		'NodeTalk_1.2.0_windows-aarch64.ntupdate',
+		'NodeTalk_1.2.0_windows-x86_64.ntupdate'
+	]);
+	const win = packs.find((p) => p.name.includes('windows-x86_64'));
+	assert.deepEqual(win.files, ['NodeTalk_1.2.0_x64-setup.exe', 'NodeTalk_1.2.0_x64_en-US.msi']);
+	assert.equal(win.manifest.platforms['windows-x86_64-nsis'].url, 'NodeTalk_1.2.0_x64-setup.exe');
+	assert.equal(win.manifest.platforms['windows-x86_64-msi'].url, 'NodeTalk_1.2.0_x64_en-US.msi');
+	assert.ok(!('linux-x86_64' in win.manifest.platforms));
+	assert.ok(!('android' in win.manifest));
+	const apk = packs.find((p) => p.name.includes('android'));
+	assert.deepEqual(apk.files, ['NodeTalk_1.2.0_universal.apk']);
+	assert.equal(apk.manifest.android.url, 'NodeTalk_1.2.0_universal.apk');
+	assert.deepEqual(apk.manifest.platforms, {});
+	const mac = packs.find((p) => p.name.includes('macos'));
+	assert.deepEqual(Object.keys(mac.manifest.platforms).sort(), ['darwin-aarch64', 'darwin-x86_64']);
+});
