@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window: core events and the window operations the custom titlebar needs. Keep minimal (PRD NFR-6, docs/ARCHITECTURE.md \u00a74).",
+  "description": "Main window: core events and the window operations the custom titlebar needs. Keep minimal (PRD NFR-6, docs/ARCHITECTURE.md \u00a74). notification:allow-is-permission-granted only answers the notification plugin's own window.Notification shim, which asks on every page load.",
   "windows": [
     "main"
   ],
@@ -20,6 +20,7 @@
     "dialog:allow-open",
     "dialog:allow-save",
     "clipboard-manager:allow-write-text",
-    "clipboard-manager:allow-read-text"
+    "clipboard-manager:allow-read-text",
+    "notification:allow-is-permission-granted"
   ]
 }

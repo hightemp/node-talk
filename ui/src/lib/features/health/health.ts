@@ -11,5 +11,6 @@ export function discoveryLabel(d: DiscoveryStatus): string {
 
 /** `ip:port` for each own address, as "Add by IP" expects it. */
 export function ownAddresses(s: Pick<NetworkStatus, 'addresses' | 'tcp_port'>): string[] {
-	return s.addresses.map((a) => `${a}:${s.tcp_port}`);
+	// Once each: one IP can sit on two interfaces (T-1106, Android + VPN).
+	return [...new Set(s.addresses)].map((a) => `${a}:${s.tcp_port}`);
 }

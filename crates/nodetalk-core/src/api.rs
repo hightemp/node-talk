@@ -499,10 +499,11 @@ impl NodeTalk {
         let (addresses, writable) = {
             let dir = downloads.clone();
             tokio::task::spawn_blocking(move || {
-                let addrs = crate::discovery::lan_interfaces()
-                    .into_iter()
-                    .map(|(ip, _)| ip.to_string())
-                    .collect::<Vec<_>>();
+                let addrs = unique_addresses(
+                    crate::discovery::lan_interfaces()
+                        .into_iter()
+                        .map(|(ip, _)| ip.to_string()),
+                );
                 (addrs, dir_writable(&dir))
             })
             .await
@@ -1032,8 +1033,27 @@ fn dir_writable(dir: &Path) -> bool {
     }
 }
 
+/// Own addresses once each, in interface order: one IP can sit on two
+/// interfaces (seen on Android with a VPN and a work profile).
+fn unique_addresses(addrs: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for a in addrs {
+        if !out.contains(&a) {
+            out.push(a);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn own_addresses_are_listed_once() {
+        let got =
+            super::unique_addresses(["192.168.1.5", "10.0.0.2", "192.168.1.5"].map(String::from));
+        assert_eq!(got, vec!["192.168.1.5".to_owned(), "10.0.0.2".to_owned()]);
+    }
+
     use super::*;
 
     #[test]

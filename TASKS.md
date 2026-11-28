@@ -816,7 +816,11 @@ T-301 is done.
   through keyboard → chat → list → background, long press, "Select
   text", swipe to reply, device name seen by a desktop peer, no
   horizontal overflow at 360-412 px (also checked in Playwright). Not
-  checked: a dark theme's bar icons on the phone._
+  checked: a dark theme's bar icons on the phone. Follow-up fix: Settings
+  crashed on the phone (each_key_duplicate) because one IP sat on two
+  interfaces; the core and the diagnostics now list addresses once, and
+  the notification plugin's `window.Notification` shim may read the
+  permission state (it errored on every page load)._
 - [ ] **T-1107 Android notifications** _(deps: T-607, T-1103)_ —
   channels (messages, files, service), "Reply" (inline reply) and "Mark
   read" actions, grouping by peer.

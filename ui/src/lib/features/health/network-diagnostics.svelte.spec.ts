@@ -23,6 +23,14 @@ describe('NetworkDiagnostics', () => {
 			.toBeVisible();
 	});
 
+	it('lists an address seen on two interfaces once', async () => {
+		await render(NetworkDiagnostics, {
+			status: status({ addresses: ['192.168.1.5', '10.0.0.2', '192.168.1.5'] })
+		});
+		await expect.element(page.getByText('10.0.0.2:45823')).toBeVisible();
+		expect(page.getByText('192.168.1.5:45823').elements()).toHaveLength(1);
+	});
+
 	it('says nothing about Wi-Fi where it is unknown or fine', async () => {
 		await render(NetworkDiagnostics, { status: status({ local_network: true }) });
 		await expect.element(page.getByText('192.168.1.5:45823')).toBeVisible();
