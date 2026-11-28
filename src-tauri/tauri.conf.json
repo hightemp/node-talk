@@ -64,7 +64,8 @@
     ],
     "android": {
       "minSdkVersion": 26,
-      "debugApplicationIdSuffix": ".debug"
+      "debugApplicationIdSuffix": ".debug",
+      "versionCode": 1000000
     },
     "category": "SocialNetworking",
     "shortDescription": "Peer-to-peer LAN messenger",

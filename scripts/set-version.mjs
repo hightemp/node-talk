@@ -45,13 +45,40 @@ const MANIFESTS = {
 	'ui/package.json': json('ui/package.json')
 };
 
+const STAGES = { alpha: 0, beta: 30, rc: 60 };
+
+/**
+ * Android versionCode from semver (T-1204): ((major*100 + minor)*100 +
+ * patch)*100 + stage, with alpha.N = N, beta.N = 30+N, rc.N = 60+N and a
+ * release = 99, so every pre-release installs over the previous one.
+ */
+export function androidVersionCode(version) {
+	const m = /^(\d+)\.(\d+)\.(\d+)(?:-([a-z]+)\.(\d+))?$/.exec(normalizeTag(version));
+	if (!m) throw new Error(`unsupported pre-release in ${version}: use -alpha.N, -beta.N or -rc.N`);
+	const [, major, minor, patch, stage, n] = m;
+	if (+minor > 99 || +patch > 99) throw new Error(`version out of range for a versionCode: ${version}`);
+	let tail = 99;
+	if (stage !== undefined) {
+		if (!(stage in STAGES) || +n > 29)
+			throw new Error(`unsupported pre-release in ${version}: use -alpha.N, -beta.N or -rc.N (N < 30)`);
+		tail = STAGES[stage] + +n;
+	}
+	return ((+major * 100 + +minor) * 100 + +patch) * 100 + tail;
+}
+
 export function readVersions(root) {
 	return Object.fromEntries(Object.entries(MANIFESTS).map(([f, m]) => [f, m.read(root)]));
 }
 
 export function setVersion(root, tag) {
 	const v = normalizeTag(tag);
+	const code = androidVersionCode(v);
 	for (const m of Object.values(MANIFESTS)) m.write(root, v);
+	const confPath = join(root, 'src-tauri/tauri.conf.json');
+	const text = readFileSync(confPath, 'utf8');
+	const conf = JSON.parse(text);
+	conf.bundle = { ...conf.bundle, android: { ...conf.bundle?.android, versionCode: code } };
+	writeFileSync(confPath, JSON.stringify(conf, null, /^\{\n(\s+)/.exec(text)?.[1] ?? '\t') + '\n');
 	return v;
 }
 

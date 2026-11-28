@@ -14,6 +14,19 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Release signing (T-1204): CI passes the keystore through environment
+// variables; locally a keystore.properties next to this file (never
+// committed) may name it. Without either, release builds are unsigned.
+val keystoreProperties = Properties().apply {
+    val propFile = file("keystore.properties")
+    if (propFile.exists()) {
+        propFile.inputStream().use { load(it) }
+    }
+}
+fun signingValue(env: String, prop: String): String? =
+    System.getenv(env)?.takeIf { it.isNotEmpty() } ?: keystoreProperties.getProperty(prop)
+val releaseStoreFile = signingValue("NODETALK_KEYSTORE_FILE", "storeFile")
+
 android {
     compileSdk = 37
     namespace = "org.nodetalk.app"
@@ -24,6 +37,16 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = signingValue("NODETALK_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("NODETALK_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("NODETALK_KEY_PASSWORD", "keyPassword")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -40,6 +63,9 @@ android {
             }
         }
         getByName("release") {
+            if (releaseStoreFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                enable = true
             }
