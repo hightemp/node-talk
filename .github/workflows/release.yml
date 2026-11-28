@@ -1,0 +1,288 @@
+name: Release
+
+# T-1205 / T-1211 (PRD §10, §5.12): a `v1.2.3` or `v1.2.3-beta.1` tag
+# builds every package, signs the updater artifacts and the APK, uploads
+# them with SHA-256 sums to a GitHub Release (pre-release for
+# -alpha/-beta/-rc), and publishes the update manifests to the rolling
+# `updater` release.
+
+on:
+  push:
+    tags:
+      - 'v[1-9]*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v1.0.0-alpha.1
+        required: true
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare:
+    name: Prepare the release
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - id: v
+        name: Version from the tag
+        run: |
+          version=$(node -e "import('./scripts/set-version.mjs').then(m => console.log(m.normalizeTag(process.argv[1])))" "$TAG")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT";; *) echo "prerelease=false" >> "$GITHUB_OUTPUT";; esac
+          node scripts/set-version.mjs "$TAG"
+          node scripts/set-version.mjs --check "$TAG"
+      - name: Release notes
+        run: |
+          version=${{ steps.v.outputs.version }}
+          if [ -f CHANGELOG.md ] && grep -qE "^## \[?$version\]?" CHANGELOG.md; then
+            awk -v v="$version" '
+              $0 ~ "^## \\[?" v "\\]?" { on = 1; next }
+              on && /^## / { exit }
+              on { print }' CHANGELOG.md > notes.md
+          else
+            prev=$(git tag -l 'v[1-9]*' --sort=-v:refname | grep -vx "$TAG" | head -n1 || true)
+            {
+              echo "## Changes"
+              git log --no-merges --pretty='- %s' ${prev:+$prev..}"$TAG" | head -n 200
+            } > notes.md
+          fi
+          cat >> notes.md <<'EOF'
+
+          ---
+          Upgrading from NodeTalk 0.1.x: install this version next to it; the
+          first start offers to import your peers and history. Check the files
+          with `SHA256SUMS.txt`.
+          EOF
+          sed -i 's/^          //' notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--draft --title "NodeTalk ${{ steps.v.outputs.version }}" --notes-file notes.md --verify-tag)
+          [ "${{ steps.v.outputs.prerelease }}" = true ] && flags+=(--prerelease)
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" "${flags[@]}"
+
+  desktop:
+    name: Desktop ${{ matrix.name }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x64
+            os: ubuntu-22.04
+            bundles: appimage,deb,rpm
+          - name: Linux arm64
+            os: ubuntu-22.04-arm
+            bundles: appimage,deb,rpm
+          - name: Windows x64
+            os: windows-latest
+            bundles: nsis,msi
+            arch: x64
+          - name: Windows arm64
+            os: windows-11-arm
+            bundles: nsis,msi
+            arch: arm64
+          - name: macOS universal
+            os: macos-latest
+            bundles: app,dmg
+            target: universal-apple-darwin
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf rpm libfuse2 file
+      - run: rustup show active-toolchain || rustup toolchain install
+      - if: matrix.target == 'universal-apple-darwin'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.os }}
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/set-version.mjs "$TAG"
+      - name: Build
+        run: |
+          bundles='${{ matrix.bundles }}'
+          # WiX accepts numeric pre-releases only: no MSI for -alpha/-beta/-rc.
+          if [ "${{ needs.prepare.outputs.prerelease }}" = true ]; then bundles=${bundles//,msi/}; fi
+          args=(--bundles "$bundles" --config '{"bundle":{"createUpdaterArtifacts":true}}')
+          [ -n "${{ matrix.target }}" ] && args+=(--target "${{ matrix.target }}")
+          pnpm tauri build "${args[@]}"
+      - name: Collect with release names
+        run: |
+          mkdir -p out
+          root=target/${{ matrix.target }}/release
+          [ -d "$root/bundle" ] || root=target/release
+          b=$root/bundle
+          shopt -s nullglob
+          for f in "$b"/appimage/*.AppImage* "$b"/deb/*.deb "$b"/rpm/*.rpm \
+                   "$b"/nsis/*-setup.exe* "$b"/msi/*.msi* "$b"/dmg/*.dmg; do
+            cp "$f" out/
+          done
+          for f in "$b"/macos/*.app.tar.gz*; do
+            cp "$f" "out/NodeTalk_${VERSION}_universal.app.tar.gz${f##*.app.tar.gz}"
+          done
+          if [ "$RUNNER_OS" = Windows ]; then
+            # Portable build: the bare executable (needs the WebView2 runtime).
+            7z a "out/NodeTalk_${VERSION}_${{ matrix.arch }}_portable.zip" "./$root/nodetalk.exe" >/dev/null
+          fi
+          # rpm names its files NodeTalk-<v>-1.<arch>.rpm; keep PRD style.
+          for f in out/NodeTalk-*.rpm; do
+            arch=${f%.rpm}; arch=${arch##*.}
+            mv "$f" "out/NodeTalk_${VERSION}_${arch}.rpm"
+          done
+          ls -la out
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" out/* --clobber
+
+  android:
+    name: Android
+    needs: prepare
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      NDK_VERSION: 28.0.12433566
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager --install "ndk;${NDK_VERSION}"
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-android
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/set-version.mjs "$TAG"
+      - name: Keystore
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+      - name: Build universal APK, AAB and per-ABI APKs
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+          NODETALK_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          NODETALK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NODETALK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          NODETALK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          pnpm tauri android build --apk --aab
+          pnpm tauri android build --apk --split-per-abi
+      - name: Collect, sign for the updater
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          mkdir -p out
+          o=src-tauri/gen/android/app/build/outputs
+          cp "$o/apk/universal/release/app-universal-release.apk" "out/NodeTalk_${VERSION}_universal.apk"
+          cp "$o/bundle/universalRelease/app-universal-release.aab" "out/NodeTalk_${VERSION}.aab"
+          for abi in arm64 arm x86_64 x86; do
+            f="$o/apk/$abi/release/app-$abi-release.apk"
+            [ -f "$f" ] && cp "$f" "out/NodeTalk_${VERSION}_${abi}.apk"
+          done
+          # The in-app updater checks this signature (FR-UP7).
+          pnpm tauri signer sign "out/NodeTalk_${VERSION}_universal.apk"
+          ls -la out
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" out/* --clobber
+
+  publish:
+    name: Checksums, manifests, publish
+    needs: [prepare, desktop, android]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: notes
+      - name: Download the release assets
+        run: gh release download "$TAG" --dir assets --clobber
+      - name: SHA-256 sums
+        run: |
+          (cd assets && sha256sum $(ls | grep -v '\.sig$' | grep -v '^SHA256SUMS') > SHA256SUMS.txt)
+          gh release upload "$TAG" assets/SHA256SUMS.txt --clobber
+      - name: Update manifests
+        run: node scripts/update-manifest.mjs assets "$TAG" notes.md manifests
+      - name: Check them with the client parser (dry run)
+        run: cargo run -q -p nodetalk-cli -- --check-manifest manifests/*.json
+      - name: Publish manifests to the rolling updater release
+        run: |
+          gh release view updater >/dev/null 2>&1 || \
+            gh release create updater --title "Update manifests" --latest=false \
+              --notes "Update manifests read by NodeTalk (PRD §5.12). Not a release."
+          gh release upload updater manifests/*.json --clobber
+      - name: Publish the release
+        run: |
+          latest=true
+          [ "${{ needs.prepare.outputs.prerelease }}" = true ] && latest=false
+          gh release edit "$TAG" --draft=false --latest=$latest

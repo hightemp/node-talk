@@ -16,8 +16,8 @@ use std::path::PathBuf;
 #[command(name = "nodetalk-cli", version, about = "Headless NodeTalk peer")]
 struct Args {
     /// Data directory (database, identity key, logs).
-    #[arg(long)]
-    data: PathBuf,
+    #[arg(long, required_unless_present = "check_manifest")]
+    data: Option<PathBuf>,
     /// Downloads directory (default: <data>/downloads).
     #[arg(long)]
     downloads: Option<PathBuf>,
@@ -48,6 +48,31 @@ struct Args {
     /// Send these texts to every trusted peer once it connects (repeatable).
     #[arg(long = "say")]
     say: Vec<String>,
+    /// Parse update manifests with the client's parser and exit (release CI).
+    #[arg(long = "check-manifest", num_args = 1..)]
+    check_manifest: Vec<PathBuf>,
+}
+
+/// Reads each manifest with the update client's parser (T-1211).
+fn check_manifests(paths: &[PathBuf]) -> Result<Vec<String>, String> {
+    paths
+        .iter()
+        .map(|p| {
+            let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            let m = nodetalk_core::update::Manifest::parse(&text)
+                .map_err(|e| format!("{}: {e}", p.display()))?;
+            if m.platforms.is_empty() && m.android.is_none() {
+                return Err(format!("{}: nothing to install", p.display()));
+            }
+            Ok(format!(
+                "{}: {} ({} platforms, android: {})",
+                p.display(),
+                m.version,
+                m.platforms.len(),
+                m.android.is_some()
+            ))
+        })
+        .collect()
 }
 
 /// The peer to send `--send` files and `--say` texts to, if this event makes one ready:
@@ -118,14 +143,27 @@ fn print_json(value: &serde_json::Value) {
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     let args = Args::parse();
+    if !args.check_manifest.is_empty() {
+        return match check_manifests(&args.check_manifest) {
+            Ok(lines) => {
+                lines.iter().for_each(|l| println!("{l}"));
+                std::process::ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("nodetalk-cli: {e}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
+    let data = args.data.clone().expect("required by clap");
     let downloads = args
         .downloads
         .clone()
-        .unwrap_or_else(|| args.data.join("downloads"));
+        .unwrap_or_else(|| data.join("downloads"));
     let config = NodeTalkConfig {
         listen: args.listen,
         lan_discovery: !args.no_lan,
-        ..NodeTalkConfig::new(CorePaths::new(&args.data, downloads))
+        ..NodeTalkConfig::new(CorePaths::new(&data, downloads))
     };
     let _log = nodetalk_core::logging::init(&config.paths.logs_dir(), "info").ok();
     let node = match NodeTalk::start(config).await {
@@ -269,6 +307,28 @@ mod tests {
             },
         };
         assert_eq!(react(all, &mine), None);
+    }
+
+    #[test]
+    fn manifests_are_checked_with_the_client_parser() {
+        let dir = std::env::temp_dir().join(format!("nt-cli-manifest-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let good = dir.join("stable.json");
+        std::fs::write(
+            &good,
+            r#"{"version":"1.2.0","platforms":{"linux-x86_64":{"signature":"s","url":"https://x"}}}"#,
+        )
+        .unwrap();
+        let empty = dir.join("empty.json");
+        std::fs::write(&empty, r#"{"version":"1.2.0","platforms":{}}"#).unwrap();
+        let broken = dir.join("broken.json");
+        std::fs::write(&broken, r#"{"version":"x"}"#).unwrap();
+        assert!(
+            check_manifests(std::slice::from_ref(&good)).unwrap()[0].contains("1.2.0 (1 platforms")
+        );
+        assert!(check_manifests(&[empty]).is_err());
+        assert!(check_manifests(&[good, broken]).is_err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
