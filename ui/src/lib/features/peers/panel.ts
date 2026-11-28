@@ -29,7 +29,11 @@ export function peerDetails(p: PeerView, nowSec: number, locale: string): Detail
 	if (address) rows.push({ label: 'panel.address', value: address });
 	rows.push({
 		label: 'panel.protocol',
-		value: isEncrypted(p) ? t('peers.proto_v2') : t('peers.proto_v1')
+		value: p.outdated
+			? t('peers.outdated')
+			: isEncrypted(p)
+				? t('peers.proto_v2')
+				: t('peers.proto_v1')
 	});
 	const features = capLabels(p.shared_caps);
 	if (features.length) rows.push({ label: 'panel.features', value: features.join(', ') });

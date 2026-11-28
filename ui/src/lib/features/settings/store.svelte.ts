@@ -30,7 +30,8 @@ export const DEFAULTS = {
 	'i18n.language': 'en',
 	'ui.titlebar': 'auto',
 	'trust.v1_upgrade': 'auto',
-	'compat.reject_downgrade': '1'
+	'compat.reject_downgrade': '1',
+	'compat.v1_enabled': '1'
 } as const;
 
 export type SettingKey = keyof typeof DEFAULTS;

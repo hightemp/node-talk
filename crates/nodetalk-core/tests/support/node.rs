@@ -10,6 +10,7 @@ use nodetalk_core::net::SessionConfig;
 use nodetalk_core::peers::{PeerManager, PeerManagerConfig, PeerView, route_inbound};
 use nodetalk_core::proto::v1::{Announce, Hello};
 use nodetalk_core::proto::v2::StaticKeys;
+use nodetalk_core::store::settings;
 use nodetalk_core::store::{Store, repo};
 use nodetalk_core::transfers::TransferService;
 use nodetalk_core::{Core, CoreConfig, CoreEvent, CorePaths};
@@ -35,6 +36,8 @@ pub struct TestNode {
     pub discovery: mpsc::Sender<DiscoveryEvent>,
     pub events: broadcast::Receiver<CoreEvent>,
     pub clock: Arc<ManualClock>,
+    /// Speaks protocol v2 (announces `proto_max: 2`).
+    pub v2: bool,
     _local: watch::Sender<Hello>,
     _dir: Option<TempDir>,
 }
@@ -120,6 +123,7 @@ async fn start_with(
         }),
         ..Hello::default()
     });
+    let v2 = keys.is_some();
     let (discovery, discovery_rx) = mpsc::channel(64);
     let (inbound_tx, inbound_rx) = mpsc::channel(256);
     let clock = Arc::new(ManualClock::new(START_TS));
@@ -179,6 +183,7 @@ async fn start_with(
         discovery,
         events,
         clock,
+        v2,
         _local: local,
         _dir: None,
     }
@@ -204,6 +209,7 @@ impl TestNode {
                 tcp_port: self.port,
                 ts: START_TS,
                 app_version: None,
+                proto_max: self.v2.then_some(2),
                 ..Announce::default()
             },
             from: LOCALHOST,
@@ -240,6 +246,15 @@ impl TestNode {
 
     pub async fn shutdown(&self) {
         self.core.shutdown().await;
+    }
+
+    /// Turns v1 compatibility on or off, as Settings does (T-1003).
+    pub async fn set_v1_enabled(&self, on: bool) {
+        self.store
+            .call(move |c| settings::set(c, &settings::COMPAT_V1_ENABLED, &on))
+            .await
+            .unwrap();
+        self.peers.set_v1_enabled(on).await.unwrap();
     }
 }
 

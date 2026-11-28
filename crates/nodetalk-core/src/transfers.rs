@@ -39,6 +39,9 @@ const MIN_CHUNK: u32 = 512;
 pub enum TransferError {
     #[error("peer {0} is not trusted")]
     NotTrusted(String),
+    /// The peer runs only protocol v1 and v1 compatibility is off (FR-X3).
+    #[error("peer {0} runs an outdated NodeTalk and v1 compatibility is off")]
+    Outdated(String),
     #[error("cannot read {path}: {reason}")]
     Source { path: PathBuf, reason: String },
     #[error("cannot write {path}: {reason}")]
@@ -689,8 +692,19 @@ impl Actor {
     ) -> Result<Transfer, TransferError> {
         let pid = peer_id.clone();
         let peer = self.store.call(move |c| repo::peers::get(c, &pid)).await?;
-        if peer.is_none_or(|p| p.trust != Trust::Trusted) {
+        if peer.as_ref().is_none_or(|p| p.trust != Trust::Trusted) {
             return Err(TransferError::NotTrusted(peer_id));
+        }
+        if peer
+            .as_ref()
+            .is_some_and(|p| p.proto_max < 2 && p.pubkey.is_none())
+            && !self
+                .store
+                .call(|c| settings::get(c, &settings::COMPAT_V1_ENABLED))
+                .await
+                .unwrap_or(true)
+        {
+            return Err(TransferError::Outdated(peer_id));
         }
         let source_err = |reason: String| TransferError::Source {
             path: path.clone(),

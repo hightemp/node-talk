@@ -173,6 +173,11 @@ describe('SettingsScreen', () => {
 		expect(api.values.get('trust.v1_upgrade')).toBe('ask');
 		await page.getByRole('switch', { name: /Refuse unencrypted connections/ }).click();
 		expect(api.values.get('compat.reject_downgrade')).toBe('0');
+		// T-1003: v1 compatibility is on by default and can be turned off.
+		const compat = page.getByRole('switch', { name: 'Compatibility with NodeTalk 0.1.x' });
+		await expect.element(compat).toBeChecked();
+		await compat.click();
+		expect(api.values.get('compat.v1_enabled')).toBe('0');
 	});
 
 	it('turns Markdown off (T-908)', async () => {

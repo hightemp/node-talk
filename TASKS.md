@@ -640,11 +640,22 @@ T-301 is done.
   `.db`) and, when the old identity differs, "Use the 0.1.x identity"
   (after a restart). Browser demo: `?legacy=found|imported`. Settings
   search now matches word starts ("port" no longer finds "Import")._
-- [ ] **T-1003 Compatibility toggle** _(deps: T-903)_ —
+- [x] **T-1003 Compatibility toggle** _(deps: T-903)_ —
   `compat.v1_enabled`: when off, a v1 hello is rejected
   (`bye{reason:"proto_unsupported"}`), there are no outgoing v1
   sessions, v1 peers get an "outdated version" badge, and their queue
   is paused. Tested in both modes.
+  _The peer manager keeps the setting (read at start, applied at once
+  when changed through the API). Off: a hello that will not encrypt
+  gets `bye{reason:"proto_unsupported"}`, an outgoing session that
+  comes up plain is closed the same way, live plain sessions end, and
+  only peers announcing `proto_max ≥ 2` are dialled (the announce now
+  keeps `proto_max` current; a bound key keeps it at 2). `PeerView`
+  gains `outdated`; sending text or files to such a peer fails with
+  `invalid_state`, and queued messages stay queued until it updates or
+  compatibility returns. UI: "Outdated version" badge in the list and
+  the info panel, a locked composer with the reason, and Settings →
+  Peers → "Compatibility with NodeTalk 0.1.x"._
 - [ ] **T-1004 Feature degradation for v1 peers** _(deps: T-904)_ — the
   UI disables unavailable actions with a tooltip, Markdown is sent as
   plain text, replies use a prefix. "Open connection" marker.

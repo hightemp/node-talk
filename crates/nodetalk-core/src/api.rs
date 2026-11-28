@@ -127,6 +127,7 @@ impl From<ChatError> for ApiError {
     fn from(e: ChatError) -> Self {
         let kind = match &e {
             ChatError::NotTrusted(_) => ApiErrorKind::NotTrusted,
+            ChatError::Outdated(_) => ApiErrorKind::InvalidState,
             ChatError::Empty
             | ChatError::TooLong(_)
             | ChatError::BadReply(_)
@@ -146,6 +147,7 @@ impl From<TransferError> for ApiError {
     fn from(e: TransferError) -> Self {
         let kind = match &e {
             TransferError::NotTrusted(_) => ApiErrorKind::NotTrusted,
+            TransferError::Outdated(_) => ApiErrorKind::InvalidState,
             TransferError::Source { .. } | TransferError::Destination { .. } => ApiErrorKind::Io,
             TransferError::NotFound(_) => ApiErrorKind::NotFound,
             TransferError::InvalidState(_) => ApiErrorKind::InvalidState,
@@ -525,11 +527,15 @@ impl NodeTalk {
         }
         settings::validate(key, value)
             .map_err(|e| ApiError::new(ApiErrorKind::InvalidInput, format!("{key}: {e}")))?;
-        let (key, value) = (key.to_owned(), value.to_owned());
-        Ok(self
-            .store
-            .call(move |c| settings::set_raw(c, &key, &value))
-            .await?)
+        let (k, v) = (key.to_owned(), value.to_owned());
+        self.store
+            .call(move |c| settings::set_raw(c, &k, &v))
+            .await?;
+        if key == settings::COMPAT_V1_ENABLED.name {
+            // Applies at once: live v1 sessions end, dialling changes.
+            self.peers.set_v1_enabled(value == "1").await?;
+        }
+        Ok(())
     }
 
     // ------------------------------------------------------------- import

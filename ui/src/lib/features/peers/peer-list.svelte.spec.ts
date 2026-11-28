@@ -44,6 +44,15 @@ describe('PeerList', () => {
 		expect(onopen).toHaveBeenCalledWith('b');
 	});
 
+	it('marks v1 peers as outdated while compatibility is off (T-1003)', async () => {
+		await render(PeerList, { peers: stores.peers, selected: null, onopen: vi.fn() });
+		backend.emit({ kind: 'peer_updated', peer: { ...stores.peers.get('a')!, outdated: true } });
+		await vi.waitFor(() =>
+			expect(row(/alice/).element().textContent).toContain('Outdated version')
+		);
+		expect(row(/Robert/).element().textContent).not.toContain('Outdated version');
+	});
+
 	it('searches and filters', async () => {
 		await render(PeerList, { peers: stores.peers, selected: null, onopen: vi.fn() });
 		await page.getByRole('searchbox', { name: 'Search peers' }).fill('rob');

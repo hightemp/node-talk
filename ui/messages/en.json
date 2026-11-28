@@ -581,5 +581,9 @@
 	"onboarding.import_title": "Your data from NodeTalk 0.1.x",
 	"onboarding.import_lead": "Peers, trust, history and settings come along. Peers you trusted keep trusting this device.",
 	"settings.section_data": "Data",
-	"settings.legacy_import": "Import from NodeTalk 0.1.x"
+	"settings.legacy_import": "Import from NodeTalk 0.1.x",
+	"peers.outdated": "Outdated version",
+	"composer.outdated": "{name} runs an outdated NodeTalk (0.1.x). Compatibility with old versions is off, so messages and files cannot be sent; queued messages wait until it updates or compatibility is turned on.",
+	"settings.v1_compat": "Compatibility with NodeTalk 0.1.x",
+	"settings.v1_compat_hint": "Off: peers on 0.1.x cannot connect and are marked as outdated; only encrypted connections remain. Their queued messages wait."
 }

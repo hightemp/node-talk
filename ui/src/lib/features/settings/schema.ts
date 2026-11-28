@@ -89,6 +89,13 @@ export const ROWS: RowDef[] = [
 	row('peers', 'trusted', 'settings.trusted_peers', ['trust', 'revoke']),
 	row('peers', 'blocked', 'settings.blocked_peers', ['block', 'unblock']),
 	row('peers', 'v1_upgrade', 'settings.v1_upgrade', ['encryption', 'key', 'tofu', 'upgrade']),
+	row('peers', 'v1_compat', 'settings.v1_compat', [
+		'compatibility',
+		'0.1',
+		'old version',
+		'outdated',
+		'v1'
+	]),
 	row('peers', 'reject_downgrade', 'settings.reject_downgrade', [
 		'encryption',
 		'downgrade',

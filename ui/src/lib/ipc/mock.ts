@@ -38,6 +38,7 @@ export function makePeer(p: Partial<PeerView> & { id: string; nickname: string }
 		connected: false,
 		encrypted: false,
 		downgrade_rejected: false,
+		outdated: false,
 		shared_caps: [],
 		...p
 	};

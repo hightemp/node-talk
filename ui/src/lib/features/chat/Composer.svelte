@@ -228,6 +228,10 @@
 		<p>{t('composer.blocked', { name })}</p>
 		{#if onunblock}<Button onclick={onunblock}>{t('peers.unblock')}</Button>{/if}
 	</div>
+{:else if peer.outdated}
+	<div class="locked">
+		<p>{t('composer.outdated', { name })}</p>
+	</div>
 {:else if peer.trust !== 'trusted'}
 	<div class="locked">
 		<p>{t('composer.untrusted', { name })}</p>

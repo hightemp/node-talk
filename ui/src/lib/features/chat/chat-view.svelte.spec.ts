@@ -439,4 +439,15 @@ describe('ChatView', () => {
 		await vi.waitFor(() => expect(written).toEqual(['const a = 1;']));
 		vi.restoreAllMocks();
 	});
+
+	it('locks the composer for an outdated peer (T-1003)', async () => {
+		backend.emit({ kind: 'peer_updated', peer: { ...stores.peers.get('a')!, outdated: true } });
+		await view('a');
+		await expect
+			.element(page.getByText(/alice runs an outdated NodeTalk \(0\.1\.x\)/))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole('textbox', { name: /Message to/ }))
+			.not.toBeInTheDocument();
+	});
 });

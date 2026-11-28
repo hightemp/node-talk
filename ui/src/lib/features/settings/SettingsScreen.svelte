@@ -101,7 +101,7 @@
 			'tcp_port',
 			'peer_timeout'
 		],
-		peers: ['trusted', 'blocked', 'v1_upgrade', 'reject_downgrade'],
+		peers: ['trusted', 'blocked', 'v1_upgrade', 'v1_compat', 'reject_downgrade'],
 		language: ['language'],
 		data: ['legacy_import'],
 		about: ['version']
@@ -778,6 +778,16 @@
 										]}
 										value={store.get('trust.v1_upgrade')}
 										onchange={setV1Upgrade}
+									/>
+								</div>
+							{/if}
+							{#if show('v1_compat')}
+								<div class="row" data-row="v1_compat">
+									<Switch
+										label={t('settings.v1_compat')}
+										description={t('settings.v1_compat_hint')}
+										checked={store.flag('compat.v1_enabled')}
+										onchange={flag('compat.v1_enabled')}
 									/>
 								</div>
 							{/if}

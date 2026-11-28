@@ -412,6 +412,11 @@ export type PeerView_Deserialize = {
 	 */
 	downgrade_rejected: boolean,
 	/**
+	 *  v1 compatibility is off and this peer speaks only v1 (FR-X3): it
+	 *  cannot connect or be messaged until it updates.
+	 */
+	outdated: boolean,
+	/**
 	 *  Capabilities usable with this peer now (docs/PROTOCOL.md §11): the
 	 *  ones both list, when the session is (or will be) encrypted.
 	 */
@@ -432,6 +437,11 @@ export type PeerView_Serialize = {
 	 *  session or by allowing downgrades.
 	 */
 	downgrade_rejected: boolean,
+	/**
+	 *  v1 compatibility is off and this peer speaks only v1 (FR-X3): it
+	 *  cannot connect or be messaged until it updates.
+	 */
+	outdated: boolean,
 	/**
 	 *  Capabilities usable with this peer now (docs/PROTOCOL.md §11): the
 	 *  ones both list, when the session is (or will be) encrypted.

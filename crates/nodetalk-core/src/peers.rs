@@ -33,6 +33,9 @@ pub struct PeerManagerConfig {
     pub sweep_interval: Duration,
 }
 
+/// `bye` reason for a v1 peer while v1 compatibility is off (FR-X3).
+pub const PROTO_UNSUPPORTED: &str = "proto_unsupported";
+
 /// Longest nickname taken from a `profile` message.
 const MAX_NICK_CHARS: usize = 64;
 
@@ -52,6 +55,9 @@ pub struct PeerView {
     /// key, came back without encryption (FR-I7); cleared by a good
     /// session or by allowing downgrades.
     pub downgrade_rejected: bool,
+    /// v1 compatibility is off and this peer speaks only v1 (FR-X3): it
+    /// cannot connect or be messaged until it updates.
+    pub outdated: bool,
     /// Capabilities usable with this peer now (docs/PROTOCOL.md §11): the
     /// ones both list, when the session is (or will be) encrypted.
     pub shared_caps: Vec<String>,
@@ -107,6 +113,7 @@ enum Cmd {
     Profile(String),
     Remove(String, Reply<Result<(), PeerError>>),
     Reload(Reply<Result<(), PeerError>>),
+    SetV1Enabled(bool, Reply<()>),
     Sender(String, Reply<Option<SessionSender>>),
     ConnectManual(SocketAddr, Reply<Result<PeerView, PeerError>>),
 }
@@ -175,6 +182,9 @@ impl PeerManager {
             .await
             .map_err(HandshakeError::Io)?;
         let port = listener.local_port();
+        let v1_enabled = store
+            .call(|c| settings::get(c, &settings::COMPAT_V1_ENABLED))
+            .await?;
         let peers = store
             .call(|c| repo::peers::list(c))
             .await?
@@ -205,6 +215,7 @@ impl PeerManager {
             sessions: HashMap::new(),
             connecting: HashSet::new(),
             downgraded: HashSet::new(),
+            v1_enabled,
             backoff: HashMap::new(),
             next_sid: 0,
             registry: registry.clone(),
@@ -248,6 +259,12 @@ impl PeerManager {
     /// name (T-910); others see it on their next session or announce.
     pub async fn broadcast_profile(&self, nick: &str) {
         let _ = self.cmd.send(Cmd::Profile(nick.to_owned())).await;
+    }
+
+    /// Applies `compat.v1_enabled` (T-1003): off ends live v1 sessions,
+    /// refuses new ones and stops dialling v1 peers.
+    pub async fn set_v1_enabled(&self, on: bool) -> Result<(), PeerError> {
+        self.ask(|r| Cmd::SetV1Enabled(on, r)).await
     }
 
     /// Picks up peers added to the database behind the manager's back
@@ -340,6 +357,8 @@ struct Actor {
     connecting: HashSet<String>,
     /// Peers whose last connection was refused as a downgrade.
     downgraded: HashSet<String>,
+    /// `compat.v1_enabled` (FR-X3).
+    v1_enabled: bool,
     backoff: HashMap<String, (Backoff, i64)>,
     next_sid: u64,
     registry: SessionRegistry,
@@ -392,6 +411,7 @@ impl Actor {
                 connected,
                 encrypted,
                 downgrade_rejected: self.downgraded.contains(id),
+                outdated: !self.v1_enabled && !encrypted && p.proto_max < 2,
                 shared_caps: if v2 {
                     caps::shared(&p.caps)
                 } else {
@@ -505,6 +525,22 @@ impl Actor {
                 let result = self.remove(&id).await;
                 let _ = r.send(result);
             }
+            Cmd::SetV1Enabled(on, r) => {
+                self.v1_enabled = on;
+                if !on {
+                    for live in self.sessions.values().filter(|l| !l.encrypted) {
+                        let sender = live.sender.clone();
+                        tokio::spawn(async move {
+                            sender.close(Some(PROTO_UNSUPPORTED.into())).await;
+                        });
+                    }
+                }
+                let ids: Vec<String> = self.peers.keys().cloned().collect();
+                for id in ids {
+                    self.publish(&id);
+                }
+                let _ = r.send(());
+            }
             Cmd::Reload(r) => {
                 let result = match self.store.call(|c| repo::peers::list(c)).await {
                     Ok(stored) => {
@@ -541,6 +577,15 @@ impl Actor {
             .call(|c| settings::get(c, &settings::COMPAT_REJECT_DOWNGRADE))
             .await
             .unwrap_or(true)
+    }
+
+    /// A peer just showed up as v1-only while compatibility is off: it is
+    /// outdated until it comes back with v2.
+    fn note_v1_only(&mut self, id: &str) {
+        if let Some(p) = self.peers.get_mut(id).filter(|p| p.pubkey.is_none()) {
+            p.proto_max = 1;
+        }
+        self.publish(id);
     }
 
     /// Records a refused downgrade: event, UI flag, and a backoff so the
@@ -673,6 +718,12 @@ impl Actor {
                     pending.reject("blocked").await;
                     return;
                 }
+                if !pending.will_encrypt() && !self.v1_enabled {
+                    // FR-X3: v1 is switched off.
+                    pending.reject(PROTO_UNSUPPORTED).await;
+                    self.note_v1_only(&remote.peer_id);
+                    return;
+                }
                 if !pending.will_encrypt() && self.refuses_downgrade(&remote.peer_id).await {
                     pending.reject("downgrade").await;
                     self.note_downgrade(&remote.peer_id).await;
@@ -726,6 +777,14 @@ impl Actor {
             return Err(PeerError::Handshake(HandshakeError::Protocol(
                 "connected to self".into(),
             )));
+        }
+        if key.is_none() && !self.v1_enabled {
+            session.sender().close(Some(PROTO_UNSUPPORTED.into())).await;
+            self.connecting.remove(&rid);
+            self.note_v1_only(&rid);
+            return Err(PeerError::Handshake(HandshakeError::Rejected(Some(
+                PROTO_UNSUPPORTED.into(),
+            ))));
         }
         if key.is_none() && self.refuses_downgrade(&rid).await {
             session.sender().close(Some("downgrade".into())).await;
@@ -972,6 +1031,7 @@ impl Actor {
                         app_version: a.app_version.clone(),
                         caps: a.caps.clone().unwrap_or_default(),
                         platform: a.platform.clone(),
+                        proto_max: a.proto_max.unwrap_or(1).max(1),
                         ..Peer::default()
                     },
                 );
@@ -1006,6 +1066,16 @@ impl Actor {
                     p.platform.clone_from(&a.platform);
                     caps_changed = true;
                 }
+                // The announce tells which protocol the peer runs now; a
+                // bound key keeps it at v2 (downgrades are handled apart).
+                let proto_max =
+                    a.proto_max
+                        .unwrap_or(1)
+                        .max(if p.pubkey.is_some() { 2 } else { 1 });
+                if proto_max != p.proto_max {
+                    p.proto_max = proto_max;
+                    caps_changed = true;
+                }
                 if moved || renamed || caps_changed {
                     self.persist(&id).await;
                     changed = true;
@@ -1031,7 +1101,10 @@ impl Actor {
             .get(id)
             .is_some_and(|p| p.trust == Trust::Blocked);
         let waiting = self.backoff.get(id).is_some_and(|(_, next)| now < *next);
+        // FR-X3: with v1 off, only peers announcing v2 are dialled.
+        let v1_only = !self.v1_enabled && self.peers.get(id).is_none_or(|p| p.proto_max < 2);
         if blocked
+            || v1_only
             || waiting
             || self.sessions.contains_key(id)
             || self.connecting.contains(id)

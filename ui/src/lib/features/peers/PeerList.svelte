@@ -208,6 +208,9 @@
 										<span class="label">{name}</span>
 										{#if p.pinned}<Icon name="pin" size="sm" />{/if}
 										{#if p.muted}<Icon name="mute" size="sm" />{/if}
+										{#if p.outdated}<Badge tone="neutral">
+												{t('peers.outdated')}
+											</Badge>{/if}
 									</span>
 									<span class="sub" class:attention={p.trust === 'unknown'}>
 										{subtitle(p)}

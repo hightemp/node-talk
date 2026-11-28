@@ -194,6 +194,7 @@ mod tests {
                 connected: true,
                 encrypted: false,
                 downgrade_rejected: false,
+                outdated: false,
                 shared_caps: Vec::new(),
             },
             reason: TrustReason::New,
