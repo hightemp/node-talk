@@ -39,7 +39,9 @@
 		color: var(--bg);
 		font-size: var(--text-sm);
 		z-index: var(--z-tooltip);
-		pointer-events: none;
+		/* bits-ui sets pointer-events inline; a tooltip must never take a click
+		   meant for what lies under it (an open menu's first item). */
+		pointer-events: none !important;
 		animation: tip-in var(--dur-fast) var(--ease-out);
 	}
 	@keyframes tip-in {

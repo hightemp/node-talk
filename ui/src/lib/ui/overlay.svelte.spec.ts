@@ -1,3 +1,4 @@
+import IconButton from './IconButton.svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
@@ -125,6 +126,13 @@ describe('overlays', () => {
 		await render(Harness);
 		await page.getByRole('button', { name: 'Send message' }).hover();
 		await expect.element(page.getByRole('tooltip')).toHaveTextContent('Send message');
+	});
+
+	it('an icon button with its menu open shows no tooltip over the menu', async () => {
+		await render(IconButton, { icon: 'more', label: 'More', 'aria-expanded': true });
+		await page.getByRole('button', { name: 'More' }).hover();
+		await new Promise((r) => setTimeout(r, 600));
+		expect(page.getByRole('tooltip').query()).toBeNull();
 	});
 
 	it('Tabs switch panels with arrow keys', async () => {

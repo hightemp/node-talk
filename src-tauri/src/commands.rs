@@ -490,10 +490,15 @@ pub async fn legacy_status(state: State<'_, AppState>) -> Result<LegacyStatus> {
 #[tauri::command]
 #[specta::specta]
 pub async fn import_legacy(
+    app: tauri::AppHandle<crate::AppRuntime>,
     state: State<'_, AppState>,
     path: Option<String>,
     adopt_identity: bool,
 ) -> Result<ImportReport> {
+    // Android's picker returns a content:// document: copy it first.
+    let path = path
+        .map(|p| local_path(&app, &p).map(|f| f.path))
+        .transpose()?;
     state.node.import_legacy(path, adopt_identity).await
 }
 

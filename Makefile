@@ -31,15 +31,19 @@ help: ## Show this help
 install: ## Install JS dependencies (pnpm via corepack)
 	$(PNPM) install
 
+# WebKitGTK loads the dev server through http(s)_proxy too; an
+# authenticating proxy then loops ("Message was restarted too many times").
+DEV_NO_PROXY = NO_PROXY="localhost,127.0.0.1$${NO_PROXY:+,$$NO_PROXY}" no_proxy="localhost,127.0.0.1$${no_proxy:+,$$no_proxy}"
+
 dev: ## Run the desktop app in development mode
-	$(PNPM) dev
+	$(NODE_ENV_SETUP) $(DEV_NO_PROXY) pnpm dev
 
 dev-ui: ## Run only the UI in a browser, on the demo backend
 	$(PNPM) dev:ui
 
 dev-sandbox: ## Run the app with a throwaway data dir, no LAN, no 0.1.x import (SANDBOX=dir)
 	mkdir -p "$(SANDBOX)"
-	$(NODE_ENV_SETUP) NODETALK_NO_LAN=1 NODETALK_NO_IMPORT=1 XDG_DATA_HOME="$(SANDBOX)" pnpm dev
+	$(NODE_ENV_SETUP) $(DEV_NO_PROXY) NODETALK_NO_LAN=1 NODETALK_NO_IMPORT=1 XDG_DATA_HOME="$(SANDBOX)" pnpm dev
 
 build: ## Build release bundles for this platform
 	$(PNPM) build

@@ -24,6 +24,9 @@
 		type = 'button',
 		...rest
 	}: Props = $props();
+
+	/** A menu open from this button: its tooltip would sit on the menu. */
+	const expanded = $derived(String(rest['aria-expanded']) === 'true');
 </script>
 
 {#snippet button(props: Record<string, unknown>)}
@@ -40,7 +43,7 @@
 {/snippet}
 
 {#if tooltip}
-	<Tooltip text={label}>
+	<Tooltip text={label} disabled={expanded}>
 		{#snippet children(props: Record<string, unknown>)}{@render button(props)}{/snippet}
 	</Tooltip>
 {:else}
