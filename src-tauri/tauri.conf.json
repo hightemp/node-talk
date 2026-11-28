@@ -84,7 +84,8 @@
         "languages": [
           "English",
           "Russian"
-        ]
+        ],
+        "installerHooks": "windows/hooks.nsh"
       },
       "wix": {
         "language": [

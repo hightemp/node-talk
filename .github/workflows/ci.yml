@@ -71,6 +71,16 @@ jobs:
       - name: Test
         run: cargo test --workspace --no-fail-fast
 
+  nsis-hooks:
+    name: NSIS installer hooks compile
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Compile the firewall hooks (T-1202)
+        working-directory: scripts/tests
+        run: makensis -V2 nsis-hooks-check.nsi
+
   android:
     name: Android debug APK
     needs: ui

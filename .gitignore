@@ -56,3 +56,4 @@ coverage/
 
 # Committed test fixtures (e.g. Qt 0.1.x databases)
 !**/tests/fixtures/**
+scripts/tests/nsis-hooks-check.exe
