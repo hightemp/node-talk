@@ -22,8 +22,8 @@ jobs:
       matrix:
         # Qt 6.7.2 does not build with the GCC of newer Ubuntu images
         # (duplicate IsFloatType_v<_Float16>): Linux stays on 24.04. Xcode
-        # 16+ has no AGL framework, which Qt 6.7 links: macOS uses Qt 6.8
-        # LTS (macos-14 images are gone). The 0.1.x code is frozen.
+        # 16+ has no AGL framework, which Qt up to 6.8 links: macOS uses Qt 6.9
+        # (macos-14 images are gone). The 0.1.x code is frozen.
         include:
           - os: ubuntu-24.04
             qt_host: linux
@@ -36,7 +36,7 @@ jobs:
           - os: macos-latest
             qt_host: mac
             qt_arch: clang_64
-            qt_version: '6.8.3'
+            qt_version: '6.9.3'
 
     steps:
       - uses: actions/checkout@v4
