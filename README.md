@@ -76,6 +76,8 @@ i686-linux-android x86_64-linux-android`):
 ```bash
 make android-dev  # run on a connected device or emulator
 make android-apk  # debug APK per ABI
+make android-unit  # Kotlin unit tests (after android-apk)
+make android-smoke  # install on ANDROID_SERIAL, chat with a host CLI peer
 ```
 
 ## Documentation

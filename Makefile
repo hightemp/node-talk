@@ -23,7 +23,7 @@ ARGS ?=
 
 .PHONY: help install dev dev-ui dev-sandbox build build-ui \
 	test test-rust test-ui test-scripts lint format check bench coverage \
-	bindings icons deny version-check cli legacy clean android-dev android-apk android-unit
+	bindings icons deny version-check cli legacy clean android-dev android-apk android-unit android-smoke
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z0-9_-]+:.*## / { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -79,6 +79,10 @@ android-dev: ## Run on an Android device or emulator (needs the Android SDK/NDK)
 
 android-unit: ## Kotlin unit tests of the Android app (after one android-apk build)
 	cd src-tauri/gen/android && ./gradlew -q :app:testX86_64DebugUnitTest -x rustBuildX86_64Debug
+
+android-smoke: ## Smoke test on a running emulator/device (ANDROID_SERIAL), x86_64 APK + host CLI
+	cargo build -q -p nodetalk-cli
+	$(NODE_ENV_SETUP) scripts/android-smoke.sh "$$(find src-tauri/gen/android/app/build/outputs/apk -name '*x86_64*debug*.apk' | head -n1)" target/debug/nodetalk-cli
 
 android-apk: ## Debug APKs per ABI, without Rust debug info (smaller to install)
 	$(NODE_ENV_SETUP) CARGO_PROFILE_DEV_DEBUG=0 pnpm tauri android build --debug --apk --split-per-abi

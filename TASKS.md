@@ -810,9 +810,10 @@ T-301 is done.
   message left answers it. The default name on Android is the device
   name (Settings.Global.DEVICE_NAME, else the model), also replacing the
   old "user" fallback saved by earlier builds; `identity()` now follows
-  renames (it returned the start-up nick). `window_ready`: not
-  reproduced, no "did not report" warning in the phone's logs over a
-  day of launches. Verified on the Galaxy A16: insets, keyboard, back
+  renames (it returned the start-up nick). `window_ready`: the
+  "did not report" warning came from the desktop fallback that shows a
+  hidden window after 3 s; a phone's window is never hidden, so the
+  fallback is desktop-only now (seen on a slow emulator in T-1108). Verified on the Galaxy A16: insets, keyboard, back
   through keyboard → chat → list → background, long press, "Select
   text", swipe to reply, device name seen by a desktop peer, no
   horizontal overflow at 360-412 px (also checked in Playwright). Not
@@ -856,9 +857,26 @@ T-301 is done.
   versions are let through. Kotlin unit tests (`make android-unit`, CI).
   Verified on emulators: Android 12 (WebView 91) shows the screen and
   "Update" opens the store page in the browser, Android 15 loads the UI._
-- [ ] **T-1108 Android smoke in CI** _(deps: T-1101, T-513)_ — emulator,
+- [x] **T-1108 Android smoke in CI** _(deps: T-1101, T-513)_ — emulator,
   launch, discovery against `nodetalk-cli` on the host, message
   exchange.
+  _`scripts/android-smoke.sh` (`make android-smoke`, CI job "Android
+  smoke", API 34 x86_64 emulator) installs the debug APK, grants
+  notifications and starts the app; `scripts/android-smoke.mjs` drives
+  the WebView over raw DevTools (Playwright's CDP attach needs browser
+  calls a WebView lacks): skips onboarding, reads the app's TCP port
+  through IPC (the default is a free port), then the shell forwards it
+  with `adb forward` and starts `nodetalk-cli --echo` connecting to it.
+  The UI trusts the peer, opens the chat and says hello; the peer's echo
+  must show in the app and the hello in the CLI log, with no page errors
+  and no crash. The app speaks first because it drops messages from
+  peers it does not trust yet. The CLI stays off the LAN (it
+  auto-trusts and must not meet real devices); `SMOKE_DISCOVERY=1` puts
+  it on the LAN and reports whether it heard the app's announce (it did
+  on a local emulator), without failing. On failure a screenshot and
+  logcat go to the CI artifacts. Passed twice on a local API 35
+  emulator (fresh install and with data kept); the CI job has not run
+  yet (nothing is pushed)._
 
 ## M12 — Packaging, update system, releases
 

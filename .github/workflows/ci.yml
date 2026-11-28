@@ -112,6 +112,49 @@ jobs:
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           retention-days: 7
 
+  android-smoke:
+    name: Android smoke (emulator)
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-debug-apk
+          path: apk
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cli
+      - name: Build the host peer
+        run: cargo build -p nodetalk-cli
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install, connect, exchange messages (T-1108)
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SMOKE_WORK: ${{ github.workspace }}/android-smoke
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: mkdir -p "$SMOKE_WORK" && scripts/android-smoke.sh "$(find apk -name '*x86_64*debug*.apk' | head -n1)" target/debug/nodetalk-cli
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-logs
+          path: android-smoke
+          retention-days: 7
+
   coverage:
     name: Rust coverage (core >= 85 %)
     needs: ui

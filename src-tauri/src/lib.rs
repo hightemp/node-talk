@@ -248,7 +248,12 @@ fn prepare_main_window(window: &tauri::WebviewWindow, state: &AppState, start_hi
     );
     window::apply_titlebar(window, custom);
     window::apply_background(window, &bg);
+    // Desktop only: the window starts hidden there; a phone always shows it.
+    #[cfg(mobile)]
+    let _ = start_hidden;
+    #[cfg(desktop)]
     let fallback = window.clone();
+    #[cfg(desktop)]
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         if !start_hidden && !fallback.is_visible().unwrap_or(true) {

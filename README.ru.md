@@ -73,6 +73,8 @@ i686-linux-android x86_64-linux-android`):
 ```bash
 make android-dev  # запуск на подключённом устройстве или эмуляторе
 make android-apk  # debug APK для каждого ABI
+make android-unit  # unit-тесты Kotlin (после android-apk)
+make android-smoke  # установка на ANDROID_SERIAL, переписка с CLI-узлом на хосте
 ```
 
 ## Документация
