@@ -14,6 +14,7 @@ export type SectionId =
 	| 'network'
 	| 'peers'
 	| 'language'
+	| 'data'
 	| 'about';
 
 export interface SectionDef {
@@ -34,6 +35,7 @@ export const SECTIONS: SectionDef[] = [
 	{ id: 'network', title: 'settings.section_network', icon: 'network' },
 	{ id: 'peers', title: 'settings.section_peers', icon: 'trusted' },
 	{ id: 'language', title: 'settings.section_language', icon: 'language' },
+	{ id: 'data', title: 'settings.section_data', icon: 'download' },
 	{ id: 'about', title: 'settings.section_about', icon: 'info' }
 ];
 
@@ -93,6 +95,14 @@ export const ROWS: RowDef[] = [
 		'v1'
 	]),
 	row('language', 'language', 'settings.language', ['locale', 'english', 'russian']),
+	row('data', 'legacy_import', 'settings.legacy_import', [
+		'import',
+		'0.1',
+		'old version',
+		'migrate',
+		'history',
+		'backup'
+	]),
 	row('about', 'version', 'settings.version', ['about', 'build'])
 ];
 
@@ -103,8 +113,9 @@ export const visibleSections = (desktop: boolean): SectionDef[] =>
 const fold = (s: string) => s.toLocaleLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
 
 /**
- * Rows matching every word of `query` in their label, section title or
- * keywords (current locale and English keywords). Empty query: `null`.
+ * Rows where every word of `query` starts a word of their label, section
+ * title or keywords (current locale and English keywords). Empty query:
+ * `null`.
  */
 export function searchRows(query: string, sections: SectionDef[]): Set<string> | null {
 	const words = fold(query).split(/\s+/).filter(Boolean);
@@ -115,7 +126,12 @@ export function searchRows(query: string, sections: SectionDef[]): Set<string> |
 	for (const r of ROWS) {
 		if (!shown.has(r.section)) continue;
 		const hay = fold([t(r.label), titles.get(r.section), ...(r.keywords ?? [])].join(' '));
-		if (words.every((w) => hay.includes(w))) hits.add(r.id);
+		// Word starts only, so "port" does not find "Import"; a word with
+		// punctuation ("0.1") is looked up as it is.
+		const starts = hay.split(/[^\p{L}\p{N}]+/u);
+		const found = (w: string) =>
+			/[^\p{L}\p{N}]/u.test(w) ? hay.includes(w) : starts.some((s) => s.startsWith(w));
+		if (words.every(found)) hits.add(r.id);
 	}
 	return hits;
 }

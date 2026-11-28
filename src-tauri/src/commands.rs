@@ -2,7 +2,8 @@
 //! No business logic lives here (docs/ARCHITECTURE.md §4).
 
 use crate::state::AppState;
-use nodetalk_core::api::{ApiError, ApiErrorKind, IdentityInfo, UnreadCount};
+use nodetalk_core::api::{ApiError, ApiErrorKind, IdentityInfo, LegacyStatus, UnreadCount};
+use nodetalk_core::import::ImportReport;
 use nodetalk_core::model::{
     Draft, Event, EventFilter, ExportFormat, LocalFile, Message, NetworkStatus, Transfer, Trust,
 };
@@ -344,6 +345,26 @@ pub async fn local_files(state: State<'_, AppState>, paths: Vec<String>) -> Resu
 #[specta::specta]
 pub async fn network_status(state: State<'_, AppState>) -> Result<NetworkStatus> {
     state.node.network_status().await
+}
+
+/// A NodeTalk 0.1.x database on this device and the last import (T-1002).
+#[tauri::command]
+#[specta::specta]
+pub async fn legacy_status(state: State<'_, AppState>) -> Result<LegacyStatus> {
+    state.node.legacy_status().await
+}
+
+/// Imports 0.1.x data (`path`, else the database found); running it
+/// again adds nothing. `adopt_identity` takes the old identity from the
+/// next start on.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_legacy(
+    state: State<'_, AppState>,
+    path: Option<String>,
+    adopt_identity: bool,
+) -> Result<ImportReport> {
+    state.node.import_legacy(path, adopt_identity).await
 }
 
 /// Copies a finished file to a path picked in the native save dialog.
@@ -883,6 +904,17 @@ mod tests {
         let net = invoke(&w, "network_status", serde_json::json!({})).unwrap();
         assert_eq!(net["discovery"]["state"], "disabled");
         assert_eq!(net["downloads_writable"], true);
+        // T-1002: no 0.1.x data in a test run; importing nothing fails.
+        let legacy = invoke(&w, "legacy_status", serde_json::json!({})).unwrap();
+        assert_eq!(legacy, serde_json::json!({ "found": null, "last": null }));
+        assert!(
+            invoke(
+                &w,
+                "import_legacy",
+                serde_json::json!({ "path": null, "adoptIdentity": false })
+            )
+            .is_err()
+        );
         let listed = invoke(&w, "local_files", serde_json::json!({ "paths": [staged] })).unwrap();
         assert_eq!(listed[0]["name"], "clip.png");
         assert_eq!(listed[0]["size"], 3);

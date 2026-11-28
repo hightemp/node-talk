@@ -379,9 +379,10 @@ T-301 is done.
   setup" keeps the defaults. Completion is stored as `ui.onboarded`;
   until then the app opens the wizard instead of the shell. With a
   custom titlebar the wizard gets a minimal one (drag area + window
-  buttons). The step list is built in `onboarding.ts`; update mode
-  (T-1210), 0.1.x import (T-1002) and Android permissions (T-1103,
-  T-1107) add their steps there. Browser demo: `?onboarding`._
+  buttons). The step list is built in `onboarding.ts`; the 0.1.x
+  import step came with T-1002, update mode (T-1210) and Android
+  permissions (T-1103, T-1107) add theirs there. Browser demo:
+  `?onboarding`._
 - [x] **T-814 Empty and error states** _(deps: T-801, T-802)_ — no peers
   (add-by-IP button + diagnostics), empty chat, discovery down, no
   access to the downloads folder.
@@ -625,9 +626,20 @@ T-301 is done.
   identity outcome) is kept in `import.last` and logged as `import_done`.
   The app passes the candidates (`NODETALK_NO_IMPORT` turns it off;
   `make dev-sandbox` sets it); tests use the 0.1.9 fixture DB._
-- [ ] **T-1002 Import UI** _(deps: T-1001, T-813)_ — onboarding step and
+- [x] **T-1002 Import UI** _(deps: T-1001, T-813)_ — onboarding step and
   a Settings entry, warning about running both versions, idempotent
   re-import.
+  _Commands `legacy_status` / `import_legacy`; one `LegacyImport`
+  component for both places. The wizard gets an "import" step right
+  after the language when 0.1.x data was copied in on this start or is
+  there to import; after a first-start copy it shows only the result
+  (counts with plurals) and the warning. Settings → Data → "Import from
+  NodeTalk 0.1.x" shows the last import, the database found (path,
+  nick, counts), "Import" / "Import again" (adds only what is missing,
+  "nothing new" otherwise), "Choose file…" (native picker, `.sqlite` /
+  `.db`) and, when the old identity differs, "Use the 0.1.x identity"
+  (after a restart). Browser demo: `?legacy=found|imported`. Settings
+  search now matches word starts ("port" no longer finds "Import")._
 - [ ] **T-1003 Compatibility toggle** _(deps: T-903)_ —
   `compat.v1_enabled`: when off, a v1 hello is rejected
   (`bye{reason:"proto_unsupported"}`), there are no outgoing v1

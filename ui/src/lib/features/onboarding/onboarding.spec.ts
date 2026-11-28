@@ -13,6 +13,16 @@ describe('onboarding steps', () => {
 		]);
 	});
 
+	it('puts the 0.1.x import right after the language (T-1002)', () => {
+		expect(buildSteps({ platform: 'linux', legacy: true })).toEqual([
+			'language',
+			'import',
+			'name',
+			'theme',
+			'done'
+		]);
+	});
+
 	it('moves forward and back within bounds', () => {
 		const steps = buildSteps({ platform: 'linux' });
 		expect(stepAfter(steps, 'language', 1)).toBe('name');

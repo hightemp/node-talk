@@ -546,5 +546,40 @@
 	"viewer.unavailable": "The picture is not available",
 	"viewer.preview_only": "Preview — accept the file to see it in full",
 	"settings.chunk_size": "Chunk size for NodeTalk 1.0 peers",
-	"settings.chunk_size_hint": "Peers on 0.1.x always get 64 KiB. Larger chunks need fewer round trips; 256 KiB was fastest in our tests."
+	"settings.chunk_size_hint": "Peers on 0.1.x always get 64 KiB. Larger chunks need fewer round trips; 256 KiB was fastest in our tests.",
+	"import.count_peers": {
+		"one": "{count} peer",
+		"other": "{count} peers"
+	},
+	"import.count_messages": {
+		"one": "{count} message",
+		"other": "{count} messages"
+	},
+	"import.count_files": {
+		"one": "{count} file",
+		"other": "{count} files"
+	},
+	"import.count_events": {
+		"one": "{count} log event",
+		"other": "{count} log events"
+	},
+	"import.nothing_new": "nothing new",
+	"import.done_fresh": "Imported from NodeTalk 0.1.x on {date}: {counts}.",
+	"import.done_merge": "Last import from NodeTalk 0.1.x on {date}: {counts}.",
+	"import.found": "NodeTalk 0.1.x data found ({nick}: {counts}):",
+	"import.none_found": "No NodeTalk 0.1.x data was found on this device.",
+	"import.run": "Import",
+	"import.again": "Import again",
+	"import.choose": "Choose file…",
+	"import.file_filter": "NodeTalk 0.1.x database",
+	"import.adopt": "Use the 0.1.x identity",
+	"import.adopt_hint": "Peers will recognise this device as before, without asking to trust it again. Takes effect after a restart.",
+	"import.restart_identity": "Restart NodeTalk to switch to the 0.1.x identity.",
+	"import.identity_kept": "This device kept its own identity: peers see it as a new device.",
+	"import.warn_title": "Do not run NodeTalk 0.1.x on this device",
+	"import.warn_parallel": "Both versions would use the same identity and get in each other’s way. Remove or stop 0.1.x once you have checked the import.",
+	"onboarding.import_title": "Your data from NodeTalk 0.1.x",
+	"onboarding.import_lead": "Peers, trust, history and settings come along. Peers you trusted keep trusting this device.",
+	"settings.section_data": "Data",
+	"settings.legacy_import": "Import from NodeTalk 0.1.x"
 }

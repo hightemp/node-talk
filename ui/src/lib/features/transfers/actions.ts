@@ -11,6 +11,8 @@ export interface FilePickers {
 	pickFolder?: () => Promise<string | null>;
 	/** A destination path for "save as"; null when cancelled. */
 	pickSavePath?: (suggested: string) => Promise<string | null>;
+	/** A NodeTalk 0.1.x database to import (T-1002); null when cancelled. */
+	pickDatabase?: () => Promise<string | null>;
 }
 
 /** The dialog plugin's folder and save pickers (inside Tauri only). */
@@ -21,7 +23,14 @@ export async function nativePickers(): Promise<FilePickers> {
 			const picked = await open({ directory: true, multiple: false });
 			return typeof picked === 'string' ? picked : null;
 		},
-		pickSavePath: (suggested) => save({ defaultPath: suggested })
+		pickSavePath: (suggested) => save({ defaultPath: suggested }),
+		pickDatabase: async () => {
+			const picked = await open({
+				multiple: false,
+				filters: [{ name: t('import.file_filter'), extensions: ['sqlite', 'db'] }]
+			});
+			return typeof picked === 'string' ? picked : null;
+		}
 	};
 }
 
@@ -32,7 +41,8 @@ export function withNativePickers(given: FilePickers, tauri: boolean): FilePicke
 	return {
 		pickFolder: given.pickFolder ?? (async () => (await native).pickFolder?.() ?? null),
 		pickSavePath:
-			given.pickSavePath ?? (async (name) => (await native).pickSavePath?.(name) ?? null)
+			given.pickSavePath ?? (async (name) => (await native).pickSavePath?.(name) ?? null),
+		pickDatabase: given.pickDatabase ?? (async () => (await native).pickDatabase?.() ?? null)
 	};
 }
 

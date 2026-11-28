@@ -18,6 +18,8 @@
 	} from '#lib/ui/index.ts';
 	import type { SettingsApi } from '#lib/features/settings/api.ts';
 	import PalettePicker from '#lib/features/settings/PalettePicker.svelte';
+	import LegacyImport from '#lib/features/import/LegacyImport.svelte';
+	import { wizardHasImport } from '#lib/features/import/import.ts';
 	import {
 		ONBOARDED_KEY,
 		buildSteps,
@@ -46,7 +48,9 @@
 
 	let reported = $state<string>();
 	const os = $derived(platform ?? reported ?? detectPlatform());
-	const steps = $derived(buildSteps({ platform: os }));
+	let legacy = $state(false);
+	let peerId = $state<string>();
+	const steps = $derived(buildSteps({ platform: os, legacy }));
 	let step = $state<Step>('language');
 	const index = $derived(steps.indexOf(step));
 
@@ -73,9 +77,14 @@
 		void api
 			.identity()
 			.then((id) => {
+				peerId = id.peer_id;
 				originalName = id.nick;
 				if (!name) name = id.nick;
 			})
+			.catch(() => {});
+		void api
+			.legacyStatus()
+			.then((s) => (legacy = wizardHasImport(s)))
 			.catch(() => {});
 	});
 
@@ -161,6 +170,7 @@
 
 	const TITLES: Record<Step, MessageKey> = {
 		language: 'onboarding.welcome',
+		import: 'onboarding.import_title',
 		name: 'onboarding.name_title',
 		theme: 'onboarding.theme_title',
 		firewall: 'onboarding.firewall_title',
@@ -168,6 +178,7 @@
 	};
 	const ICONS: Record<Step, IconName> = {
 		language: 'language',
+		import: 'download',
 		name: 'peer',
 		theme: 'appearance',
 		firewall: 'network',
@@ -210,6 +221,21 @@
 					</Button>
 				</p>
 			{/if}
+		{:else if step === 'import'}
+			<p class="lead">{t('onboarding.import_lead')}</p>
+			<LegacyImport
+				{api}
+				{peerId}
+				wizard
+				onimported={() =>
+					void api
+						.identity()
+						.then((id) => {
+							originalName = id.nick;
+							name = id.nick;
+						})
+						.catch(() => {})}
+			/>
 		{:else if step === 'name'}
 			<p class="lead">{t('onboarding.name_lead')}</p>
 			<Input

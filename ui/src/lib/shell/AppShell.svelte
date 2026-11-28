@@ -240,6 +240,7 @@
 						stores={app}
 						theme={currentTheme()}
 						pickFolder={settingsPickers.pickFolder}
+						pickDatabase={settingsPickers.pickDatabase}
 						{dnd}
 						ondnd={setDnd}
 						ontitlebar={onTitlebar}

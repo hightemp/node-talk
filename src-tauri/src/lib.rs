@@ -65,6 +65,8 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::clear_transfers,
             commands::local_files,
             commands::network_status,
+            commands::legacy_status,
+            commands::import_legacy,
             commands::events,
             commands::filtered_events,
             commands::export_events,

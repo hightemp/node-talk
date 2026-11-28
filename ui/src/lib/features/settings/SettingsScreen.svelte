@@ -30,6 +30,7 @@
 	import { searchRows, visibleSections, type SectionId } from './schema.ts';
 	import PalettePicker from './PalettePicker.svelte';
 	import NetworkSettings from './NetworkSettings.svelte';
+	import LegacyImport from '#lib/features/import/LegacyImport.svelte';
 	import NetworkDiagnostics from '#lib/features/health/NetworkDiagnostics.svelte';
 
 	interface Props {
@@ -38,6 +39,7 @@
 		/** The live theme; the appearance rows need it. */
 		theme?: ThemeController | null;
 		pickFolder?: FilePickers['pickFolder'];
+		pickDatabase?: FilePickers['pickDatabase'];
 		dnd?: boolean;
 		/** DND lives in the shell too (titlebar bell, tray). */
 		ondnd?: (on: boolean) => void;
@@ -53,6 +55,7 @@
 		stores,
 		theme = null,
 		pickFolder,
+		pickDatabase,
 		dnd = false,
 		ondnd,
 		ontitlebar,
@@ -100,6 +103,7 @@
 		],
 		peers: ['trusted', 'blocked', 'v1_upgrade', 'reject_downgrade'],
 		language: ['language'],
+		data: ['legacy_import'],
 		about: ['version']
 	};
 	const shownSections = $derived(sections.filter((s) => ROWS_OF[s.id].some(show)));
@@ -795,6 +799,18 @@
 										options={languageOptions}
 										value={store.get('i18n.language')}
 										onchange={onLanguage}
+									/>
+								</div>
+							{/if}
+						{:else if s.id === 'data'}
+							{#if show('legacy_import')}
+								<div class="row" data-row="legacy_import">
+									<h3>{t('settings.legacy_import')}</h3>
+									<LegacyImport
+										{api}
+										peerId={identity?.peer_id}
+										pickFile={pickDatabase}
+										onimported={() => void store.load().catch(() => {})}
 									/>
 								</div>
 							{/if}

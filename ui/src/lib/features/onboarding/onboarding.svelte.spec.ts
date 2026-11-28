@@ -90,4 +90,33 @@ describe('Onboarding', () => {
 		await vi.waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		expect(api.values.get('ui.onboarded')).toBe('1');
 	});
+
+	it('shows what came over from 0.1.x and warns about running both (T-1002)', async () => {
+		const api = createMockSettingsApi({}, { legacy: 'imported' });
+		await render(Onboarding, { api, platform: 'linux', oncomplete: vi.fn() });
+		await page.getByRole('button', { name: 'Next' }).click();
+		await expect
+			.element(page.getByRole('heading', { name: 'Your data from NodeTalk 0.1.x' }))
+			.toBeVisible();
+		await expect
+			.element(page.getByText(/^Imported from NodeTalk 0\.1\.x on .+: 3 peers, 120 messages/))
+			.toBeVisible();
+		await expect
+			.element(page.getByText('Do not run NodeTalk 0.1.x on this device'))
+			.toBeVisible();
+		// Right after the copy there is nothing to import again.
+		await expect.element(page.getByRole('button', { name: /^Import/ })).not.toBeInTheDocument();
+		await page.getByRole('button', { name: 'Next' }).click();
+		await expect.element(page.getByRole('textbox', { name: 'Display name' })).toBeVisible();
+	});
+
+	it('has no import step without 0.1.x data', async () => {
+		await render(Onboarding, {
+			api: createMockSettingsApi(),
+			platform: 'linux',
+			oncomplete: vi.fn()
+		});
+		await page.getByRole('button', { name: 'Next' }).click();
+		await expect.element(page.getByRole('textbox', { name: 'Display name' })).toBeVisible();
+	});
 });

@@ -187,4 +187,17 @@ describe('SettingsScreen', () => {
 		await page.getByRole('option', { name: '1 MiB' }).click();
 		expect(api.values.get('net.chunk_size')).toBe('1048576');
 	});
+
+	it('re-imports 0.1.x data from the Data section (T-1002)', async () => {
+		api = createMockSettingsApi({}, { legacy: 'found' });
+		const pickDatabase = vi.fn(() => Promise.resolve(null));
+		await view({ pickDatabase });
+		await page.getByRole('searchbox', { name: 'Search settings' }).fill('import');
+		await expect.element(page.getByRole('heading', { name: 'Data', level: 2 })).toBeVisible();
+		await page.getByRole('button', { name: 'Choose file…' }).click();
+		expect(pickDatabase).toHaveBeenCalled();
+		await page.getByRole('button', { name: 'Import', exact: true }).click();
+		await vi.waitFor(() => expect(api.calls.importLegacy).toEqual([[null, false]]));
+		await expect.element(page.getByRole('button', { name: 'Import again' })).toBeVisible();
+	});
 });

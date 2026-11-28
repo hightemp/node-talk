@@ -568,5 +568,48 @@
 	"viewer.unavailable": "Изображение недоступно",
 	"viewer.preview_only": "Превью — примите файл, чтобы увидеть его целиком",
 	"settings.chunk_size": "Размер блока для пиров NodeTalk 1.0",
-	"settings.chunk_size_hint": "Пиры на 0.1.x всегда получают 64 КиБ. Крупные блоки требуют меньше обменов; в наших замерах быстрее всего был 256 КиБ."
+	"settings.chunk_size_hint": "Пиры на 0.1.x всегда получают 64 КиБ. Крупные блоки требуют меньше обменов; в наших замерах быстрее всего был 256 КиБ.",
+	"import.count_peers": {
+		"one": "{count} собеседник",
+		"few": "{count} собеседника",
+		"many": "{count} собеседников",
+		"other": "{count} собеседника"
+	},
+	"import.count_messages": {
+		"one": "{count} сообщение",
+		"few": "{count} сообщения",
+		"many": "{count} сообщений",
+		"other": "{count} сообщения"
+	},
+	"import.count_files": {
+		"one": "{count} файл",
+		"few": "{count} файла",
+		"many": "{count} файлов",
+		"other": "{count} файла"
+	},
+	"import.count_events": {
+		"one": "{count} событие журнала",
+		"few": "{count} события журнала",
+		"many": "{count} событий журнала",
+		"other": "{count} события журнала"
+	},
+	"import.nothing_new": "ничего нового",
+	"import.done_fresh": "Перенесено из NodeTalk 0.1.x {date}: {counts}.",
+	"import.done_merge": "Последний импорт из NodeTalk 0.1.x {date}: {counts}.",
+	"import.found": "Найдены данные NodeTalk 0.1.x ({nick}: {counts}):",
+	"import.none_found": "Данных NodeTalk 0.1.x на этом устройстве не найдено.",
+	"import.run": "Импортировать",
+	"import.again": "Импортировать снова",
+	"import.choose": "Выбрать файл…",
+	"import.file_filter": "База NodeTalk 0.1.x",
+	"import.adopt": "Взять идентичность 0.1.x",
+	"import.adopt_hint": "Собеседники узнают это устройство, как раньше, и не будут заново спрашивать о доверии. Вступит в силу после перезапуска.",
+	"import.restart_identity": "Перезапустите NodeTalk, чтобы перейти на идентичность 0.1.x.",
+	"import.identity_kept": "У устройства осталась своя идентичность: собеседники видят его как новое.",
+	"import.warn_title": "Не запускайте NodeTalk 0.1.x на этом устройстве",
+	"import.warn_parallel": "Обе версии будут использовать одну идентичность и мешать друг другу. Удалите или остановите 0.1.x, когда проверите импорт.",
+	"onboarding.import_title": "Ваши данные из NodeTalk 0.1.x",
+	"onboarding.import_lead": "Переносятся собеседники, доверие, история и настройки. Те, кто вам доверял, продолжат доверять этому устройству.",
+	"settings.section_data": "Данные",
+	"settings.legacy_import": "Импорт из NodeTalk 0.1.x"
 }

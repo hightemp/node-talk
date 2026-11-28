@@ -69,6 +69,14 @@ export const commands = {
 	 *  health (empty and error states, T-814).
 	 */
 	networkStatus: (options?: InvokeOptions) => typedError<NetworkStatus, ApiError>(__TAURI_INVOKE("network_status", undefined, options)),
+	/**  A NodeTalk 0.1.x database on this device and the last import (T-1002). */
+	legacyStatus: (options?: InvokeOptions) => typedError<LegacyStatus_Serialize, ApiError>(__TAURI_INVOKE("legacy_status", undefined, options)),
+	/**
+	 *  Imports 0.1.x data (`path`, else the database found); running it
+	 *  again adds nothing. `adopt_identity` takes the old identity from the
+	 *  next start on.
+	 */
+	importLegacy: (path: string | null, adoptIdentity: boolean, options?: InvokeOptions) => typedError<ImportReport, ApiError>(__TAURI_INVOKE("import_legacy", { path, adoptIdentity }, options)),
 	events: (limit: number, options?: InvokeOptions) => typedError<Event_Serialize[], ApiError>(__TAURI_INVOKE("events", { limit }, options)),
 	filteredEvents: (filter: EventFilter_Deserialize, limit: number, options?: InvokeOptions) => typedError<Event_Serialize[], ApiError>(__TAURI_INVOKE("filtered_events", { filter, limit }, options)),
 	/**  Writes the matching events to a file picked in the save dialog. */
@@ -265,6 +273,56 @@ export type IdentityInfo = {
 	public_key: string,
 	safety_code: string,
 	nick: string,
+};
+
+/**  How the imported identity relates to this device's. */
+export type IdentityOutcome = 
+/**  Same `peer_id` (always the case for a first-run copy). */
+"same" | 
+/**  The 0.1.x identity replaces this one on the next start. */
+"adopted" | 
+/**  This device keeps its own, different identity. */
+"differs";
+
+/**  What an import brought in. Counts are rows actually added. */
+export type ImportReport = {
+	source: string,
+	/**  Unix seconds. */
+	at: number,
+	/**  First-run copy (`true`) or merge into an existing database. */
+	fresh: boolean,
+	peers: number,
+	messages: number,
+	transfers: number,
+	events: number,
+	settings: number,
+	identity: IdentityOutcome,
+};
+
+/**  A 0.1.x database found on disk. */
+export type LegacyDb = {
+	path: string,
+	peer_id: string,
+	nick: string,
+	peers: number,
+	messages: number,
+	transfers: number,
+	events: number,
+};
+
+/**  A 0.1.x database on this device and the last import (T-1001). */
+export type LegacyStatus = LegacyStatus_Serialize | LegacyStatus_Deserialize;
+
+/**  A 0.1.x database on this device and the last import (T-1001). */
+export type LegacyStatus_Deserialize = {
+	found?: LegacyDb | null,
+	last?: ImportReport | null,
+};
+
+/**  A 0.1.x database on this device and the last import (T-1001). */
+export type LegacyStatus_Serialize = {
+	found: LegacyDb | null,
+	last: ImportReport | null,
 };
 
 /**  A file on this device, described for the pre-send preview (T-806). */

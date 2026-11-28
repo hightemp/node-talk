@@ -31,6 +31,9 @@ describe('settings schema', () => {
 		expect(searchRows('do not disturb', all)).toEqual(new Set(['dnd']));
 		expect(searchRows('tray', visibleSections(false))!.size).toBe(0);
 		expect(searchRows('xyzzy', all)!.size).toBe(0);
+		// Word starts: "port" is not "Import"; punctuation is matched as is.
+		expect(searchRows('port', all)!.has('legacy_import')).toBe(false);
+		expect(searchRows('0.1', all)!.has('legacy_import')).toBe(true);
 	});
 
 	it('searches the current language too', () => {

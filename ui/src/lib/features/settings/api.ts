@@ -5,8 +5,13 @@ import { call, commands } from '#lib/ipc/index.ts';
 import type { AppInfo, IdentityInfo, TitlebarInfo, TitlebarMode } from '#lib/ipc/bindings.ts';
 import { setLanguage } from '#lib/i18n/index.ts';
 import { isTauri } from '#lib/stores/app.ts';
+import {
+	MOCK_LEGACY_PEER_ID,
+	createMockImportApi,
+	type ImportApi
+} from '#lib/features/import/import.ts';
 
-export interface SettingsApi {
+export interface SettingsApi extends ImportApi {
 	get(key: string): Promise<string | null>;
 	set(key: string, value: string): Promise<void>;
 	identity(): Promise<IdentityInfo>;
@@ -34,7 +39,9 @@ export const tauriSettingsApi: SettingsApi = {
 	setAutostart: (on) => ok(call(commands.setAutostart(on))),
 	setTitlebar: (mode) => call(commands.setTitlebarMode(mode)),
 	setLanguage,
-	setDnd: (on) => ok(call(commands.setDnd(on)))
+	setDnd: (on) => ok(call(commands.setDnd(on))),
+	legacyStatus: () => call(commands.legacyStatus()),
+	importLegacy: (path, adopt) => call(commands.importLegacy(path, adopt))
 };
 
 export interface MockSettingsApi extends SettingsApi {
@@ -45,8 +52,14 @@ export interface MockSettingsApi extends SettingsApi {
 /** In-memory settings for tests and the browser demo. */
 export function createMockSettingsApi(
 	seed: Record<string, string> = {},
-	opts: { platform?: string; reject?: (key: string, value: string) => string | null } = {}
+	opts: {
+		platform?: string;
+		reject?: (key: string, value: string) => string | null;
+		/** 0.1.x data on the device: none, found, or copied in at first start. */
+		legacy?: 'none' | 'found' | 'imported';
+	} = {}
 ): MockSettingsApi {
+	const legacy = createMockImportApi(opts.legacy ?? 'none');
 	const values = new Map(Object.entries(seed));
 	const calls: Record<string, unknown[][]> = {};
 	const record = (name: string, args: unknown[]) => (calls[name] ??= []).push(args);
@@ -65,7 +78,8 @@ export function createMockSettingsApi(
 		},
 		identity: () =>
 			Promise.resolve({
-				peer_id: 'demo-peer-0001',
+				// A first-start import keeps the 0.1.x identity.
+				peer_id: opts.legacy === 'imported' ? MOCK_LEGACY_PEER_ID : 'demo-peer-0001',
 				fingerprint: 'fp',
 				public_key: 'pk',
 				safety_code:
@@ -99,6 +113,11 @@ export function createMockSettingsApi(
 			record('setDnd', [on]);
 			values.set('notifications.dnd', on ? '1' : '0');
 			return Promise.resolve();
+		},
+		legacyStatus: () => legacy.legacyStatus(),
+		importLegacy: (path, adopt) => {
+			record('importLegacy', [path, adopt]);
+			return legacy.importLegacy(path, adopt);
 		}
 	};
 }
@@ -108,10 +127,12 @@ let demo: MockSettingsApi | undefined;
 /**
  * The app's settings API: the core inside Tauri, in-memory settings in a
  * plain browser. The demo skips the first-run wizard unless the page is
- * opened with `?onboarding`.
+ * opened with `?onboarding`; `?legacy=found|imported` adds 0.1.x data.
  */
 export function appSettingsApi(): SettingsApi {
 	if (isTauri()) return tauriSettingsApi;
-	const wizard = typeof location !== 'undefined' && location.search.includes('onboarding');
-	return (demo ??= createMockSettingsApi(wizard ? {} : { 'ui.onboarded': '1' }));
+	const query = typeof location === 'undefined' ? '' : location.search;
+	const wizard = query.includes('onboarding');
+	const legacy = /legacy=(found|imported)/.exec(query)?.[1] as 'found' | 'imported' | undefined;
+	return (demo ??= createMockSettingsApi(wizard ? {} : { 'ui.onboarded': '1' }, { legacy }));
 }
