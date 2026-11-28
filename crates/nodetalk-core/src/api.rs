@@ -39,6 +39,46 @@ pub struct NodeTalkConfig {
     /// Where a NodeTalk 0.1.x database may be (T-1001): the first one
     /// found is copied in on the first start; empty = no import.
     pub legacy_db: Vec<PathBuf>,
+    /// The update service (T-1203); `None` = no checks (tests, CLI).
+    pub updates: Option<UpdateConfig>,
+}
+
+/// What the update service needs from the app build.
+#[derive(Debug, Clone)]
+pub struct UpdateConfig {
+    /// Where `stable.json` / `beta.json` live.
+    pub base_url: String,
+    /// This build's version.
+    pub app_version: String,
+    /// Update signing keys compiled into the app (FR-UP3).
+    pub pubkeys: Vec<String>,
+    /// Plain HTTP for local test servers.
+    pub allow_http: bool,
+    /// Run scheduled checks (FR-UP5); off in tests.
+    pub schedule: bool,
+}
+
+/// The update state for Settings → Updates (T-1210).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct UpdateStatus {
+    /// Updates are possible in this build (a key is compiled in).
+    pub available: bool,
+    pub mode: crate::update::Mode,
+    pub channel: crate::update::Channel,
+    pub current: String,
+    /// Unix time; 0 = never.
+    pub last_check: u64,
+    pub skipped: Option<String>,
+    pub offer: Option<crate::update::UpdateOffer>,
+}
+
+/// The update service of a running node.
+struct Updater {
+    config: UpdateConfig,
+    client: crate::update::UpdateClient,
+    /// The last offer and the manifest behind it (to install from).
+    last: std::sync::Mutex<Option<(crate::update::UpdateOffer, crate::update::Manifest)>>,
 }
 
 impl NodeTalkConfig {
@@ -49,6 +89,7 @@ impl NodeTalkConfig {
             lan_discovery: true,
             clock: None,
             legacy_db: Vec::new(),
+            updates: None,
         }
     }
 }
@@ -215,10 +256,13 @@ fn platform_name() -> &'static str {
 /// Largest clipboard paste accepted by [`NodeTalk::stage_file`] (32 MiB).
 pub const MAX_STAGED_BYTES: usize = 32 * 1024 * 1024;
 
-const PROTECTED_SETTINGS: [&str; 3] = [
+const PROTECTED_SETTINGS: [&str; 5] = [
     settings::PEER_ID.name,
     settings::FINGERPRINT.name,
     settings::IMPORT_LAST.name,
+    // Trust in signing keys comes from signatures only.
+    settings::UPDATE_KEYS.name,
+    settings::UPDATE_LAST_CHECK.name,
 ];
 
 /// A running NodeTalk node.
@@ -237,6 +281,7 @@ pub struct NodeTalk {
     tcp_port: u16,
     clock: SharedClock,
     legacy_db: Vec<PathBuf>,
+    updater: Option<std::sync::Arc<Updater>>,
 }
 
 /// First start (no database yet): copies the first 0.1.x database found.
@@ -424,7 +469,9 @@ impl NodeTalk {
             tcp_port,
             clock,
             legacy_db: config.legacy_db,
+            updater: None,
         };
+        let node = node.with_updater(config.updates)?;
         if let Some(report) = imported {
             let text = import_summary(&report);
             node.log_event(EventLevel::Info, EventKind::ImportDone, None, Some(&text))
@@ -1031,6 +1078,254 @@ fn dir_writable(dir: &Path) -> bool {
         }
         Err(_) => false,
     }
+}
+
+impl NodeTalk {
+    fn with_updater(mut self, config: Option<UpdateConfig>) -> Result<Self, ApiError> {
+        let Some(config) = config else {
+            return Ok(self);
+        };
+        let client = if config.allow_http {
+            crate::update::UpdateClient::insecure_for_tests(&config.base_url, &config.app_version)
+        } else {
+            crate::update::UpdateClient::new(&config.base_url, &config.app_version)
+        }
+        .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?;
+        let schedule = config.schedule && !config.pubkeys.is_empty();
+        let updater = std::sync::Arc::new(Updater {
+            config,
+            client,
+            last: std::sync::Mutex::new(None),
+        });
+        self.updater = Some(updater);
+        if schedule {
+            self.spawn_update_checks();
+        }
+        Ok(self)
+    }
+
+    fn update_ctx(&self) -> Result<UpdateCtx, ApiError> {
+        let updater = self.updater.as_ref().ok_or_else(|| {
+            ApiError::new(
+                ApiErrorKind::InvalidState,
+                "updates are not available in this build",
+            )
+        })?;
+        Ok(UpdateCtx {
+            store: self.store.clone(),
+            core: self.core.clone(),
+            updater: updater.clone(),
+        })
+    }
+
+    /// FR-UP5: a check after a random start-up delay, then every 12 hours,
+    /// while the mode is not "off".
+    fn spawn_update_checks(&self) {
+        let Ok(ctx) = self.update_ctx() else { return };
+        let cancel = self.core.cancellation();
+        let jitter = crate::update::random_jitter();
+        self.core.spawn(async move {
+            let started = now_unix();
+            let mut last = None;
+            loop {
+                let due = crate::update::next_check(started, jitter, last);
+                let wait = due.saturating_sub(now_unix());
+                tokio::select! {
+                    () = cancel.cancelled() => break,
+                    () = tokio::time::sleep(Duration::from_secs(wait)) => {}
+                }
+                last = Some(now_unix());
+                if ctx.mode().await == crate::update::Mode::Off {
+                    continue;
+                }
+                if let Err(e) = ctx.check().await {
+                    tracing::info!(error = %e, "update check failed");
+                }
+            }
+        });
+    }
+
+    /// Checks now (FR-UP5 "Check now"); emits `UpdateAvailable` when there
+    /// is something to offer. Accepts a successor key the manifest brings.
+    pub async fn check_updates(&self) -> Result<Option<crate::update::UpdateOffer>, ApiError> {
+        self.update_ctx()?.check().await
+    }
+
+    pub async fn update_status(&self) -> Result<UpdateStatus, ApiError> {
+        let (mode, channel, last_check, skipped) = self
+            .store
+            .call(|c| {
+                Ok::<_, crate::store::StoreError>((
+                    settings::get(c, &settings::UPDATE_MODE)?,
+                    settings::get(c, &settings::UPDATE_CHANNEL)?,
+                    settings::get(c, &settings::UPDATE_LAST_CHECK)?,
+                    settings::get(c, &settings::UPDATE_SKIPPED)?,
+                ))
+            })
+            .await?;
+        let (available, current, offer) = match &self.updater {
+            Some(u) => (
+                !u.config.pubkeys.is_empty(),
+                u.config.app_version.clone(),
+                u.last
+                    .lock()
+                    .expect("update state")
+                    .as_ref()
+                    .map(|(o, _)| o.clone()),
+            ),
+            None => (false, String::new(), None),
+        };
+        Ok(UpdateStatus {
+            available,
+            mode: crate::update::Mode::parse(&mode),
+            channel: crate::update::Channel::parse(&channel),
+            current,
+            last_check,
+            skipped: Some(skipped).filter(|s| !s.is_empty()),
+            offer,
+        })
+    }
+
+    /// Never offer this version again (a newer one still is).
+    pub async fn skip_update(&self, version: &str) -> Result<(), ApiError> {
+        crate::update::parse_version(version)
+            .map_err(|e| ApiError::new(ApiErrorKind::InvalidInput, e))?;
+        let v = version.trim().trim_start_matches('v').to_owned();
+        self.store
+            .call(move |c| settings::set(c, &settings::UPDATE_SKIPPED, &v))
+            .await?;
+        if let Some(u) = &self.updater {
+            let mut last = u.last.lock().expect("update state");
+            if last
+                .as_ref()
+                .is_some_and(|(o, _)| o.version == version.trim().trim_start_matches('v'))
+            {
+                *last = None;
+            }
+        }
+        Ok(())
+    }
+
+    /// The manifest behind the current offer (for installers, T-1207/8).
+    pub fn update_manifest(&self) -> Option<crate::update::Manifest> {
+        self.updater
+            .as_ref()?
+            .last
+            .lock()
+            .expect("update state")
+            .as_ref()
+            .map(|(_, m)| m.clone())
+    }
+
+    /// Downloads an artifact and checks its signature with the trusted keys.
+    pub async fn download_verified(
+        &self,
+        url: &str,
+        signature: &str,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, ApiError> {
+        let ctx = self.update_ctx()?;
+        let data = ctx
+            .updater
+            .client
+            .download(url, max_bytes)
+            .await
+            .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?;
+        ctx.keys()
+            .await?
+            .verify(&data, signature)
+            .map_err(|e| ApiError::new(ApiErrorKind::InvalidInput, e))?;
+        Ok(data)
+    }
+}
+
+/// What a scheduled or manual update check needs.
+struct UpdateCtx {
+    store: Store,
+    core: Core,
+    updater: std::sync::Arc<Updater>,
+}
+
+impl UpdateCtx {
+    async fn mode(&self) -> crate::update::Mode {
+        let mode = self
+            .store
+            .call(|c| settings::get(c, &settings::UPDATE_MODE))
+            .await
+            .unwrap_or_default();
+        crate::update::Mode::parse(&mode)
+    }
+
+    /// The trusted signing keys: compiled in plus accepted successors.
+    async fn keys(&self) -> Result<crate::update::KeyRing, ApiError> {
+        let stored = self
+            .store
+            .call(|c| settings::get(c, &settings::UPDATE_KEYS))
+            .await?;
+        let rotated: Vec<String> = serde_json::from_str(&stored).unwrap_or_default();
+        Ok(crate::update::KeyRing::new(
+            self.updater.config.pubkeys.iter().cloned().chain(rotated),
+        ))
+    }
+
+    async fn check(&self) -> Result<Option<crate::update::UpdateOffer>, ApiError> {
+        let updater = &self.updater;
+        let (channel, skipped) = self
+            .store
+            .call(|c| {
+                Ok::<_, crate::store::StoreError>((
+                    settings::get(c, &settings::UPDATE_CHANNEL)?,
+                    settings::get(c, &settings::UPDATE_SKIPPED)?,
+                ))
+            })
+            .await?;
+        let channel = crate::update::Channel::parse(&channel);
+        let skipped = Some(skipped).filter(|s| !s.is_empty());
+        let found = updater
+            .client
+            .check(&updater.config.app_version, channel, skipped.as_deref())
+            .await
+            .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?;
+        let now = now_unix();
+        self.store
+            .call(move |c| settings::set(c, &settings::UPDATE_LAST_CHECK, &now))
+            .await?;
+        if let Some((_, manifest)) = &found
+            && let Some(next) = &manifest.next_key
+        {
+            let mut ring = self.keys().await?;
+            match ring.rotate(next) {
+                Ok(true) => {
+                    let extra: Vec<String> = ring
+                        .keys()
+                        .iter()
+                        .filter(|k| !updater.config.pubkeys.contains(k))
+                        .cloned()
+                        .collect();
+                    let json = serde_json::to_string(&extra).unwrap_or_default();
+                    self.store
+                        .call(move |c| settings::set(c, &settings::UPDATE_KEYS, &json))
+                        .await?;
+                    tracing::info!("accepted a successor update signing key");
+                }
+                Ok(false) => {}
+                Err(e) => tracing::warn!(error = %e, "ignored an unsigned successor key"),
+            }
+        }
+        let offer = found.as_ref().map(|(o, _)| o.clone());
+        *updater.last.lock().expect("update state") = found;
+        if let Some(o) = &offer {
+            self.core
+                .emit(CoreEvent::UpdateAvailable { offer: o.clone() });
+        }
+        Ok(offer)
+    }
+}
+
+fn now_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// Own addresses once each, in interface order: one IP can sit on two

@@ -39,6 +39,10 @@ socket2 = { version = "0.6", features = ["all"] }
 if-addrs = "0.15"
 snow = "0.10"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
+# Update service (T-1203): HTTPS with rustls, semver, minisign signatures.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "http2"] }
+semver = "1"
+minisign-verify = "0.3"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

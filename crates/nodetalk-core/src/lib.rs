@@ -22,6 +22,7 @@ pub mod proto;
 pub mod store;
 pub mod thumbs;
 pub mod transfers;
+pub mod update;
 
 pub use crate::core::{Core, CoreConfig, CoreEvent};
 pub use error::CoreError;

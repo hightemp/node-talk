@@ -33,6 +33,9 @@ socket2.workspace = true
 if-addrs.workspace = true
 snow.workspace = true
 image.workspace = true
+reqwest.workspace = true
+semver.workspace = true
+minisign-verify.workspace = true
 
 [lints]
 workspace = true

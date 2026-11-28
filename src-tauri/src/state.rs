@@ -17,10 +17,12 @@ impl AppState {
         downloads_dir: PathBuf,
         lan: bool,
         legacy_db: Vec<PathBuf>,
+        updates: Option<nodetalk_core::api::UpdateConfig>,
     ) -> Result<Self, nodetalk_core::api::ApiError> {
         let config = NodeTalkConfig {
             lan_discovery: lan,
             legacy_db,
+            updates,
             ..NodeTalkConfig::new(CorePaths::new(data_dir, downloads_dir))
         };
         Ok(Self {
@@ -39,6 +41,23 @@ pub fn legacy_candidates() -> Vec<PathBuf> {
     }
     use nodetalk_core::import;
     import::candidates(std::env::consts::OS, &import::LegacyRoots::from_env())
+}
+
+/// The update signing key compiled into the app (T-1203, FR-UP3).
+#[cfg_attr(test, allow(dead_code))]
+pub const UPDATER_PUBKEY: &str = include_str!("../updater.pub");
+
+/// The update service for this build. `NODETALK_NO_UPDATES` keeps local
+/// runs from checking on a schedule ("Check now" still works).
+#[cfg(not(test))]
+pub fn update_config() -> nodetalk_core::api::UpdateConfig {
+    nodetalk_core::api::UpdateConfig {
+        base_url: nodetalk_core::update::DEFAULT_BASE_URL.to_owned(),
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        pubkeys: vec![UPDATER_PUBKEY.trim().to_owned()],
+        allow_http: false,
+        schedule: std::env::var_os("NODETALK_NO_UPDATES").is_none(),
+    }
 }
 
 /// The single typed event carrying every core event to the UI.

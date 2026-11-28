@@ -96,6 +96,9 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::set_language,
             commands::set_dnd,
             share::take_share,
+            commands::update_status,
+            commands::check_updates,
+            commands::skip_update,
             notify::take_open_chat,
         ])
         .events(collect_events![
@@ -170,6 +173,7 @@ pub fn run() {
                 downloads,
                 lan,
                 state::legacy_candidates(),
+                Some(state::update_config()),
             ))?;
             state::spawn_event_bridge(app.handle().clone(), &state);
             #[cfg(desktop)]

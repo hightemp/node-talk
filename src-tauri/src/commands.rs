@@ -502,6 +502,30 @@ pub async fn import_legacy(
     state.node.import_legacy(path, adopt_identity).await
 }
 
+// ---------------------------------------------------------------- updates
+
+/// Settings → Updates state (T-1203, T-1210).
+#[tauri::command]
+#[specta::specta]
+pub async fn update_status(state: State<'_, AppState>) -> Result<nodetalk_core::api::UpdateStatus> {
+    state.node.update_status().await
+}
+
+/// "Check now": the offer, if any (also sent as an `update_available` event).
+#[tauri::command]
+#[specta::specta]
+pub async fn check_updates(
+    state: State<'_, AppState>,
+) -> Result<Option<nodetalk_core::update::UpdateOffer>> {
+    state.node.check_updates().await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn skip_update(state: State<'_, AppState>, version: String) -> Result<()> {
+    state.node.skip_update(&version).await
+}
+
 /// Copies a finished file to a path picked in the native save dialog.
 #[tauri::command]
 #[specta::specta]
@@ -816,6 +840,7 @@ mod tests {
             dir.join("dl"),
             false,
             Vec::new(),
+            None,
         ))
         .expect("core starts");
         app.manage(state);

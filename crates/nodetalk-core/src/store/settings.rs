@@ -42,7 +42,7 @@ macro_rules! numeric {
         }
     )+};
 }
-numeric!(u16, u32, i64);
+numeric!(u16, u32, u64, i64);
 
 /// A typed setting key with its default.
 #[derive(Debug, Clone, Copy)]
@@ -118,6 +118,17 @@ keys! {
     TRUST_V1_UPGRADE: String = "trust.v1_upgrade", "auto".to_owned();
     /// JSON of the last 0.1.x import report (T-1001); empty = never.
     IMPORT_LAST: String = "import.last", String::new();
+    // Updates (T-1203, PRD §5.12)
+    /// `off`, `notify` or `auto` (FR-UP4).
+    UPDATE_MODE: String = "update.mode", "notify".to_owned();
+    /// `stable` or `beta` (FR-UP1).
+    UPDATE_CHANNEL: String = "update.channel", "stable".to_owned();
+    /// A version the user chose to skip; empty = none.
+    UPDATE_SKIPPED: String = "update.skipped", String::new();
+    /// Unix time of the last successful check; 0 = never.
+    UPDATE_LAST_CHECK: u64 = "update.last_check", 0;
+    /// JSON list of successor signing keys accepted by rotation (FR-UP3).
+    UPDATE_KEYS: String = "update.keys", String::new();
 }
 
 fn default_display_name() -> String {
@@ -144,6 +155,13 @@ pub fn validate(key: &str, value: &str) -> Result<(), String> {
             _ => Err(format!("expected a number from {min} to {max}")),
         }
     }
+    fn one_of(value: &str, allowed: &[&str]) -> Result<(), String> {
+        if allowed.contains(&value) {
+            Ok(())
+        } else {
+            Err(format!("expected one of: {}", allowed.join(", ")))
+        }
+    }
     const BOOLS: [&str; 11] = [
         CHAT_MARKDOWN.name,
         START_IN_TRAY.name,
@@ -160,6 +178,8 @@ pub fn validate(key: &str, value: &str) -> Result<(), String> {
     match key {
         k if k == DISCOVERY_PORT.name || k == MULTICAST_PORT.name => range(value, 1u16, u16::MAX),
         k if k == TCP_PORT.name => range(value, 0u16, u16::MAX),
+        k if k == UPDATE_MODE.name => one_of(value, &["off", "notify", "auto"]),
+        k if k == UPDATE_CHANNEL.name => one_of(value, &["stable", "beta"]),
         k if k == PEER_TIMEOUT_SECS.name => range(value, 5u32, 600),
         k if k == MAX_PARALLEL_TRANSFERS.name => range(value, 1u32, 10),
         k if k == CHUNK_SIZE.name => range(value, 4_096u32, 1 << 20),

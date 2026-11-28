@@ -130,6 +130,11 @@ export const commands = {
 	setDnd: (on: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_dnd", { on }, options)),
 	/**  The pending share, if any; taking it clears it. */
 	takeShare: (options?: InvokeOptions) => typedError<IncomingShare_Serialize | null, ApiError>(__TAURI_INVOKE("take_share", undefined, options)),
+	/**  Settings → Updates state (T-1203, T-1210). */
+	updateStatus: (options?: InvokeOptions) => typedError<UpdateStatus_Serialize, ApiError>(__TAURI_INVOKE("update_status", undefined, options)),
+	/**  "Check now": the offer, if any (also sent as an `update_available` event). */
+	checkUpdates: (options?: InvokeOptions) => typedError<UpdateOffer_Serialize | null, ApiError>(__TAURI_INVOKE("check_updates", undefined, options)),
+	skipUpdate: (version: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("skip_update", { version }, options)),
 	/**  The chat a notification tap asked for, once (UI start-up). */
 	takeOpenChat: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_open_chat", undefined, options),
 };
@@ -194,7 +199,9 @@ export type CoreEvent_Deserialize =
  *  Another NodeTalk on the network uses our identity (T-1005);
  *  `address` is its `ip:port`. Repeats only after it went quiet.
  */
-{ kind: "identity_conflict"; address: string };
+{ kind: "identity_conflict"; address: string } | 
+/**  A newer version is available (T-1203; checks are scheduled). */
+{ kind: "update_available"; offer: UpdateOffer_Deserialize };
 
 /**  Events published by the core. Grows as services are added. */
 export type CoreEvent_Serialize = 
@@ -222,7 +229,9 @@ export type CoreEvent_Serialize =
  *  Another NodeTalk on the network uses our identity (T-1005);
  *  `address` is its `ip:port`. Repeats only after it went quiet.
  */
-{ kind: "identity_conflict"; address: string };
+{ kind: "identity_conflict"; address: string } | 
+/**  A newer version is available (T-1203; checks are scheduled). */
+{ kind: "update_available"; offer: UpdateOffer_Serialize };
 
 /**  What Android may restrict (T-1102): notifications and background work. */
 export type DeviceStatus = {
@@ -675,6 +684,68 @@ export type TrustReason = "new" | "key_changed" |
 export type UnreadCount = {
 	peer_id: string,
 	count: number,
+};
+
+/**  Update channel (FR-UP1). */
+export type UpdateChannel = "stable" | "beta";
+
+/**  Update mode (FR-UP4). */
+export type UpdateMode = "off" | "notify" | "auto";
+
+/**  An update the user can be offered. */
+export type UpdateOffer = UpdateOffer_Serialize | UpdateOffer_Deserialize;
+
+/**  An update the user can be offered. */
+export type UpdateOffer_Deserialize = {
+	version: string,
+	/**  The manifest it came from. */
+	channel: UpdateChannel,
+	notes?: string | null,
+	notes_url?: string | null,
+	critical: boolean,
+	/**  Too old to update in place (`min_from`): offer a download link. */
+	manual: boolean,
+};
+
+/**  An update the user can be offered. */
+export type UpdateOffer_Serialize = {
+	version: string,
+	/**  The manifest it came from. */
+	channel: UpdateChannel,
+	notes: string | null,
+	notes_url: string | null,
+	critical: boolean,
+	/**  Too old to update in place (`min_from`): offer a download link. */
+	manual: boolean,
+};
+
+/**  The update state for Settings → Updates (T-1210). */
+export type UpdateStatus = UpdateStatus_Serialize | UpdateStatus_Deserialize;
+
+/**  The update state for Settings → Updates (T-1210). */
+export type UpdateStatus_Deserialize = {
+	/**  Updates are possible in this build (a key is compiled in). */
+	available: boolean,
+	mode: UpdateMode,
+	channel: UpdateChannel,
+	current: string,
+	/**  Unix time; 0 = never. */
+	last_check: number,
+	skipped?: string | null,
+	offer?: UpdateOffer_Deserialize | null,
+};
+
+/**  The update state for Settings → Updates (T-1210). */
+export type UpdateStatus_Serialize = {
+	/**  Updates are possible in this build (a key is compiled in). */
+	available: boolean,
+	mode: UpdateMode,
+	channel: UpdateChannel,
+	current: string,
+	/**  Unix time; 0 = never. */
+	last_check: number,
+	skipped: string | null,
+	offer: UpdateOffer_Serialize | null,
 };
 
 /* Tauri Specta runtime */

@@ -49,6 +49,8 @@ pub enum CoreEvent {
     /// Another NodeTalk on the network uses our identity (T-1005);
     /// `address` is its `ip:port`. Repeats only after it went quiet.
     IdentityConflict { address: String },
+    /// A newer version is available (T-1203; checks are scheduled).
+    UpdateAvailable { offer: crate::update::UpdateOffer },
 }
 
 #[derive(Debug)]
