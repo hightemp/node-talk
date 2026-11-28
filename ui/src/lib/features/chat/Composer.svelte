@@ -16,7 +16,8 @@
 		toasts,
 		type Platform
 	} from '#lib/ui/index.ts';
-	import { composerKey, lengthState, type SendKey } from './composer.ts';
+	import { composerKey, lengthState, looksLikeMarkdown, type SendKey } from './composer.ts';
+	import { supports } from '#lib/features/peers/peers.ts';
 	import { changeState } from './changes.ts';
 	import { QUICK_EMOJI } from './emoji.ts';
 
@@ -37,6 +38,8 @@
 		onpastefiles?: (files: File[]) => void;
 		ontrust?: () => void;
 		onunblock?: () => void;
+		/** Markdown is on (T-908): warn when the peer will see the source. */
+		markdown?: boolean;
 	}
 
 	let {
@@ -51,12 +54,16 @@
 		onfiles,
 		onpastefiles,
 		ontrust,
-		onunblock
+		onunblock,
+		markdown = true
 	}: Props = $props();
 
 	const DRAFT_DELAY_MS = 500;
 
 	let text = $state('');
+	// T-1004: what a v1 peer will see differently.
+	const quoteReply = $derived(!supports(peer, 'reply'));
+	const plainMarkdown = $derived(markdown && !supports(peer, 'md') && looksLikeMarkdown(text));
 	let field = $state<HTMLTextAreaElement>();
 	let emojiOpen = $state(false);
 	let sending = $state(false);
@@ -244,6 +251,9 @@
 		{#if !peer.connected}
 			<p class="hint">{t('composer.offline', { name })}</p>
 		{/if}
+		{#if plainMarkdown && !editing}
+			<p class="hint">{t('composer.md_plain', { name })}</p>
+		{/if}
 		{#if editing}
 			<div class="reply">
 				<span class="reply-text">
@@ -267,6 +277,7 @@
 					</strong>
 					{replyTo.body}
 				</span>
+				{#if quoteReply}<span class="degrade">{t('composer.reply_as_quote')}</span>{/if}
 				<IconButton
 					icon="close"
 					size="sm"
@@ -386,6 +397,11 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		color: var(--text-muted);
+	}
+	.degrade {
+		flex: none;
+		color: var(--text-muted);
+		font-size: var(--text-xs);
 	}
 	.reply-text strong {
 		color: var(--text);

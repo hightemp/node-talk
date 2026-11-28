@@ -229,7 +229,7 @@ describe('ChatView', () => {
 	it('shows the header with presence, encryption and typing', async () => {
 		await view('a');
 		await expect.element(page.getByRole('heading', { name: 'alice' })).toBeVisible();
-		await expect.element(page.getByRole('img', { name: 'Open connection' })).toBeVisible();
+		await expect.element(page.getByText('Open connection')).toBeVisible();
 		backend.emit({ kind: 'typing', peer_id: 'a', active: true });
 		await expect.element(page.getByText('typing…')).toBeVisible();
 	});
@@ -302,7 +302,7 @@ describe('ChatView', () => {
 			peer: { ...stores.peers.get('a')!, pubkey: 'k', proto_max: 2, encrypted: false }
 		});
 		await view('a');
-		await expect.element(page.getByRole('img', { name: 'Open connection' })).toBeVisible();
+		await expect.element(page.getByText('Open connection')).toBeVisible();
 	});
 
 	const makeV2 = () =>
@@ -449,5 +449,44 @@ describe('ChatView', () => {
 		await expect
 			.element(page.getByRole('textbox', { name: /Message to/ }))
 			.not.toBeInTheDocument();
+	});
+
+	it('tells what a v1 peer sees differently (T-1004)', async () => {
+		await view('a');
+		// Plain v1 session: marked in words in the header.
+		await expect.element(page.getByText('Open connection')).toBeVisible();
+		await page.getByText('Lunch at 1?').click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Reply' }).click();
+		await expect.element(page.getByText('sent as a quote')).toBeVisible();
+		await page.getByRole('textbox', { name: 'Message to alice' }).fill('**soon**');
+		await expect
+			.element(
+				page.getByText(
+					'alice’s NodeTalk does not show formatting: the marks arrive as plain text.'
+				)
+			)
+			.toBeVisible();
+	});
+
+	it('shows none of the v1 hints for a v2 peer (T-1004)', async () => {
+		backend.emit({
+			kind: 'peer_updated',
+			peer: {
+				...stores.peers.get('a')!,
+				pubkey: 'k',
+				proto_max: 2,
+				encrypted: true,
+				caps: ['reply', 'md'],
+				shared_caps: ['reply', 'md']
+			}
+		});
+		await view('a');
+		await page.getByText('Lunch at 1?').click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'Reply' }).click();
+		await page.getByRole('textbox', { name: 'Message to alice' }).fill('**soon**');
+		await expect.element(page.getByText('Replying to alice')).toBeVisible();
+		expect(page.getByText('sent as a quote').query()).toBeNull();
+		expect(page.getByText(/does not show formatting/).query()).toBeNull();
+		expect(page.getByText('Open connection').query()).toBeNull();
 	});
 });

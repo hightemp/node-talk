@@ -31,6 +31,11 @@ export function composerKey(
 	return 'newline';
 }
 
+/** Text that Markdown would format (T-1004 warns v1 peers see it raw). */
+export function looksLikeMarkdown(text: string): boolean {
+	return /(\*\*|__|~~|`|\[[^\]\n]+\]\([^)\s]+\)|^\s{0,3}(?:[-*+]|\d+\.|>|#{1,6})\s)/m.test(text);
+}
+
 export function lengthState(text: string): { show: boolean; over: boolean; remaining: number } {
 	const remaining = MAX_TEXT_CHARS - [...text].length;
 	return { show: remaining <= COUNTER_AT, over: remaining < 0, remaining };

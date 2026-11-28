@@ -58,11 +58,13 @@
 	<Tooltip text={t(encrypted ? 'chat.encrypted_hint' : 'chat.unencrypted_hint')}>
 		{#snippet children(props)}
 			<button {...props} type="button" class="lock" class:open={!encrypted}>
-				<Icon
-					name={encrypted ? 'encrypted' : 'unencrypted'}
-					size="sm"
-					label={t(encrypted ? 'chat.encrypted' : 'chat.unencrypted')}
-				/>
+				{#if encrypted}
+					<Icon name="encrypted" size="sm" label={t('chat.encrypted')} />
+				{:else}
+					<!-- T-1004: plain v1 sessions are marked in words, not just an icon. -->
+					<Icon name="unencrypted" size="sm" />
+					<span class="open-label">{t('chat.unencrypted')}</span>
+				{/if}
 			</button>
 		{/snippet}
 	</Tooltip>
@@ -132,6 +134,11 @@
 		color: var(--accent);
 	}
 	.lock.open {
+		align-items: center;
+		gap: var(--space-1);
 		color: var(--text-muted);
+		font: inherit;
+		font-size: var(--text-xs);
+		white-space: nowrap;
 	}
 </style>

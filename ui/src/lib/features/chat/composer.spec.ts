@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_TEXT_CHARS, composerKey, lengthState, type SendKey } from './composer.ts';
+import {
+	MAX_TEXT_CHARS,
+	composerKey,
+	lengthState,
+	looksLikeMarkdown,
+	type SendKey
+} from './composer.ts';
 
 const key = (k: string, mods: Partial<KeyboardEvent> = {}) => ({
 	key: k,
@@ -49,5 +55,23 @@ describe('lengthState', () => {
 		});
 		// Counts characters, not UTF-16 units: one emoji is one character.
 		expect(lengthState('👍').remaining).toBe(MAX_TEXT_CHARS - 1);
+	});
+});
+
+describe('looksLikeMarkdown (T-1004)', () => {
+	it('spots formatting a v1 peer would see raw', () => {
+		for (const md of [
+			'**bold**',
+			'a `code` b',
+			'- item',
+			'1. first',
+			'> quote',
+			'# Title',
+			'[x](https://e.org)',
+			'~~old~~'
+		])
+			expect(looksLikeMarkdown(md), md).toBe(true);
+		for (const plain of ['hello', '2 * 3 = 6', 'see you at 1.30', 'a - b', 'email@host'])
+			expect(looksLikeMarkdown(plain), plain).toBe(false);
 	});
 });

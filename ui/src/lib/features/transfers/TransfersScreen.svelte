@@ -93,7 +93,11 @@
 
 	const transfers = untrack(() => stores.transfers);
 	const runFile = untrack(() =>
-		createFileActions(transfers, withNativePickers({ pickFolder, pickSavePath }, isTauri()))
+		createFileActions(
+			transfers,
+			withNativePickers({ pickFolder, pickSavePath }, isTauri()),
+			(id) => stores.peers.get(id)
+		)
 	);
 
 	const peerName = (id: string) => {

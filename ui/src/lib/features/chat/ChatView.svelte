@@ -119,7 +119,8 @@
 	const onfile = untrack(() =>
 		createFileActions(
 			stores.transfers,
-			withNativePickers({ pickFolder, pickSavePath }, isTauri())
+			withNativePickers({ pickFolder, pickSavePath }, isTauri()),
+			(id) => stores.peers.get(id)
 		)
 	);
 
@@ -253,6 +254,7 @@
 			pickFiles={picker}
 			onfiles={(paths: string[]) => void stage(stores.outbox.stage(peer.id, paths))}
 			onpastefiles={(files: File[]) => void stage(stores.outbox.stagePasted(peer.id, files))}
+			{markdown}
 			ontrust={() => actions.setTrust(peer, 'trusted')}
 			onunblock={() => actions.setTrust(peer, 'unknown')}
 		/>

@@ -656,9 +656,17 @@ T-301 is done.
   compatibility returns. UI: "Outdated version" badge in the list and
   the info panel, a locked composer with the reason, and Settings →
   Peers → "Compatibility with NodeTalk 0.1.x"._
-- [ ] **T-1004 Feature degradation for v1 peers** _(deps: T-904)_ — the
+- [x] **T-1004 Feature degradation for v1 peers** _(deps: T-904)_ — the
   UI disables unavailable actions with a tooltip, Markdown is sent as
   plain text, replies use a prefix. "Open connection" marker.
+  _The core already degrades per send (T-905, T-908): v1 peers get a
+  `> name: quote` line and Markdown source without `format`; edit,
+  delete for everyone and reactions are disabled with the reason
+  (T-906, T-907). Added here: the chat header says "Open connection" in
+  words for a plain session; the reply chip notes "sent as a quote";
+  the composer warns when the text has formatting the peer will not
+  render; cancelling an outgoing file to a 0.1.x peer explains that it
+  keeps waiting on their side (the T-510 limitation)._
 - [ ] **T-1005 Identity conflict detection** _(deps: T-506)_ — an
   announce with our own `peer_id` from another address → event and a
   "NodeTalk with your identity is running on <IP>" banner.

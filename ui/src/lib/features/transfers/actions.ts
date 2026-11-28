@@ -1,7 +1,7 @@
 // What the file card buttons do (T-805). Native pickers are injected so
 // tests and the browser demo can stand in for the dialog plugin.
 import { t } from '#lib/i18n/index.ts';
-import type { Transfer } from '#lib/ipc/backend.ts';
+import type { PeerView, Transfer } from '#lib/ipc/backend.ts';
 import type { TransfersStore } from '#lib/stores/index.svelte.ts';
 import { toasts } from '#lib/ui/index.ts';
 import type { FileAction } from './progress.ts';
@@ -48,7 +48,12 @@ export function withNativePickers(given: FilePickers, tauri: boolean): FilePicke
 
 export type RunFileAction = (t: Transfer, action: FileAction) => Promise<void>;
 
-export function createFileActions(store: TransfersStore, pickers: FilePickers = {}): RunFileAction {
+export function createFileActions(
+	store: TransfersStore,
+	pickers: FilePickers = {},
+	/** Looks up the peer of a transfer (v1 hints, T-1004). */
+	peerOf?: (id: string) => PeerView | undefined
+): RunFileAction {
 	const fail = (e: unknown) =>
 		toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' });
 
@@ -68,8 +73,19 @@ export function createFileActions(store: TransfersStore, pickers: FilePickers = 
 					return await store.pause(tr.id);
 				case 'resume':
 					return await store.resume(tr.id);
-				case 'cancel':
-					return await store.cancel(tr.id);
+				case 'cancel': {
+					await store.cancel(tr.id);
+					// 0.1.x ignores a sender-side cancel and keeps waiting (T-510).
+					const peer = peerOf?.(tr.peer_id);
+					if (tr.direction === 'outgoing' && peer && peer.proto_max < 2) {
+						toasts.push({
+							message: t('files.cancel_v1', {
+								name: peer.display_name || peer.nickname
+							})
+						});
+					}
+					return;
+				}
 				case 'open':
 					return await store.open(tr.id);
 				case 'reveal':
