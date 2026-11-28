@@ -667,9 +667,19 @@ T-301 is done.
   the composer warns when the text has formatting the peer will not
   render; cancelling an outgoing file to a 0.1.x peer explains that it
   keeps waiting on their side (the T-510 limitation)._
-- [ ] **T-1005 Identity conflict detection** _(deps: T-506)_ — an
+- [x] **T-1005 Identity conflict detection** _(deps: T-506)_ — an
   announce with our own `peer_id` from another address → event and a
   "NodeTalk with your identity is running on <IP>" banner.
+  _Discovery tells our own looped-back announces (our TCP port and key,
+  from a local address) from another copy with our `peer_id` or
+  fingerprint, e.g. 0.1.x still running next to an imported 1.0 or a
+  copied data folder, and reports `Conflict{from, tcp_port}`. The peer
+  manager logs `identity_conflict` and emits
+  `CoreEvent::IdentityConflict{address}` once per `ip:port`, again only
+  after it went quiet for the peer timeout; `NetworkStatus` lists the
+  live ones. UI: a dismissible error banner under the titlebar ("NodeTalk
+  with your identity is running on <IP:port>"), shown again for a new
+  address. Demo: `?identity-conflict`._
 
 ## M11 — Android
 

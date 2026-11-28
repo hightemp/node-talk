@@ -114,6 +114,7 @@ enum Cmd {
     Remove(String, Reply<Result<(), PeerError>>),
     Reload(Reply<Result<(), PeerError>>),
     SetV1Enabled(bool, Reply<()>),
+    Conflicts(Reply<Vec<String>>),
     Sender(String, Reply<Option<SessionSender>>),
     ConnectManual(SocketAddr, Reply<Result<PeerView, PeerError>>),
 }
@@ -216,6 +217,7 @@ impl PeerManager {
             connecting: HashSet::new(),
             downgraded: HashSet::new(),
             v1_enabled,
+            conflicts: HashMap::new(),
             backoff: HashMap::new(),
             next_sid: 0,
             registry: registry.clone(),
@@ -265,6 +267,12 @@ impl PeerManager {
     /// refuses new ones and stops dialling v1 peers.
     pub async fn set_v1_enabled(&self, on: bool) -> Result<(), PeerError> {
         self.ask(|r| Cmd::SetV1Enabled(on, r)).await
+    }
+
+    /// `ip:port` of other NodeTalk copies announcing our identity
+    /// recently (T-1005).
+    pub async fn identity_conflicts(&self) -> Result<Vec<String>, PeerError> {
+        self.ask(Cmd::Conflicts).await
     }
 
     /// Picks up peers added to the database behind the manager's back
@@ -359,6 +367,8 @@ struct Actor {
     downgraded: HashSet<String>,
     /// `compat.v1_enabled` (FR-X3).
     v1_enabled: bool,
+    /// Copies of our identity elsewhere: `ip:port` → last announce (T-1005).
+    conflicts: HashMap<String, i64>,
     backoff: HashMap<String, (Backoff, i64)>,
     next_sid: u64,
     registry: SessionRegistry,
@@ -540,6 +550,18 @@ impl Actor {
                     self.publish(&id);
                 }
                 let _ = r.send(());
+            }
+            Cmd::Conflicts(r) => {
+                let now = self.clock.now_secs();
+                let timeout = i64::from(self.config.peer_timeout_secs);
+                let mut live: Vec<String> = self
+                    .conflicts
+                    .iter()
+                    .filter(|(_, seen)| now - **seen <= timeout)
+                    .map(|(addr, _)| addr.clone())
+                    .collect();
+                live.sort();
+                let _ = r.send(live);
             }
             Cmd::Reload(r) => {
                 let result = match self.store.call(|c| repo::peers::list(c)).await {
@@ -1004,6 +1026,27 @@ impl Actor {
     async fn discovery(&mut self, event: DiscoveryEvent) {
         match event {
             DiscoveryEvent::Announced { announce, from } => self.announced(announce, from).await,
+            DiscoveryEvent::Conflict { from, tcp_port } => {
+                let address = SocketAddr::new(from, tcp_port).to_string();
+                let now = self.clock.now_secs();
+                let timeout = i64::from(self.config.peer_timeout_secs);
+                let fresh = self
+                    .conflicts
+                    .insert(address.clone(), now)
+                    .is_none_or(|seen| now - seen > timeout);
+                if fresh {
+                    tracing::warn!(%address, "another NodeTalk announces our identity");
+                    self.events
+                        .log(
+                            EventLevel::Warn,
+                            EventKind::IdentityConflict,
+                            None,
+                            Some(address.clone()),
+                        )
+                        .await;
+                    self.core.emit(CoreEvent::IdentityConflict { address });
+                }
+            }
             DiscoveryEvent::Bye { peer_id, .. } => {
                 if self.presence.bye(&peer_id) {
                     self.publish(&peer_id);

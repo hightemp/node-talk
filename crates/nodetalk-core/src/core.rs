@@ -46,6 +46,9 @@ pub enum CoreEvent {
     TransferUpdated { transfer: crate::model::Transfer },
     /// An entry was added to the event log.
     EventLogged { event: crate::model::Event },
+    /// Another NodeTalk on the network uses our identity (T-1005);
+    /// `address` is its `ip:port`. Repeats only after it went quiet.
+    IdentityConflict { address: String },
 }
 
 #[derive(Debug)]

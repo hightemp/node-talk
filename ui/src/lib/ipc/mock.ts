@@ -383,6 +383,7 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			addresses: ['192.168.1.5'],
 			downloads_dir: '/home/me/Downloads',
 			downloads_writable: true,
+			identity_conflicts: [],
 			...seed.network
 		}),
 		events: (limit) => log.slice(0, limit),

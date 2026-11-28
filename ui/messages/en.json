@@ -588,5 +588,9 @@
 	"settings.v1_compat_hint": "Off: peers on 0.1.x cannot connect and are marked as outdated; only encrypted connections remain. Their queued messages wait.",
 	"composer.reply_as_quote": "sent as a quote",
 	"composer.md_plain": "{name}’s NodeTalk does not show formatting: the marks arrive as plain text.",
-	"files.cancel_v1": "{name} uses NodeTalk 0.1.x, which does not notice a cancel: the file stays waiting on their side until they reject it."
+	"files.cancel_v1": "{name} uses NodeTalk 0.1.x, which does not notice a cancel: the file stays waiting on their side until they reject it.",
+	"health.conflict_title": "NodeTalk with your identity is running on {address}",
+	"health.conflict_hint": "Two copies with one identity get each other’s messages and files at random. Stop the other one, for example NodeTalk 0.1.x after an import, or give it a fresh data folder.",
+	"health.conflict_dismiss": "Dismiss",
+	"events.kind_identity_conflict": "Identity used elsewhere"
 }

@@ -14,7 +14,9 @@ const ev = (o: Partial<LogEvent>): LogEvent => ({
 
 describe('event log helpers', () => {
 	it('labels every core kind and passes unknown ones through', () => {
-		expect(EVENT_KINDS).toHaveLength(15);
+		// One per Rust EventKind (events.rs).
+		expect(EVENT_KINDS).toHaveLength(16);
+		expect(kindLabel('identity_conflict')).toBe('Identity used elsewhere');
 		expect(kindLabel('file_failed')).toBe('File transfer failed');
 		expect(kindLabel('something_new')).toBe('something_new');
 	});

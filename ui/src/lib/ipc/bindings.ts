@@ -173,7 +173,12 @@ export type CoreEvent_Deserialize =
 /**  A file transfer changed state or progressed (throttled, ≤ 10 Hz). */
 { kind: "transfer_updated"; transfer: Transfer_Deserialize } | 
 /**  An entry was added to the event log. */
-{ kind: "event_logged"; event: Event_Deserialize };
+{ kind: "event_logged"; event: Event_Deserialize } | 
+/**
+ *  Another NodeTalk on the network uses our identity (T-1005);
+ *  `address` is its `ip:port`. Repeats only after it went quiet.
+ */
+{ kind: "identity_conflict"; address: string };
 
 /**  Events published by the core. Grows as services are added. */
 export type CoreEvent_Serialize = 
@@ -196,7 +201,12 @@ export type CoreEvent_Serialize =
 /**  A file transfer changed state or progressed (throttled, ≤ 10 Hz). */
 { kind: "transfer_updated"; transfer: Transfer_Serialize } | 
 /**  An entry was added to the event log. */
-{ kind: "event_logged"; event: Event_Serialize };
+{ kind: "event_logged"; event: Event_Serialize } | 
+/**
+ *  Another NodeTalk on the network uses our identity (T-1005);
+ *  `address` is its `ip:port`. Repeats only after it went quiet.
+ */
+{ kind: "identity_conflict"; address: string };
 
 /**  Direction of a message or transfer relative to this device. */
 export type Direction = "outgoing" | "incoming";
@@ -390,6 +400,8 @@ export type NetworkStatus = {
 	downloads_dir: string,
 	/**  The folder exists (or can be created) and accepts new files. */
 	downloads_writable: boolean,
+	/**  `ip:port` of other NodeTalk copies using our identity (T-1005). */
+	identity_conflicts: string[],
 };
 
 export type Peer = Peer_Serialize | Peer_Deserialize;

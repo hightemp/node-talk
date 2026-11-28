@@ -240,7 +240,9 @@ function demoBackend(): Backend {
 			...(demoFlag('discovery-failed')
 				? { discovery: { state: 'failed', error: 'Address already in use (os error 98)' } }
 				: {}),
-			...(demoFlag('downloads-blocked') ? { downloads_writable: false } : {})
+			...(demoFlag('downloads-blocked') ? { downloads_writable: false } : {}),
+			// T-1005: a second copy of this identity on the network.
+			...(demoFlag('identity-conflict') ? { identity_conflicts: ['192.168.1.77:45900'] } : {})
 		}
 	});
 	// Shows the trust prompt (T-809) once the shell has subscribed; not in

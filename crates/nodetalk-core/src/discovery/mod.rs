@@ -55,8 +55,20 @@ impl DiscoveryConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiscoveryEvent {
-    Announced { announce: Announce, from: IpAddr },
-    Bye { peer_id: String, from: IpAddr },
+    Announced {
+        announce: Announce,
+        from: IpAddr,
+    },
+    Bye {
+        peer_id: String,
+        from: IpAddr,
+    },
+    /// Another NodeTalk announces our identity (T-1005): a copied data
+    /// folder, or 0.1.x running next to 1.0 with the imported identity.
+    Conflict {
+        from: IpAddr,
+        tcp_port: u16,
+    },
 }
 
 #[derive(Debug)]
@@ -85,6 +97,15 @@ fn bind_udp(port: u16) -> std::io::Result<UdpSocket> {
 }
 
 /// Non-loopback IPv4 interfaces with their broadcast addresses.
+/// An address of this machine (loopback or one of its interfaces).
+fn is_local(ip: IpAddr) -> bool {
+    ip.is_loopback()
+        || if_addrs::get_if_addrs()
+            .unwrap_or_default()
+            .iter()
+            .any(|i| i.ip() == ip)
+}
+
 pub(crate) fn lan_interfaces() -> Vec<(Ipv4Addr, Option<Ipv4Addr>)> {
     if_addrs::get_if_addrs()
         .unwrap_or_default()
@@ -262,7 +283,16 @@ impl Task {
                 Datagram::Announce(a)
                     if a.peer_id == own.peer_id || a.fingerprint == own.fingerprint =>
                 {
-                    return;
+                    // Ours come back with our port and key from a local
+                    // address; anything else is a second copy of us.
+                    let ours = a.tcp_port == own.tcp_port && a.pk == own.pk && is_local(from.ip());
+                    if ours {
+                        return;
+                    }
+                    DiscoveryEvent::Conflict {
+                        from: from.ip(),
+                        tcp_port: a.tcp_port,
+                    }
                 }
                 Datagram::Bye { peer_id } if peer_id == own.peer_id => return,
                 Datagram::Announce(announce) => DiscoveryEvent::Announced {

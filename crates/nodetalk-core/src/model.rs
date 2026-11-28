@@ -248,6 +248,8 @@ pub struct NetworkStatus {
     pub downloads_dir: String,
     /// The folder exists (or can be created) and accepts new files.
     pub downloads_writable: bool,
+    /// `ip:port` of other NodeTalk copies using our identity (T-1005).
+    pub identity_conflicts: Vec<String>,
 }
 
 #[cfg(test)]

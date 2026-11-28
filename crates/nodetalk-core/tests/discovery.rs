@@ -112,6 +112,7 @@ async fn stopping_sends_bye() {
                 assert_eq!((peer_id.as_str(), from), ("a", LOCALHOST));
                 break;
             }
+            other => panic!("unexpected {other:?}"),
         }
     }
     b.cancel.cancel();
@@ -187,4 +188,36 @@ async fn lan_broadcast_and_multicast() {
         "{ev:?}"
     );
     cancel.cancel();
+}
+
+#[tokio::test]
+async fn another_node_with_our_identity_is_reported() {
+    // T-1005: same peer_id (a copied database), another TCP port.
+    let a = node("a", Duration::from_millis(100)).await;
+    let mut twin = node("a", Duration::from_millis(100)).await;
+    twin.announce.send_modify(|x| x.tcp_port = 45_900);
+    a.discovery.set_targets(vec![addr(&twin), addr(&a)]);
+    twin.discovery.set_targets(vec![addr(&twin)]);
+    match next(&mut twin.events).await {
+        DiscoveryEvent::Conflict { from, tcp_port } => {
+            assert_eq!((from, tcp_port), (LOCALHOST, 45_823));
+        }
+        other => panic!("expected a conflict, got {other:?}"),
+    }
+    // Its own datagrams (same port, same key, local address) stay silent.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    while let Ok(e) = twin.events.try_recv() {
+        assert!(
+            matches!(
+                e,
+                DiscoveryEvent::Conflict {
+                    tcp_port: 45_823,
+                    ..
+                }
+            ),
+            "{e:?}"
+        );
+    }
+    a.cancel.cancel();
+    twin.cancel.cancel();
 }

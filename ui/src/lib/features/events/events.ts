@@ -19,7 +19,8 @@ const KIND_LABELS = {
 	file_failed: 'events.kind_file_failed',
 	file_completed: 'events.kind_file_completed',
 	queue_flushed: 'events.kind_queue_flushed',
-	import_done: 'events.kind_import_done'
+	import_done: 'events.kind_import_done',
+	identity_conflict: 'events.kind_identity_conflict'
 } as const satisfies Record<string, MessageKey>;
 
 export type EventKind = keyof typeof KIND_LABELS;

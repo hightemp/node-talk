@@ -1,4 +1,5 @@
 <script lang="ts">
+	import IdentityConflict from '#lib/features/health/IdentityConflict.svelte';
 	import { onMount } from 'svelte';
 	import type { PeerView } from '#lib/ipc/backend.ts';
 	import { call, commands } from '#lib/ipc/index.ts';
@@ -175,6 +176,7 @@
 		onpalette={() => (paletteOpen = true)}
 		windowControls={isTauri()}
 	/>
+	<div class="alerts"><IdentityConflict health={app.health} /></div>
 	<div class="body">
 		{#if mode !== 'narrow'}
 			<Rail {nav} unread={app.peers.totalUnread} {me} />
@@ -282,7 +284,7 @@
 <style>
 	.shell {
 		display: grid;
-		grid-template-rows: auto 1fr auto;
+		grid-template-rows: auto auto 1fr auto;
 		block-size: 100vh;
 		background: var(--bg);
 	}

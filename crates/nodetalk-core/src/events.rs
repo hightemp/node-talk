@@ -44,6 +44,7 @@ kinds! {
     FileCompleted = "file_completed",
     QueueFlushed = "queue_flushed",
     ImportDone = "import_done",
+    IdentityConflict = "identity_conflict",
 }
 
 /// Clonable logger shared by the services.

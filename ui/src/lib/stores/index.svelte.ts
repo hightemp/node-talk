@@ -451,6 +451,19 @@ export class HealthStore {
 	constructor(private backend: Backend) {}
 
 	discoveryFailed = $derived(this.status?.discovery.state === 'failed');
+	/** Other copies of our identity on the network (T-1005). */
+	conflicts = $derived(this.status?.identity_conflicts ?? []);
+
+	handle(e: CoreEvent): void {
+		if (e.kind !== 'identity_conflict') return;
+		if (!this.status) {
+			void this.load();
+			return;
+		}
+		const known = this.status.identity_conflicts;
+		if (!known.includes(e.address))
+			this.status = { ...this.status, identity_conflicts: [...known, e.address] };
+	}
 	downloadsBlocked = $derived(this.status ? !this.status.downloads_writable : false);
 
 	/** Re-reads the status; failures keep the last known one. */
@@ -500,6 +513,7 @@ export function createStores(backend: Backend): Stores {
 				chats.handle(e);
 				transfers.handle(e);
 				events.handle(e);
+				health.handle(e);
 			});
 			if (stopped) off();
 			else unsubscribe = off;
