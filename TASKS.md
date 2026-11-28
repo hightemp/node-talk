@@ -749,6 +749,17 @@ T-301 is done.
   handling (`visualViewport`), larger touch targets, long-press instead
   of context menu, swipe to reply. From T-816: the long-press message
   action sheet (Copy, Select text) and the selectable message view.
+  _Found on a real phone (Galaxy A16, Android 15, 3-button navigation)
+  and the emulator, to fix here: the UI ignores safe-area insets (header
+  under the status bar, bottom navigation under the system bar); with
+  the keyboard open the header scrolls away and the bottom navigation
+  sits above the keyboard, and after it closes the layout stays shifted;
+  the chat header and the composer overflow sideways (send button cut
+  off); desktop shortcut hints (Ctrl+K) show; the default display name
+  is "user" (no host name on Android: use the device name); the UI never
+  reports `window_ready`, so the window waits for the timeout. Discovery,
+  the encrypted session, chat both ways and the service notification
+  ("1 peer online") already work over Wi-Fi with a desktop peer._
 - [ ] **T-1107 Android notifications** _(deps: T-607, T-1103)_ —
   channels (messages, files, service), "Reply" (inline reply) and "Mark
   read" actions, grouping by peer.
