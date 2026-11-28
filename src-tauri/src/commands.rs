@@ -643,6 +643,7 @@ mod tests {
             &dir.join("data"),
             dir.join("dl"),
             false,
+            Vec::new(),
         ))
         .expect("core starts");
         app.manage(state);

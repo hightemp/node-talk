@@ -116,6 +116,8 @@ keys! {
     /// A trusted v1 peer first seen with a v2 key: `"auto"` binds it and
     /// keeps trust (TOFU), `"ask"` asks the user again (FR-I6).
     TRUST_V1_UPGRADE: String = "trust.v1_upgrade", "auto".to_owned();
+    /// JSON of the last 0.1.x import report (T-1001); empty = never.
+    IMPORT_LAST: String = "import.last", String::new();
 }
 
 fn default_display_name() -> String {

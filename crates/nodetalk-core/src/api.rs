@@ -7,6 +7,7 @@ use crate::clock::{SharedClock, SystemClock};
 use crate::discovery::{Discovery, DiscoveryConfig};
 use crate::events::EventKind;
 use crate::identity::{Identity, IdentityError};
+use crate::import::{self, ImportError, ImportReport, LegacyDb};
 use crate::model::{
     DiscoveryStatus, Draft, Event, EventFilter, EventLevel, ExportFormat, LocalFile, Message,
     NetworkStatus, Transfer, Trust,
@@ -35,6 +36,9 @@ pub struct NodeTalkConfig {
     /// Broadcast/multicast discovery on the LAN (off in tests).
     pub lan_discovery: bool,
     pub clock: Option<SharedClock>,
+    /// Where a NodeTalk 0.1.x database may be (T-1001): the first one
+    /// found is copied in on the first start; empty = no import.
+    pub legacy_db: Vec<PathBuf>,
 }
 
 impl NodeTalkConfig {
@@ -44,8 +48,17 @@ impl NodeTalkConfig {
             listen: None,
             lan_discovery: true,
             clock: None,
+            legacy_db: Vec::new(),
         }
     }
+}
+
+/// A 0.1.x database on this device and the last import (T-1001).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct LegacyStatus {
+    pub found: Option<LegacyDb>,
+    pub last: Option<ImportReport>,
 }
 
 /// This device as shown in Settings → Profile.
@@ -161,6 +174,17 @@ impl From<IdentityError> for ApiError {
     }
 }
 
+impl From<ImportError> for ApiError {
+    fn from(e: ImportError) -> Self {
+        let kind = match e {
+            ImportError::NotLegacy(_) | ImportError::Exists(_) => ApiErrorKind::InvalidInput,
+            ImportError::Sqlite(_) => ApiErrorKind::Storage,
+            ImportError::Io(_) => ApiErrorKind::Io,
+        };
+        Self::new(kind, e)
+    }
+}
+
 impl From<CoreError> for ApiError {
     fn from(e: CoreError) -> Self {
         Self::new(ApiErrorKind::Io, e)
@@ -189,7 +213,11 @@ fn platform_name() -> &'static str {
 /// Largest clipboard paste accepted by [`NodeTalk::stage_file`] (32 MiB).
 pub const MAX_STAGED_BYTES: usize = 32 * 1024 * 1024;
 
-const PROTECTED_SETTINGS: [&str; 2] = [settings::PEER_ID.name, settings::FINGERPRINT.name];
+const PROTECTED_SETTINGS: [&str; 3] = [
+    settings::PEER_ID.name,
+    settings::FINGERPRINT.name,
+    settings::IMPORT_LAST.name,
+];
 
 /// A running NodeTalk node.
 pub struct NodeTalk {
@@ -206,13 +234,53 @@ pub struct NodeTalk {
     identity: IdentityInfo,
     tcp_port: u16,
     clock: SharedClock,
+    legacy_db: Vec<PathBuf>,
+}
+
+/// First start (no database yet): copies the first 0.1.x database found.
+/// A failed import is logged and the node starts empty.
+async fn first_run_import(candidates: &[PathBuf], db: &Path, now: i64) -> Option<ImportReport> {
+    if candidates.is_empty() || db.exists() {
+        return None;
+    }
+    let (candidates, db) = (candidates.to_vec(), db.to_path_buf());
+    tokio::task::spawn_blocking(move || {
+        let found = import::find(&candidates)?;
+        match import::import_fresh(Path::new(&found.path), &db, now) {
+            Ok(report) => {
+                tracing::info!(source = %report.source, "imported the NodeTalk 0.1.x database");
+                Some(report)
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, source = %found.path, "0.1.x import failed; starting fresh");
+                let _ = std::fs::remove_file(&db);
+                None
+            }
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+fn import_summary(r: &ImportReport) -> String {
+    format!(
+        "{}: {} peers, {} messages, {} transfers, {} events, {} settings",
+        r.source, r.peers, r.messages, r.transfers, r.events, r.settings
+    )
 }
 
 impl NodeTalk {
     pub async fn start(config: NodeTalkConfig) -> Result<Self, ApiError> {
         let paths = config.paths.clone();
         let core = Core::start(CoreConfig::default(), paths.clone()).await?;
+        let clock: SharedClock = config.clock.unwrap_or_else(|| Arc::new(SystemClock));
+        let imported =
+            first_run_import(&config.legacy_db, &paths.db_file(), clock.now_secs()).await;
         let store = Store::open(&paths.db_file()).await?;
+        if let Some(report) = imported.clone() {
+            store.call(move |c| import::remember(c, &report)).await?;
+        }
         let key_file = paths.identity_key_file();
         let identity = store
             .call(move |c| {
@@ -240,7 +308,6 @@ impl NodeTalk {
         } else {
             PathBuf::from(downloads)
         };
-        let clock: SharedClock = config.clock.unwrap_or_else(|| Arc::new(SystemClock));
 
         let (hello, hello_rx) = watch::channel(Hello {
             proto: PROTO_VERSION,
@@ -340,7 +407,7 @@ impl NodeTalk {
             nick,
         };
         tracing::info!(peer_id = %identity.peer_id, tcp_port, "NodeTalk started");
-        Ok(Self {
+        let node = Self {
             core,
             store,
             peers,
@@ -354,7 +421,14 @@ impl NodeTalk {
             identity,
             tcp_port,
             clock,
-        })
+            legacy_db: config.legacy_db,
+        };
+        if let Some(report) = imported {
+            let text = import_summary(&report);
+            node.log_event(EventLevel::Info, EventKind::ImportDone, None, Some(&text))
+                .await;
+        }
+        Ok(node)
     }
 
     pub fn identity(&self) -> &IdentityInfo {
@@ -456,6 +530,82 @@ impl NodeTalk {
             .store
             .call(move |c| settings::set_raw(c, &key, &value))
             .await?)
+    }
+
+    // ------------------------------------------------------------- import
+
+    /// The 0.1.x database on this device, if any, and the last import.
+    pub async fn legacy_status(&self) -> Result<LegacyStatus, ApiError> {
+        let own = self.core.paths().db_file();
+        let candidates: Vec<PathBuf> = self
+            .legacy_db
+            .iter()
+            .filter(|p| **p != own)
+            .cloned()
+            .collect();
+        let found = tokio::task::spawn_blocking(move || import::find(&candidates))
+            .await
+            .unwrap_or_default();
+        let last = self.store.call(|c| import::last_report(c)).await?;
+        Ok(LegacyStatus { found, last })
+    }
+
+    /// Merges a 0.1.x database (`path`, else the one found, else the last
+    /// imported one) into this one
+    /// (FR-X5). Running it again adds nothing. With `adopt_identity` the
+    /// old `peer_id` is used from the next start on.
+    pub async fn import_legacy(
+        &self,
+        path: Option<String>,
+        adopt_identity: bool,
+    ) -> Result<ImportReport, ApiError> {
+        let source = match path {
+            Some(p) => p,
+            None => {
+                // The one found, else the source of the last import.
+                let status = self.legacy_status().await?;
+                status
+                    .found
+                    .map(|f| f.path)
+                    .or(status.last.map(|l| l.source))
+                    .ok_or_else(|| {
+                        ApiError::new(ApiErrorKind::NotFound, "no NodeTalk 0.1.x database found")
+                    })?
+            }
+        };
+        if Path::new(&source) == self.core.paths().db_file() {
+            return Err(ImportError::NotLegacy(source).into());
+        }
+        let snap = self.core.paths().data_dir().join("import-snapshot.sqlite");
+        let _ = std::fs::remove_file(&snap);
+        {
+            let (src, dst) = (PathBuf::from(&source), snap.clone());
+            tokio::task::spawn_blocking(move || import::snapshot(&src, &dst))
+                .await
+                .map_err(|e| ApiError::new(ApiErrorKind::Io, e))??;
+        }
+        let now = self.clock.now_secs();
+        let merged = {
+            let (snap, source) = (snap.clone(), source.clone());
+            self.store
+                .call(move |c| {
+                    let report = import::merge(c, &snap, &source, adopt_identity, now)
+                        .map_err(|e| StoreError::NotFound(e.to_string()))?;
+                    import::remember(c, &report)?;
+                    Ok(report)
+                })
+                .await
+        };
+        let _ = std::fs::remove_file(&snap);
+        let report = merged.map_err(|e| match e {
+            StoreError::NotFound(m) => ApiError::new(ApiErrorKind::InvalidInput, m),
+            other => other.into(),
+        })?;
+        self.peers.reload().await?;
+        let text = import_summary(&report);
+        self.log_event(EventLevel::Info, EventKind::ImportDone, None, Some(&text))
+            .await;
+        Ok(report)
     }
 
     // -------------------------------------------------------------- peers

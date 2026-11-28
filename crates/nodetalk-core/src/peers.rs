@@ -106,6 +106,7 @@ enum Cmd {
     AllowDowngrade(String, bool, Reply<Result<(), PeerError>>),
     Profile(String),
     Remove(String, Reply<Result<(), PeerError>>),
+    Reload(Reply<Result<(), PeerError>>),
     Sender(String, Reply<Option<SessionSender>>),
     ConnectManual(SocketAddr, Reply<Result<PeerView, PeerError>>),
 }
@@ -247,6 +248,12 @@ impl PeerManager {
     /// name (T-910); others see it on their next session or announce.
     pub async fn broadcast_profile(&self, nick: &str) {
         let _ = self.cmd.send(Cmd::Profile(nick.to_owned())).await;
+    }
+
+    /// Picks up peers added to the database behind the manager's back
+    /// (a 0.1.x import, T-1001). Known peers keep their live state.
+    pub async fn reload(&self) -> Result<(), PeerError> {
+        self.ask(Cmd::Reload).await?
     }
 
     /// See [`PeerView::shared_caps`]; `false` for unknown peers.
@@ -496,6 +503,22 @@ impl Actor {
             }
             Cmd::Remove(id, r) => {
                 let result = self.remove(&id).await;
+                let _ = r.send(result);
+            }
+            Cmd::Reload(r) => {
+                let result = match self.store.call(|c| repo::peers::list(c)).await {
+                    Ok(stored) => {
+                        for p in stored {
+                            if !self.peers.contains_key(&p.id) {
+                                let id = p.id.clone();
+                                self.peers.insert(id.clone(), p);
+                                self.publish(&id);
+                            }
+                        }
+                        Ok(())
+                    }
+                    Err(e) => Err(e.into()),
+                };
                 let _ = r.send(result);
             }
             Cmd::Sender(id, r) => {

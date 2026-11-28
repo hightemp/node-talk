@@ -603,9 +603,28 @@ T-301 is done.
 
 ## M10 — Compatibility and import
 
-- [ ] **T-1001 Detect and import 0.1.x DB** _(deps: T-502, T-504)_ —
+- [x] **T-1001 Detect and import 0.1.x DB** _(deps: T-502, T-504)_ —
   probe every path from PRD FR-X4, copy, migrate, carry over identity
   and settings, import report. 0.1.x DB fixtures in tests.
+  _`nodetalk_core::import`: the candidate list follows Qt's
+  `AppLocalDataLocation` (nested `NodeTalk/NodeTalk`, then flat; on Linux
+  under `$XDG_DATA_HOME`, so an isolated data home isolates the probe).
+  A candidate counts only with `user_version` 1 and the five 0.1.x
+  tables. The original is only read: with no `-wal` file it is opened
+  `immutable` (nothing is created next to it), otherwise read-only so
+  rows still in the WAL come along; `VACUUM INTO` takes the snapshot.
+  First start (no database yet): the first database found is copied in
+  and migrated 1 → current with the usual backup, so identity, peers,
+  trust, history, transfers, events and settings carry over; a failed
+  import is logged and the app starts empty. Re-import
+  (`NodeTalk::import_legacy`) merges a snapshot into the live database:
+  rows with an existing `id` are skipped (events by content), settings
+  set here are kept, invalid values are dropped, and the 0.1.x identity
+  replaces this one only on request (from the next start). Imported
+  peers appear without a restart. The report (counts actually added,
+  identity outcome) is kept in `import.last` and logged as `import_done`.
+  The app passes the candidates (`NODETALK_NO_IMPORT` turns it off;
+  `make dev-sandbox` sets it); tests use the 0.1.9 fixture DB._
 - [ ] **T-1002 Import UI** _(deps: T-1001, T-813)_ — onboarding step and
   a Settings entry, warning about running both versions, idempotent
   re-import.

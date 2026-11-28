@@ -397,6 +397,12 @@ describe('ChatView', () => {
 		expect(backend.calls.react).toEqual([['m1', '👍', true]]);
 		const chip = page.getByRole('button', { name: /👍 1: You/ });
 		await expect.element(chip).toHaveAttribute('aria-pressed', 'true');
+		// The picker offers to remove a reaction you already gave.
+		await page.getByText('Lunch at 1?').click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'React…' }).click();
+		const again = page.getByRole('button', { name: 'Remove 👍' });
+		await expect.element(again).toHaveAttribute('aria-pressed', 'true');
+		await userEvent.keyboard('{Escape}');
 		await chip.click();
 		expect(backend.calls.react?.[1]).toEqual(['m1', '👍', false]);
 		await expect.element(chip).not.toBeInTheDocument();

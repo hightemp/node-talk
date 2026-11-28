@@ -61,7 +61,7 @@ cmake --build build --parallel
 make install      # JS-зависимости
 make dev          # десктопное приложение
 make dev-ui       # только интерфейс в браузере, на демо-данных
-make dev-sandbox  # приложение с временной папкой данных и без LAN (Linux)
+make dev-sandbox  # приложение с временной папкой данных, без LAN и импорта 0.1.x (Linux)
 make check        # lint и все тесты, как в CI
 ```
 

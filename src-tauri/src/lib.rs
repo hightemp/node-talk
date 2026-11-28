@@ -147,7 +147,12 @@ pub fn run() {
             let guard = nodetalk_core::logging::init(&data_dir.join("logs"), "info").ok();
             // Developer switch: keep a local run off the real LAN.
             let lan = std::env::var_os("NODETALK_NO_LAN").is_none();
-            let state = tauri::async_runtime::block_on(AppState::start(&data_dir, downloads, lan))?;
+            let state = tauri::async_runtime::block_on(AppState::start(
+                &data_dir,
+                downloads,
+                lan,
+                state::legacy_candidates(),
+            ))?;
             state::spawn_event_bridge(app.handle().clone(), &state);
             #[cfg(desktop)]
             let tray_available = {

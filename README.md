@@ -64,7 +64,7 @@ are in the `Makefile`; `make` lists them:
 make install      # JS dependencies
 make dev          # desktop app
 make dev-ui       # UI only, in a browser, on demo data
-make dev-sandbox  # app with a throwaway data dir and no LAN (Linux)
+make dev-sandbox  # app with a throwaway data dir, no LAN, no 0.1.x import (Linux)
 make check        # lint + all tests, as in CI
 ```
 

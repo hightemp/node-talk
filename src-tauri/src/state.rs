@@ -10,20 +10,35 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// Starts the core in `data_dir`, downloading into `downloads_dir`.
+    /// Starts the core in `data_dir`, downloading into `downloads_dir`;
+    /// `legacy_db` lists where 0.1.x data may be (see [`legacy_candidates`]).
     pub async fn start(
         data_dir: &Path,
         downloads_dir: PathBuf,
         lan: bool,
+        legacy_db: Vec<PathBuf>,
     ) -> Result<Self, nodetalk_core::api::ApiError> {
         let config = NodeTalkConfig {
             lan_discovery: lan,
+            legacy_db,
             ..NodeTalkConfig::new(CorePaths::new(data_dir, downloads_dir))
         };
         Ok(Self {
             node: NodeTalk::start(config).await?,
         })
     }
+}
+
+/// Where NodeTalk 0.1.x may have left its database; the first one found
+/// is copied in on the first start (T-1001). `NODETALK_NO_IMPORT` turns
+/// this off for local runs.
+#[cfg(not(test))]
+pub fn legacy_candidates() -> Vec<PathBuf> {
+    if std::env::var_os("NODETALK_NO_IMPORT").is_some() {
+        return Vec::new();
+    }
+    use nodetalk_core::import;
+    import::candidates(std::env::consts::OS, &import::LegacyRoots::from_env())
 }
 
 /// The single typed event carrying every core event to the UI.

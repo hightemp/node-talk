@@ -104,10 +104,13 @@
 	function react(m: Message, emoji: string, add: boolean): void {
 		void chats.react(m.id, emoji, add).catch(fail);
 	}
+	/** You already reacted to `m` with `emoji` (picking it again removes it). */
+	const mine = (m: Message | null, emoji: string) =>
+		!!m?.reactions.some((r) => r.author === 'self' && r.emoji === emoji);
 	function pickReaction(emoji: string): void {
 		const m = reacting;
 		reacting = null;
-		if (m) react(m, emoji, !m.reactions.some((r) => r.author === 'self' && r.emoji === emoji));
+		if (m) react(m, emoji, !mine(m, emoji));
 	}
 	const nameOf = (author: string) =>
 		author === 'self' ? myName || t('chat.you') : author === peer.id ? peerName : author;
@@ -569,7 +572,13 @@
 				type="button"
 				class="pick"
 				class:quick={QUICK_REACTIONS.includes(e)}
-				aria-label={t('chat.reaction_toggle_on', { emoji: e })}
+				aria-label={t(
+					mine(reacting, e) ? 'chat.reaction_toggle_off' : 'chat.reaction_toggle_on',
+					{
+						emoji: e
+					}
+				)}
+				aria-pressed={mine(reacting, e)}
 				onclick={() => pickReaction(e)}
 			>
 				{e}
