@@ -23,6 +23,8 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.PowerManager
 import android.provider.Settings
+import android.webkit.WebView
+import app.tauri.plugin.Channel
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -55,9 +57,17 @@ class CopyArgs {
     var uri: String = ""
 }
 
+@InvokeArg
+class ShareHandlerArgs {
+    lateinit var handler: Channel
+}
+
 @TauriPlugin
 class NodeTalkPlugin(private val activity: Activity) : Plugin(activity) {
     private var multicastLock: WifiManager.MulticastLock? = null
+    /** The last share not taken by the app yet (T-1105). */
+    private var pendingShare: JSObject? = null
+    @Volatile private var shareHandler: Channel? = null
 
     /** Android drops broadcast/multicast datagrams without this lock. */
     @Command
@@ -221,6 +231,41 @@ class NodeTalkPlugin(private val activity: Activity) : Plugin(activity) {
         } catch (e: Exception) {
             invoke.reject(e.message ?: "copy failed")
         }
+    }
+
+    // ------------------------------------------------------- share (T-1105)
+
+    override fun load(webView: WebView) {
+        super.load(webView)
+        receiveShare(activity.intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        receiveShare(intent)
+    }
+
+    private fun receiveShare(intent: Intent?) {
+        val share = Share.parse(activity, intent) ?: return
+        // Read once: a recreated activity must not share the same thing again.
+        if (intent === activity.intent) activity.intent = Intent(Intent.ACTION_MAIN)
+        synchronized(this) { pendingShare = share }
+        shareHandler?.send(JSObject())
+    }
+
+    /** Rust's callback for "something was shared"; fires at once if pending. */
+    @Command
+    fun setShareHandler(invoke: Invoke) {
+        val args = invoke.parseArgs(ShareHandlerArgs::class.java)
+        shareHandler = args.handler
+        if (synchronized(this) { pendingShare } != null) args.handler.send(JSObject())
+        invoke.resolve()
+    }
+
+    /** Hands the pending share over (empty object when none) and forgets it. */
+    @Command
+    fun takeShare(invoke: Invoke) {
+        val share = synchronized(this) { pendingShare.also { pendingShare = null } }
+        invoke.resolve(share ?: JSObject())
     }
 
     override fun onDestroy() {

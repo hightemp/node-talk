@@ -6,6 +6,7 @@ import type {
 	CoreEvent,
 	Draft,
 	IdentityInfo,
+	IncomingShare,
 	LogEvent,
 	Message,
 	NetworkStatus,
@@ -99,12 +100,16 @@ export interface MockSeed {
 	thumbs?: Record<string, string>;
 	/** Full picture URLs by transfer id; default: the thumbnail. */
 	images?: Record<string, string>;
+	/** A share waiting at start, as if it launched the app (T-1105). */
+	share?: IncomingShare;
 }
 
 export interface MockBackend extends Backend {
 	/** Delivers a core event to subscribers, as the Rust bridge would. */
 	emit(event: CoreEvent): void;
 	setUnread(counts: Record<string, number>): void;
+	/** Another app shares something, as the Android plugin would. */
+	share(share: IncomingShare): void;
 	/** Arguments of mutating calls, for assertions. */
 	calls: Record<string, unknown[][]>;
 }
@@ -132,6 +137,8 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 	const drafts = new Map((seed.drafts ?? []).map((d) => [d.peer_id, d]));
 	let unread = { ...(seed.unread ?? {}) };
 	const listeners = new Set<(e: CoreEvent) => void>();
+	const shareListeners = new Set<() => void>();
+	let pendingShare: IncomingShare | null = seed.share ?? null;
 	const calls: Record<string, unknown[][]> = {};
 	const record = (name: string, args: unknown[]): void => {
 		(calls[name] ??= []).push(args);
@@ -406,7 +413,27 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			return () => {
 				listeners.delete(cb);
 			};
+		},
+		takeShare: () => {
+			const s = pendingShare;
+			pendingShare = null;
+			return s;
+		},
+		onShare: (cb) => {
+			shareListeners.add(cb);
+			return () => {
+				shareListeners.delete(cb);
+			};
 		}
 	});
-	return { ...backend, calls, emit, setUnread: (counts) => (unread = { ...counts }) };
+	return {
+		...backend,
+		calls,
+		emit,
+		setUnread: (counts) => (unread = { ...counts }),
+		share: (s) => {
+			pendingShare = s;
+			shareListeners.forEach((l) => l());
+		}
+	};
 }

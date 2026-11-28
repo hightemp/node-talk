@@ -10,6 +10,7 @@ import type {
 	Event_Serialize,
 	ExportFormat,
 	IdentityInfo,
+	IncomingShare_Serialize,
 	LocalFile,
 	Message_Serialize,
 	NetworkStatus,
@@ -25,6 +26,7 @@ export type Transfer = Transfer_Serialize;
 export type LogEvent = Event_Serialize;
 export type CoreEvent = CoreEvent_Serialize;
 export type Draft = Draft_Serialize;
+export type IncomingShare = IncomingShare_Serialize;
 export type { IdentityInfo, LocalFile, NetworkStatus, Trust, UnreadCount };
 
 export interface Backend {
@@ -84,6 +86,10 @@ export interface Backend {
 	exportEvents(dest: string, format: ExportFormat, filter: EventFilter): Promise<number>;
 	/** Subscribes to core events; resolves to an unsubscribe function. */
 	onCoreEvent(cb: (event: CoreEvent) => void): Promise<() => void>;
+	/** Takes what another app shared (Android, T-1105), or null. */
+	takeShare(): Promise<IncomingShare | null>;
+	/** Called when something is shared; resolves to an unsubscribe function. */
+	onShare(cb: () => void): Promise<() => void>;
 }
 
 const ok = async (p: Promise<unknown>) => {
@@ -136,5 +142,7 @@ export const tauriBackend: Backend = {
 	events: (limit) => call(commands.events(limit)),
 	filteredEvents: (filter, limit) => call(commands.filteredEvents(filter, limit)),
 	exportEvents: (dest, format, filter) => call(commands.exportEvents(dest, format, filter)),
-	onCoreEvent: (cb) => events.coreEventPayload.listen((e) => cb(e.payload))
+	onCoreEvent: (cb) => events.coreEventPayload.listen((e) => cb(e.payload)),
+	takeShare: () => call(commands.takeShare()),
+	onShare: (cb) => events.shareReceived.listen(() => cb())
 };

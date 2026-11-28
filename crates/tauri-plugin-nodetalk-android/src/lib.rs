@@ -60,6 +60,35 @@ pub fn is_content_uri(path: &str) -> bool {
     path.starts_with("content://")
 }
 
+/// What another app shared with NodeTalk (T-1105, `ACTION_SEND`).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+pub struct SharedContent {
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Usually the page title when a browser shares a link.
+    #[serde(default)]
+    pub subject: Option<String>,
+    /// `content://` documents; Kotlin already drops everything else.
+    #[serde(default)]
+    pub uris: Vec<String>,
+}
+
+impl SharedContent {
+    /// Keeps only content URIs (a second check after Kotlin's) and
+    /// returns `None` when nothing is left to share.
+    pub fn sanitized(mut self) -> Option<Self> {
+        self.uris.retain(|u| is_content_uri(u));
+        let blank = |s: &Option<String>| s.as_deref().is_none_or(|t| t.trim().is_empty());
+        if blank(&self.text) {
+            self.text = None;
+        }
+        if blank(&self.subject) {
+            self.subject = None;
+        }
+        (self.text.is_some() || !self.uris.is_empty()).then_some(self)
+    }
+}
+
 /// Text of the foreground service notification (T-1103).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ServiceNotice {
@@ -157,6 +186,26 @@ impl<R: Runtime> NodeTalkAndroid<R> {
         )?;
         Ok(())
     }
+
+    /// The share waiting to be handled, taken (asked again: `None`).
+    pub fn take_share(&self) -> Result<Option<SharedContent>> {
+        Ok(self.call::<SharedContent>("takeShare")?.sanitized())
+    }
+
+    /// Calls `f` whenever something is shared, at once if a share waits.
+    pub fn on_share(&self, f: impl Fn() + Send + Sync + 'static) -> Result<()> {
+        #[derive(Serialize)]
+        struct Args {
+            handler: tauri::ipc::Channel<serde_json::Value>,
+        }
+        let handler = tauri::ipc::Channel::new(move |_| {
+            f();
+            Ok(())
+        });
+        self.handle
+            .run_mobile_plugin::<serde_json::Value>("setShareHandler", Args { handler })?;
+        Ok(())
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -218,6 +267,15 @@ impl<R: Runtime> NodeTalkAndroid<R> {
         Err(Error::Other(format!(
             "content URIs exist on Android only: {uri}"
         )))
+    }
+
+    /// Desktop has no share sheet; files arrive by drag and drop.
+    pub fn take_share(&self) -> Result<Option<SharedContent>> {
+        Ok(None)
+    }
+
+    pub fn on_share(&self, _f: impl Fn() + Send + Sync + 'static) -> Result<()> {
+        Ok(())
     }
 }
 
@@ -316,6 +374,28 @@ mod tests {
         );
         let b: BatteryState = from_json(r#"{"ignoringOptimizations":false}"#);
         assert!(!b.ignoring_optimizations);
+    }
+
+    #[test]
+    fn shares_keep_text_and_content_uris_only() {
+        let s: SharedContent = from_json(
+            r#"{"text":"see","subject":"Page","uris":["content://a/1","file:///data/x"]}"#,
+        );
+        let s = s.sanitized().unwrap();
+        assert_eq!(s.uris, vec!["content://a/1".to_owned()]);
+        assert_eq!(
+            (s.text.as_deref(), s.subject.as_deref()),
+            (Some("see"), Some("Page"))
+        );
+        let empty: SharedContent = from_json("{}");
+        assert_eq!(empty.sanitized(), None, "no share pending");
+        let junk: SharedContent = from_json(r#"{"text":"  ","uris":["file:///x"]}"#);
+        assert_eq!(junk.sanitized(), None);
+        let bridge = NodeTalkAndroid::<tauri::test::MockRuntime> {
+            _runtime: std::marker::PhantomData,
+        };
+        assert_eq!(bridge.take_share().unwrap(), None);
+        assert!(bridge.on_share(|| {}).is_ok());
     }
 
     fn from_json<T: serde::de::DeserializeOwned>(s: &str) -> T {

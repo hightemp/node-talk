@@ -14,8 +14,9 @@ import type {
 import type { EventFilter, ExportFormat, NetworkStatus, TrustReason } from '#lib/ipc/bindings.ts';
 import { SpeedMeter } from '#lib/features/transfers/progress.ts';
 import { Outbox } from './outbox.svelte.ts';
+import { ShareInbox } from './share.svelte.ts';
 
-export { Outbox };
+export { Outbox, ShareInbox };
 
 const PAGE = 50;
 /** History page size while looking for a search hit. */
@@ -484,6 +485,7 @@ export interface Stores {
 	transfers: TransfersStore;
 	events: EventsStore;
 	outbox: Outbox;
+	share: ShareInbox;
 	start(): Promise<void>;
 	stop(): void;
 }
@@ -495,7 +497,9 @@ export function createStores(backend: Backend): Stores {
 	const transfers = new TransfersStore(backend);
 	const events = new EventsStore(backend);
 	const outbox = new Outbox(backend, transfers, chats);
+	const share = new ShareInbox(backend, transfers, chats);
 	let unsubscribe: (() => void) | undefined;
+	let unshare: (() => void) | undefined;
 	let stopped = false;
 	return {
 		backend,
@@ -505,6 +509,7 @@ export function createStores(backend: Backend): Stores {
 		transfers,
 		events,
 		outbox,
+		share,
 		async start() {
 			// Subscribe first so nothing between snapshot and listen is lost.
 			const off = await backend.onCoreEvent((e) => {
@@ -517,11 +522,18 @@ export function createStores(backend: Backend): Stores {
 			});
 			if (stopped) off();
 			else unsubscribe = off;
+			const takeShare = () => void share.take().catch(() => {});
+			const offShare = await backend.onShare(takeShare);
+			if (stopped) offShare();
+			else unshare = offShare;
 			await Promise.all([peers.load(), transfers.load(), events.load(), health.load()]);
+			// A share that launched the app came before anyone listened.
+			takeShare();
 		},
 		stop() {
 			stopped = true;
 			unsubscribe?.();
+			unshare?.();
 			peers.dispose();
 			chats.dispose();
 		}

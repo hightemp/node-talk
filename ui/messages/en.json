@@ -212,6 +212,21 @@
 	"send_files.caption": "Caption",
 	"send_files.caption_hint": "Optional. Sent as a message after the files.",
 	"send_files.send": "Send",
+	"share.title": "Share",
+	"share.files": {
+		"one": "{count} shared file",
+		"other": "{count} shared files"
+	},
+	"share.unreadable": {
+		"one": "Could not read {count} shared file",
+		"other": "Could not read {count} shared files"
+	},
+	"share.message": "Message",
+	"share.search": "Search peers",
+	"share.to": "Send to",
+	"share.offline": "offline, sent when back",
+	"share.none": "No trusted peers yet",
+	"share.none_hint": "Trust a peer first, then share again.",
 	"transfers.title": "Transfers",
 	"transfers.search": "Search transfers",
 	"transfers.filter_state": "Show",

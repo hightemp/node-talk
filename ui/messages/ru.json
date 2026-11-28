@@ -224,6 +224,25 @@
 	"send_files.caption": "Подпись",
 	"send_files.caption_hint": "Необязательно. Отправится сообщением после файлов.",
 	"send_files.send": "Отправить",
+	"share.title": "Поделиться",
+	"share.files": {
+		"one": "{count} файл",
+		"few": "{count} файла",
+		"many": "{count} файлов",
+		"other": "{count} файла"
+	},
+	"share.unreadable": {
+		"one": "Не удалось прочитать {count} файл",
+		"few": "Не удалось прочитать {count} файла",
+		"many": "Не удалось прочитать {count} файлов",
+		"other": "Не удалось прочитать {count} файла"
+	},
+	"share.message": "Сообщение",
+	"share.search": "Поиск собеседника",
+	"share.to": "Кому",
+	"share.offline": "не в сети, отправится позже",
+	"share.none": "Пока нет доверенных собеседников",
+	"share.none_hint": "Сначала подтвердите доверие собеседнику, затем поделитесь снова.",
 	"transfers.title": "Передачи",
 	"transfers.search": "Поиск по передачам",
 	"transfers.filter_state": "Показать",

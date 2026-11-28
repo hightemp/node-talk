@@ -33,6 +33,7 @@
 	import type { TitlebarInfo } from '#lib/ipc/bindings.ts';
 	import ChatView from '#lib/features/chat/ChatView.svelte';
 	import DropZone from '#lib/features/transfers/DropZone.svelte';
+	import ShareDialog from '#lib/features/share/ShareDialog.svelte';
 	import TransfersScreen from '#lib/features/transfers/TransfersScreen.svelte';
 	import EventsScreen from '#lib/features/events/EventsScreen.svelte';
 	import type { Dropped } from '#lib/features/transfers/drop.ts';
@@ -276,6 +277,7 @@
 		onopen={openAt}
 	/>
 	<DropZone peer={dropPeer} ondrop={onDrop} />
+	<ShareDialog share={app.share} peers={app.peers.sorted} onsent={openChat} />
 	{#if isTauri() && titlebar.custom && titlebar.platform === 'linux'}
 		<ResizeHandles />
 	{/if}

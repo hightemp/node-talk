@@ -235,6 +235,10 @@ function demoBackend(): Backend {
 		// A drawn "photo" for the image preview and viewer (T-909).
 		thumbs: { 'demo-x4': DEMO_PICTURE },
 		identity: { nick: 'me@desk' },
+		// T-1105: as if a phone app shared a picture and a link.
+		...(demoFlag('share')
+			? { share: { text: 'https://example.org/trip', uris: ['content://demo/sunset.jpg'] } }
+			: {}),
 		// Demo knobs for the error states (T-814).
 		network: {
 			...(demoFlag('discovery-failed')

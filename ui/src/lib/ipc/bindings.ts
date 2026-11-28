@@ -128,11 +128,14 @@ export const commands = {
 	setLanguage: (preference: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_language", { preference }, options)),
 	/**  Do-not-disturb from the UI: persists and refreshes the tray icon. */
 	setDnd: (on: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_dnd", { on }, options)),
+	/**  The pending share, if any; taking it clears it. */
+	takeShare: (options?: InvokeOptions) => typedError<IncomingShare_Serialize | null, ApiError>(__TAURI_INVOKE("take_share", undefined, options)),
 };
 
 /** Events */
 export const events = {
 	coreEventPayload: makeEvent<CoreEventPayload_Serialize, CoreEventPayload_Deserialize>("core-event-payload"),
+	shareReceived: makeEvent<ShareReceived, ShareReceived>("share-received"),
 };
 
 /* Types */
@@ -325,6 +328,31 @@ export type ImportReport = {
 	events: number,
 	settings: number,
 	identity: IdentityOutcome,
+};
+
+/**  A share as the UI sees it: one text and the documents to send. */
+export type IncomingShare = IncomingShare_Serialize | IncomingShare_Deserialize;
+
+/**  A share as the UI sees it: one text and the documents to send. */
+export type IncomingShare_Deserialize = {
+	/**
+	 *  Text to send as a message (with the subject in front if it adds
+	 *  anything, like a page title before its link).
+	 */
+	text?: string | null,
+	/**  `content://` URIs; `local_files` turns them into files. */
+	uris: string[],
+};
+
+/**  A share as the UI sees it: one text and the documents to send. */
+export type IncomingShare_Serialize = {
+	/**
+	 *  Text to send as a message (with the subject in front if it adds
+	 *  anything, like a page title before its link).
+	 */
+	text: string | null,
+	/**  `content://` URIs; `local_files` turns them into files. */
+	uris: string[],
 };
 
 /**  A 0.1.x database found on disk. */
@@ -554,6 +582,9 @@ export type Reaction = {
 	emoji: string,
 	ts: number,
 };
+
+/**  Something was shared with the app; call `take_share`. */
+export type ShareReceived = null;
 
 /**  What the UI needs to lay out its titlebar. */
 export type TitlebarInfo = {

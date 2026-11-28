@@ -761,8 +761,21 @@ T-301 is done.
   as" writes a copy, and a file picked on the phone arrives intact
   (same SHA-256). Not checked on Android 8-10. Imported copies stay in
   the cache (Android may clear it) so sent files can still be opened._
-- [ ] **T-1105 Share target** _(deps: T-1104)_ — handle `ACTION_SEND`/
+- [x] **T-1105 Share target** _(deps: T-1104)_ — handle `ACTION_SEND`/
   `SEND_MULTIPLE` (files and text) → peer picker → send.
+  _The activity takes shares of any type; the plugin keeps the last one
+  and signals the app (`share-received`), and the UI takes it
+  (`take_share`) on that signal and once at start, so a share that
+  launched the app is not lost. Only `content://` URIs from other apps
+  are accepted (checked in Kotlin and Rust): `file://` or our own
+  provider would let the sender make us read our private files. The
+  dialog lists the files, an editable message (a subject such as a page
+  title goes in front of the shared link) and trusted, not outdated
+  peers, online first, with search for long lists; files go first, then
+  the text, and the chat opens. Unreadable documents are reported in the
+  dialog. Verified on a Galaxy A16 (Android 15): a link with a title
+  shared as one message, and an image shared from My Files arrived with
+  the same SHA-256._
 - [ ] **T-1106 Mobile layout** _(deps: T-710)_ — "list → chat" stack,
   bottom navigation, back gesture/button, safe-area insets, keyboard
   handling (`visualViewport`), larger touch targets, long-press instead

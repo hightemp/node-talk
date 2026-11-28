@@ -10,6 +10,7 @@ mod security;
 // The foreground service exists on Android; its texts are tested on the host.
 #[cfg_attr(desktop, allow(dead_code))]
 mod service;
+mod share;
 mod state;
 // Tray helpers are pure and tested on the host; mobile has no tray.
 #[cfg_attr(mobile, allow(dead_code))]
@@ -92,8 +93,9 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::open_url,
             commands::set_language,
             commands::set_dnd,
+            share::take_share,
         ])
-        .events(collect_events![CoreEventPayload])
+        .events(collect_events![CoreEventPayload, share::ShareReceived])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps and file sizes stay far below 2^53.
         .dangerously_cast_bigints_to_number()
@@ -173,6 +175,7 @@ pub fn run() {
             notify::spawn(app.handle().clone(), &state);
             #[cfg(mobile)]
             service::spawn(app.handle().clone(), &state);
+            share::listen(app.handle());
             #[cfg(not(desktop))]
             let tray_available = false;
             let start_in_tray =
