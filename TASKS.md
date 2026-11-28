@@ -880,47 +880,104 @@ T-301 is done.
 
 ## M12 — Packaging, update system, releases
 
-- [ ] **T-1201 Desktop bundles** _(deps: T-601)_ — `tauri.conf.json`
+- [x] **T-1201 Desktop bundles** _(deps: T-601)_ — `tauri.conf.json`
   bundle: NSIS + MSI (x64/arm64), universal DMG, AppImage/deb/rpm
   (x86_64/aarch64), portable Windows zip. Names per PRD §10.
-- [ ] **T-1202 Windows firewall and installer** _(deps: T-1201)_ — an
+  _Targets in tauri.conf.json: NSIS (current user or all users,
+  English/Russian), MSI, app/DMG (macOS 11+), AppImage, deb, rpm with
+  WebKitGTK dependencies; the portable zip comes from release CI. Linux
+  bundles built locally (deb/rpm 5 MB, AppImage 82 MB with WebKitGTK);
+  Windows and macOS build only in release CI so far._
+- [x] **T-1202 Windows firewall and installer** _(deps: T-1201)_ — an
   NSIS hook adds firewall rules for UDP 45821/45822 and TCP (optional)
   and removes them on uninstall.
-- [ ] **T-1203 Update service (core)** _(deps: T-1201)_ — PRD §5.12:
+  _NSIS hooks (src-tauri/windows/hooks.nsh): a program rule and UDP
+  45821-45822, private and domain networks, replaced on install, removed
+  on uninstall; per-user installs skip them. CI compiles the hooks with
+  makensis; not yet run on Windows._
+- [x] **T-1203 Update service (core)** _(deps: T-1201)_ — PRD §5.12:
   manifest fetch and parsing (`stable.json`/`beta.json`, extra fields),
   semver channel logic (no downgrade on beta→stable), ed25519/minisign
   verification with the embedded key and key rotation, check schedule
   with jitter, skip version. Tests first: manifest fixtures, signature
   vectors, channel/version matrix.
-- [ ] **T-1207 Desktop install paths** _(deps: T-1203)_ —
+  _nodetalk_core::update: manifests (Tauri format + min_from, critical,
+  notes_url, android, next_key), channel/version choice, minisign
+  verification with the compiled-in key (src-tauri/updater.pub) and
+  endorsed successors, schedule (0-10 min jitter, then 12 h), HTTPS
+  client with a version-only user agent; node API
+  check_updates/update_status/skip_update/download_verified and an
+  update_available event. Tests use Tauri-signer fixtures and a local
+  HTTP server._
+- [x] **T-1207 Desktop install paths** _(deps: T-1203)_ —
   `tauri-plugin-updater` for NSIS/MSI/`.app`/AppImage; runtime package
   type detection; notify-with-link for deb/rpm/portable; deferral while
   transfers are active, install on quit, DB backup, `bye` before
   restart.
-- [ ] **T-1208 Android in-app install** _(deps: T-1203, T-1102)_ —
+  _tauri-plugin-updater for NSIS/MSI/.app/AppImage, verified with the
+  newest trusted key; deb/rpm/portable (marker file) get a link. No
+  install during transfers; install on quit runs at exit; bye before
+  installing; the core backs the DB up on the first start of a new
+  version (newest three kept). Not tried end to end yet (needs two
+  published releases)._
+- [x] **T-1208 Android in-app install** _(deps: T-1203, T-1102)_ —
   download universal APK, verify SHA-256 + signature, `PackageInstaller`
   session via the Kotlin plugin, `REQUEST_INSTALL_PACKAGES` /
   "install unknown apps" flow, error states.
-- [ ] **T-1209 Offline update package** _(deps: T-1203)_ — `.ntupdate`
+  _The core downloads the universal APK and checks SHA-256 and
+  signature; the Kotlin plugin installs it with a PackageInstaller
+  session (REQUEST_INSTALL_PACKAGES; opens the "install unknown apps"
+  switch when off). Compiles; not tried on a device yet (needs a
+  published release)._
+- [x] **T-1209 Offline update package** _(deps: T-1203)_ — `.ntupdate`
   format (zip: manifest + signed artifacts), produced by release CI,
   "Install update from file…" with the same verification.
-- [ ] **T-1210 Update UX** _(deps: T-1207, T-812)_ — titlebar
+  _One .ntupdate per device kind (zip: manifest naming files + signed
+  artifacts), built and checked in release CI. The core opens a package
+  (newer only, signature, SHA-256 for Android) before writing anything;
+  Android installs via PackageInstaller, desktop runs the verified
+  installer offline (NSIS /P, msiexec /passive, AppImage replace, .app
+  unpack). Loopback serving to the updater plugin was dropped: it needed
+  its insecure-transport flag._
+- [x] **T-1210 Update UX** _(deps: T-1207, T-812)_ — titlebar
   indicator, Settings → Updates section (mode, channel, check now, last
   check, skipped version, install from file), release notes dialog,
   "What's new" after update, critical banner.
-- [ ] **T-1211 Update manifests in CI** _(deps: T-1205)_ — release
+  _Titlebar indicator, critical banner, release notes dialog (install,
+  on quit, download link, skip), Settings → Updates (mode, channel,
+  check now, last check, un-skip, install from file), "What's new" once
+  after an update, mode and channel in the first-run wizard._
+- [x] **T-1211 Update manifests in CI** _(deps: T-1205)_ — release
   workflow signs artifacts, builds `stable.json`/`beta.json`, uploads
   them to the rolling `updater` release; a dry-run job validates the
   manifests against the client parser.
-- [ ] **T-1204 Android release** _(deps: T-1101)_ — keystore signing
+  _scripts/update-manifest.mjs builds stable.json/beta.json from the
+  signed assets (tested), nodetalk-cli --check-manifest validates them
+  with the client parser, release CI uploads them to the rolling updater
+  release._
+- [x] **T-1204 Android release** _(deps: T-1101)_ — keystore signing
   from secrets, universal + split APKs, AAB, names per PRD §10.
-- [ ] **T-1205 release.yml** _(deps: T-1201, T-1203, T-1204)_ —
+  _Gradle signs release builds from NODETALK_KEYSTORE_* (CI secrets) or
+  an untracked keystore.properties; versionCode from semver (alpha <
+  beta < rc < release). Release keys generated and stored as GitHub
+  secrets (backups in ~/.nodetalk-release-keys). Signed universal APK
+  (arm64 14.9 MB) and AAB built locally._
+- [x] **T-1205 release.yml** _(deps: T-1201, T-1203, T-1204)_ —
   `tauri-action` matrix, Android job, release notes from `git log`,
   SHA-256, GitHub Release upload, pre-releases for `-alpha/-beta/-rc`.
-- [ ] **T-1206 Documentation** _(deps: T-1205)_ — update `README.md`
+  _release.yml: draft (pre-)release with notes from CHANGELOG.md or git
+  log; Linux x64/arm64, Windows x64/arm64 (portable zip, MSI for stable
+  only), macOS universal with updater signatures; signed Android
+  APKs/AAB; SHA256SUMS, manifests, .ntupdate packages; then publish. Not
+  run yet (no v1 tag)._
+- [x] **T-1206 Documentation** _(deps: T-1205)_ — update `README.md`
   (screenshots, install for 4 platforms), `docs/BUILD.md`,
   `docs/PACKAGING.md`, `docs/RELEASE.md`, `docs/TESTING.md`,
   `CHANGELOG.md` (1.0.0 section, migrating from 0.1.x).
+  _README (1.0 features, screenshots, install for four platforms,
+  migrating from 0.1.x), PACKAGING and RELEASE rewritten for 1.0 with
+  Russian translations, BUILD and TESTING extended, CHANGELOG
+  1.0.0-alpha.1._
 
 ## M13 — Polish → 1.0.0
 

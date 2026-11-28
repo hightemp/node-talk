@@ -6,9 +6,14 @@ Prerequisites:
 - Rust (the version is pinned in `rust-toolchain.toml`; rustup installs it);
 - Node.js 24 (`.nvmrc`) and pnpm 10;
 - Linux: `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
-  libxdo-dev libssl-dev`; Windows: WebView2 (preinstalled on Windows 11);
-  macOS: Xcode command line tools;
-- Android: Android SDK + NDK, Java 17+ (from M11).
+  libxdo-dev libssl-dev` (bundling also needs `patchelf rpm`); Windows:
+  WebView2 (preinstalled on Windows 11); macOS: Xcode command line tools;
+- Android: Android SDK + NDK (`NDK_HOME`), JDK 17 and the Rust Android
+  targets; release signing: [PACKAGING.md](PACKAGING.md).
+
+Behind an HTTP proxy, `make dev` exempts `localhost` from it: WebKitGTK
+would otherwise load the dev server through the proxy. Release bundles
+and signing are in [PACKAGING.md](PACKAGING.md).
 
 ```bash
 pnpm install

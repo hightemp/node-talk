@@ -2,59 +2,70 @@
 
 [![CI](https://github.com/hightemp/node-talk/actions/workflows/ci.yml/badge.svg)](https://github.com/hightemp/node-talk/actions/workflows/ci.yml)
 [![Release](https://github.com/hightemp/node-talk/actions/workflows/release.yml/badge.svg)](https://github.com/hightemp/node-talk/actions/workflows/release.yml)
-[![Latest release](https://img.shields.io/github/v/release/hightemp/node-talk?sort=semver)](https://github.com/hightemp/node-talk/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/hightemp/node-talk?sort=semver&include_prereleases)](https://github.com/hightemp/node-talk/releases)
 [![Downloads](https://img.shields.io/github/downloads/hightemp/node-talk/total?label=downloads)](https://github.com/hightemp/node-talk/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Qt 6](https://img.shields.io/badge/Qt-6.4%2B-41cd52?logo=qt&logoColor=white)](https://www.qt.io/)
-[![C++17](https://img.shields.io/badge/C%2B%2B-17-blue.svg?logo=c%2B%2B&logoColor=white)](https://en.cppreference.com/w/cpp/17)
-[![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg)](#releases)
+[![Rust](https://img.shields.io/badge/Rust-Tauri%202-orange?logo=rust)](https://tauri.app/)
+[![Svelte 5](https://img.shields.io/badge/Svelte-5-ff3e00?logo=svelte&logoColor=white)](https://svelte.dev/)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-lightgrey.svg)](#install)
 ![](https://asdertasd.site/counter/node-talk)
 
 **English** | [Русский](README.ru.md)
 
-A serverless cross-platform peer-to-peer LAN messenger built with Qt 6
-and C++17.
+A serverless peer-to-peer messenger for local networks: peers find each
+other automatically, chat and send files end-to-end encrypted, with no
+accounts, no servers and no internet connection needed.
 
-> **NodeTalk 1.0 is being rewritten** on Rust + Tauri 2 + Svelte 5 with
-> Android support, themes, a custom titlebar, encrypted protocol v2 and
-> backward compatibility with 0.1.x. See [PRD.md](PRD.md),
-> [TASKS.md](TASKS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-> The description below covers the current Qt release (0.1.x).
+* **No server.** Peers discover each other by UDP broadcast and
+  multicast on every LAN interface; anyone else can be added by IP.
+* **Encrypted** (protocol v2, Noise XX): identities are keys, a safety
+  code verifies them, and a peer that suddenly comes back unencrypted is
+  refused.
+* **Chat**: delivery and read receipts, typing, replies, edits, deletes,
+  reactions, Markdown with code highlighting, search, offline queue.
+* **Files**: drag and drop, paste, resumable transfers with integrity
+  checks, image previews, parallel transfers.
+* **Desktop and Android**: one app for Windows, macOS, Linux and Android
+  8+, themes (light, dark, sepia, …), its own titlebar, tray, start with
+  the OS, notifications with inline reply on Android, "Share to
+  NodeTalk".
+* **Updates**: signed, per channel (stable/beta), in place where the
+  package allows it, or from an offline `.ntupdate` file.
+* **Works with 0.1.x**: talks to NodeTalk 0.1.x peers and imports 0.1.x
+  history and peers on first start.
+* English and Russian, switched at runtime.
 
-* No central server. Peers discover each other via UDP broadcast +
-  multicast on the local subnet (sent on every up, non-loopback IPv4
-  interface — works correctly even when a VPN owns the default route).
-* Direct LAN TCP transport — never goes through `HTTP_PROXY` /
-  `HTTPS_PROXY` even when those env vars are set.
-* 1-to-1 chat with delivery / read receipts and typing indicator.
-* Resumable file transfer with SHA-256 integrity validation.
-* Persistent peer identity (UUID + fingerprint) decoupled from IP.
-* Explicit trust UX, per-peer block list, manual add by IP.
-* SQLite-backed history, settings, transfers and event log.
-* System tray integration with desktop notifications and single-instance
-  guard.
-* English and Russian UI with **runtime language switching** (no restart).
-* Single window UI built with Qt Widgets, palette-aware chat bubbles
-  that stay readable on both light and dark system themes.
+![NodeTalk, light theme](screenshots/1.0-chat-light.png)
 
-![](screenshots/2026-04-18_21-36.png)
+![NodeTalk, dark theme](screenshots/1.0-chat-dark.png)
 
-![](screenshots/2026-04-18_21-37.png)
+<img src="screenshots/1.0-mobile.png" alt="NodeTalk on a phone" width="300">
 
-## Quick start
+## Install
 
-```bash
-git clone https://github.com/hightemp/node-talk.git
-cd node-talk/legacy/qt
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-./build/NodeTalk
-```
+Downloads are on the [releases page](https://github.com/hightemp/node-talk/releases);
+check them against `SHA256SUMS.txt`.
 
-Requires **Qt 6.4+** and a C++17 compiler. Detailed instructions per
-platform are in [docs/BUILD.md](docs/BUILD.md).
+| Platform | Download | Notes |
+| --- | --- | --- |
+| Windows 10 1809+ (x64, arm64) | `NodeTalk_<v>_x64-setup.exe` | Installs for you or for everyone; installing for everyone also adds the firewall rules. `.msi` for stable versions; `_portable.zip` needs no install (WebView2 required). |
+| macOS 11+ (Apple silicon and Intel) | `NodeTalk_<v>_universal.dmg` | Not notarized yet: the first time, right-click NodeTalk → Open. |
+| Linux (x86_64, aarch64) | `.AppImage`, `.deb`, `.rpm` | AppImage updates itself; deb/rpm go through your package manager. Needs WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+, Fedora 38+). |
+| Android 8+ | `NodeTalk_<v>_universal.apk` | Allow installing from your browser or file manager. Updates install from inside the app. |
 
-### Developing 1.0 (Tauri, in progress)
+All devices must be on the same network (or reachable by IP). On Windows,
+allow NodeTalk on private networks if asked.
+
+### Coming from NodeTalk 0.1.x
+
+Install 1.0 next to 0.1.x. On first start NodeTalk 1.0 finds the 0.1.x
+database and offers to import your identity, peers and history
+(Settings → Data → Import from NodeTalk 0.1.x also works later). Then
+stop using 0.1.x on that device: two apps with the same identity confuse
+your peers. 1.0 still talks to peers that stay on 0.1.x, without
+encryption, until you turn compatibility off.
+
+## Develop
 
 Needs Rust (see `rust-toolchain.toml`), Node 24 (`.nvmrc`, picked up via
 nvm when installed) and pnpm (`corepack enable pnpm`). Common commands
@@ -88,26 +99,18 @@ make android-smoke  # install on ANDROID_SERIAL, chat with a host CLI peer
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Target architecture (1.0); Qt: [docs/legacy](docs/legacy/ARCHITECTURE.qt.md) |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | Wire protocol reference |
 | [docs/BUILD.md](docs/BUILD.md) | How to build on each OS |
-| [docs/PACKAGING.md](docs/PACKAGING.md) | How installers are produced |
-| [docs/RELEASE.md](docs/RELEASE.md) | Tagging and publishing releases |
+| [docs/PACKAGING.md](docs/PACKAGING.md) | Installers and packages ([ru](docs/PACKAGING.ru.md)) |
+| [docs/RELEASE.md](docs/RELEASE.md) | Releases, signing keys, update manifests ([ru](docs/RELEASE.ru.md)) |
+| [CHANGELOG.md](CHANGELOG.md) | Changes per version |
 | [docs/TESTING.md](docs/TESTING.md) | Test strategy and how to run them |
 
 ## Releases
 
-Tag a commit with `vX.Y.Z` and the GitHub Release workflow will build
-and upload:
-
-* Linux x86_64: `.AppImage`, dependency-bundled runtime `.tar.gz`,
-  native `.deb`
-* Windows x86_64: portable `.zip` + Inno Setup `.exe` installer, both
-  with Qt/MSVC runtime files bundled
-* macOS Intel x86_64: zipped `.app` bundle + `.dmg`, both produced after
-  `macdeployqt`
-
-Each release also includes `RELEASE-MANIFEST.md` and `SHA256SUMS.txt`.
-
-Latest builds are on the
-[Releases page](https://github.com/hightemp/node-talk/releases).
+A `v1.2.3` (or `v1.2.3-beta.1`) tag builds every package, signs the
+updater artifacts and the APK, and publishes them with `SHA256SUMS.txt`,
+the update manifests and offline update packages
+([docs/RELEASE.md](docs/RELEASE.md)). The Qt 0.1.x sources stay in
+`legacy/qt` as the protocol v1 reference.
 
 ## License
 

@@ -1,48 +1,72 @@
 # Releasing NodeTalk
 
-> **Legacy Qt 0.1.x.** The Qt sources now live in `legacy/qt/`; run the
-> commands below from that directory. The NodeTalk 1.0 (Tauri) version
-> of this document arrives with T-1206 (see [TASKS.md](../TASKS.md)).
-
-Releases are fully automated via `.github/workflows/release.yml`.
+Releases of NodeTalk 1.0 are built by `.github/workflows/release.yml`
+(T-1205, T-1211) from a `v1.2.3` or `v1.2.3-beta.1` tag. The Qt 0.1.x
+releases (`v0.*` tags) use `release-legacy.yml`.
 
 ## Cutting a release
 
-1. Update [`CHANGELOG.md`](../CHANGELOG.md) with the new version section.
-2. Commit and push to `main`.
-3. Tag the commit:
+1. Add the version's section to [`CHANGELOG.md`](../CHANGELOG.md)
+   (`## [1.2.3] - 2026-12-01`); it becomes the release notes. Without one
+   the notes are the commit subjects since the previous tag.
+2. Commit and push to `main`; wait for CI.
+3. Tag and push:
 
    ```bash
    git tag -a v1.2.3 -m "NodeTalk 1.2.3"
    git push origin v1.2.3
    ```
 
-4. The `Release` workflow builds Linux, Windows and macOS artifacts,
-   then a single publish job uploads them to the GitHub Release with a
-   manifest and SHA-256 checksums.
+The workflow sets the version in every manifest from the tag, so the
+tag is the only place to change it (`make version-check` verifies the
+committed manifests agree). To rebuild an existing tag, run the workflow
+manually with that tag.
 
-## Artifacts produced
+## What the workflow does
 
-| OS | Architecture | Artifact | Dependency model |
-| --- | --- | --- | --- |
-| Linux | x86_64 | `NodeTalk-<tag>-linux-x86_64.AppImage` | Self-contained AppImage with deployed Qt/runtime libraries. |
-| Linux | x86_64 | `NodeTalk-<tag>-linux-x86_64-runtime.tar.gz` | Tarred AppDir with deployed runtime dependencies; run `./AppRun` after unpacking. |
-| Linux | amd64/x86_64 | `NodeTalk-<tag>-linux-x86_64.deb` | Native DEB; shared library dependencies are declared in package metadata. |
-| Windows | x86_64 | `NodeTalk-<tag>-windows-x86_64-portable.zip` | Portable folder with Qt plugins and MSVC runtime DLLs bundled. |
-| Windows | x86_64 | `NodeTalk-<tag>-windows-x86_64-setup.exe` | Inno Setup installer built from the same deployed runtime folder. |
-| macOS | Intel x86_64 | `NodeTalk-<tag>-macos-x86_64.app.zip` | Zipped `.app` after `macdeployqt`. |
-| macOS | Intel x86_64 | `NodeTalk-<tag>-macos-x86_64.dmg` | DMG containing the deployed `.app` bundle. |
-| All | All | `RELEASE-MANIFEST.md`, `SHA256SUMS.txt` | Release inventory and checksums. |
+1. **prepare**: version and pre-release flag from the tag; release notes;
+   a draft GitHub Release (marked pre-release for `-alpha`, `-beta`,
+   `-rc`).
+2. **desktop**: Linux x64/arm64, Windows x64/arm64, macOS universal
+   ([PACKAGING.md](PACKAGING.md)), with updater signatures; uploads to
+   the draft.
+3. **android**: signed universal and per-ABI APKs and the AAB; the
+   universal APK is also signed with the updater key.
+4. **publish**: `SHA256SUMS.txt`; the update manifests `stable.json` /
+   `beta.json` (a stable version goes to both, a pre-release to beta),
+   checked with the client's parser (`nodetalk-cli --check-manifest`);
+   the `.ntupdate` packages; the manifests go to the rolling `updater`
+   release; the release is published (stable ones become "latest").
 
-## Versioning
+## Secrets
 
-The version number is derived from the latest annotated git tag at
-configure time by `cmake/Version.cmake` (`git describe --tags --long`).
-A clean checkout at tag `vX.Y.Z` yields version `X.Y.Z`; a checkout at
-N commits past the tag yields `X.Y.Z+N.<sha>`.
+| Secret | Use |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | updater signatures (minisign); the public key is `src-tauri/updater.pub`, compiled into the app |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | APK/AAB signing |
 
-## Release notes
+Keep offline backups of both keys. Losing the updater key means
+installed apps accept no more updates (until a manual reinstall); losing
+the keystore means Android cannot update installed apps.
 
-The publish job writes notes from `git log <prev-tag>..<this-tag>` and
-embeds the release manifest so the target OS, architecture and
-dependency model are visible on the GitHub Release page.
+## Update manifests
+
+`https://github.com/hightemp/node-talk/releases/download/updater/<channel>.json`
+— the Tauri updater format plus `min_from` (oldest version that may
+update in place), `critical` (persistent banner, never forced),
+`notes_url`, `android` (`url`, `sha256`, `signature`, `version_code`)
+and optionally `next_key`. Set `UPDATE_MIN_FROM` or `UPDATE_CRITICAL=1`
+in the publish job's environment when a release needs them.
+
+**Rotating the updater key**: publish one release, signed with the
+current key, whose manifest has `next_key: { pubkey, signature }`
+(the new public key and its signature by the current key). Clients
+that see it trust the new key from then on; switch the secrets to the
+new key for the following releases.
+
+## Checklist after publishing
+
+- The release has every artifact and `SHA256SUMS.txt`.
+- `updater/stable.json` (or `beta.json`) shows the new version.
+- An installed previous version offers the update (Settings → Updates →
+  Check now) and installs it.

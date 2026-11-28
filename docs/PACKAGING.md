@@ -1,69 +1,86 @@
-# Packaging
+# Packaging NodeTalk
 
-> **Legacy Qt 0.1.x.** The Qt sources now live in `legacy/qt/`; run the
-> commands below from that directory. The NodeTalk 1.0 (Tauri) version
-> of this document arrives with T-1206 (see [TASKS.md](../TASKS.md)).
+How the installers and packages of NodeTalk 1.0 are produced (PRD §10,
+T-1201, T-1204). Release CI does all of this on a tag
+([RELEASE.md](RELEASE.md)); the commands below reproduce it locally.
 
-The repo ships ready-to-use packaging configuration for all three
-target operating systems. CI consumes them automatically on tag push;
-they can also be invoked manually.
+## Artifacts
 
-## Linux
+| OS | Artifact | Updates |
+| --- | --- | --- |
+| Windows x64, arm64 | `NodeTalk_<v>_<arch>-setup.exe` (NSIS, current user or all users) | in place |
+| Windows x64, arm64 | `NodeTalk_<v>_<arch>_en-US.msi` (stable versions only: WiX takes no `-alpha`) | in place |
+| Windows x64, arm64 | `NodeTalk_<v>_<arch>_portable.zip` (needs the WebView2 runtime) | download link |
+| macOS 11+ | `NodeTalk_<v>_universal.dmg`, `NodeTalk_<v>_universal.app.tar.gz` (updater) | in place |
+| Linux x86_64, aarch64 | `NodeTalk_<v>_<arch>.AppImage` | in place |
+| Linux x86_64, aarch64 | `NodeTalk_<v>_<arch>.deb`, `NodeTalk_<v>_<arch>.rpm` | package manager |
+| Android 8+ | `NodeTalk_<v>_universal.apk`, `NodeTalk_<v>_<abi>.apk`, `NodeTalk_<v>.aab` | in-app installer |
+| all | `NodeTalk_<v>_<kind>.ntupdate` (offline update package), `SHA256SUMS.txt` | — |
 
-### Native tar.gz / .deb (CPack)
+Updater artifacts carry a `.sig` file (minisign, the release key).
 
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-cd build && cpack -G "TGZ;DEB"
-```
+## Desktop
 
-Outputs a CPack install-tree `.tar.gz` and a native `.deb` in `build/`.
-The release workflow uploads the `.deb`; the uploaded Linux runtime
-`.tar.gz` is built from the linuxdeploy AppDir instead, so it contains
-the deployed Qt/runtime dependencies.
+Bundle settings live in `src-tauri/tauri.conf.json` (`bundle`):
 
-### AppImage
-
-Requires `linuxdeploy` and `linuxdeploy-plugin-qt` on `PATH`.
-
-```bash
-VERSION=1.0.0 bash packaging/linux/AppImage.sh
-```
-
-Produces `NodeTalk-<version>-x86_64.AppImage` in the repo root and a
-dependency-bundled AppDir under `build/AppDir`.
-
-## Windows
-
-```cmd
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release
-cmake --install build --prefix build\install --config Release
-windeployqt --release --no-translations --compiler-runtime build\install\bin\NodeTalk.exe
-```
-
-The deployed folder contains the executable, Qt DLLs/plugins and the
-compiler runtime. Then either:
-
-* Zip `build\install\bin\` for a portable distribution, or
-* Build the installer via [Inno Setup](https://jrsoftware.org/isinfo.php):
-
-  ```cmd
-  ISCC /DAppVersion=1.0.0 /DSourceDir=build\install\bin packaging\windows\nodetalk.iss
-  ```
-
-## macOS
+- **Windows**: NSIS with a language selector (English, Russian) and the
+  firewall hooks in `src-tauri/windows/hooks.nsh` (UDP 45821–45822 and
+  the program, private and domain networks; added for all-users
+  installs, removed on uninstall); MSI via WiX; WebView2 bootstrapper
+  downloaded on demand. The portable zip holds `nodetalk.exe` and a
+  `NodeTalk.portable` marker, so the app offers a download link instead
+  of an in-place update.
+- **macOS**: `.app` and DMG, minimum macOS 11. Builds are not signed or
+  notarized with an Apple certificate: Gatekeeper asks once (right-click
+  → Open).
+- **Linux**: AppImage, deb (`libwebkit2gtk-4.1-0`, `libgtk-3-0`) and rpm
+  (`webkit2gtk4.1`, `gtk3`). The tray needs `libayatana-appindicator3`.
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-macdeployqt build/NodeTalk.app -dmg
+# Linux build dependencies (Ubuntu 22.04+)
+sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm
+pnpm tauri build --bundles appimage,deb,rpm
+# Windows: pnpm tauri build --bundles nsis,msi
+# macOS:   rustup target add aarch64-apple-darwin x86_64-apple-darwin
+#          pnpm tauri build --bundles app,dmg --target universal-apple-darwin
 ```
 
-Yields `build/NodeTalk.dmg` and a self-contained `.app` bundle with Qt
-frameworks/plugins copied by `macdeployqt` (zip it with `ditto` for a
-notarization-friendly archive).
+Updater signatures need the release key in `TAURI_SIGNING_PRIVATE_KEY`
+(and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) and
+`--config '{"bundle":{"createUpdaterArtifacts":true}}'`. Local builds
+without it produce unsigned packages, which is fine for testing.
 
-For App Store / notarization steps see Apple's documentation; this
-project does not embed signing identities.
+## Android
+
+```bash
+pnpm tauri android build --apk --aab           # universal APK + AAB
+pnpm tauri android build --apk --split-per-abi # one APK per ABI
+```
+
+Release builds are signed when a keystore is configured, through
+environment variables (CI) or an untracked
+`src-tauri/gen/android/app/keystore.properties`:
+
+| Variable | `keystore.properties` |
+| --- | --- |
+| `NODETALK_KEYSTORE_FILE` | `storeFile` |
+| `NODETALK_KEYSTORE_PASSWORD` | `storePassword` |
+| `NODETALK_KEY_ALIAS` | `keyAlias` |
+| `NODETALK_KEY_PASSWORD` | `keyPassword` |
+
+Without one the release APK is unsigned. Installed apps only update
+from APKs signed with the same certificate: keep the keystore backed up.
+
+`versionCode` comes from the version (`scripts/set-version.mjs`):
+`((major·100 + minor)·100 + patch)·100 + stage`, where `-alpha.N` = N,
+`-beta.N` = 30 + N, `-rc.N` = 60 + N and a release = 99, so every
+pre-release installs over the previous one.
+
+## Offline update packages
+
+`scripts/update-manifest.mjs` writes, next to the update manifests, one
+staging folder per device kind (`linux-x86_64`, `linux-aarch64`,
+`macos-universal`, `windows-x86_64`, `windows-aarch64`, `android`); CI
+zips each into `NodeTalk_<v>_<kind>.ntupdate`: `manifest.json` (the
+manifest with URLs naming files in the zip) and the signed artifacts.
+"Install update from file…" checks them like a download.

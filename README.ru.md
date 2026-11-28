@@ -2,56 +2,68 @@
 
 [![CI](https://github.com/hightemp/node-talk/actions/workflows/ci.yml/badge.svg)](https://github.com/hightemp/node-talk/actions/workflows/ci.yml)
 [![Release](https://github.com/hightemp/node-talk/actions/workflows/release.yml/badge.svg)](https://github.com/hightemp/node-talk/actions/workflows/release.yml)
-[![Latest release](https://img.shields.io/github/v/release/hightemp/node-talk?sort=semver)](https://github.com/hightemp/node-talk/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/hightemp/node-talk?sort=semver&include_prereleases)](https://github.com/hightemp/node-talk/releases)
 [![Downloads](https://img.shields.io/github/downloads/hightemp/node-talk/total?label=downloads)](https://github.com/hightemp/node-talk/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 [English](README.md) | **Русский**
 
-Бессерверный кроссплатформенный P2P-мессенджер для локальной сети.
+Мессенджер для локальной сети без сервера: собеседники находят друг
+друга сами, переписываются и обмениваются файлами со сквозным
+шифрованием — без аккаунтов, серверов и выхода в интернет.
 
-> **NodeTalk 1.0 переписывается** на Rust + Tauri 2 + Svelte 5 с
-> поддержкой Android, темами, кастомным заголовком окна, шифрованным
-> протоколом v2 и обратной совместимостью с 0.1.x. Подробности —
-> [PRD.ru.md](PRD.ru.md), [TASKS.ru.md](TASKS.ru.md),
-> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Ниже описан текущий
-> Qt-релиз (0.1.x).
+* **Без сервера.** Собеседники находят друг друга через UDP broadcast и
+  multicast на всех сетевых интерфейсах; остальных можно добавить по IP.
+* **Шифрование** (протокол v2, Noise XX): личность — это ключ, код
+  безопасности позволяет её сверить, а собеседник, который внезапно
+  вернулся без шифрования, отклоняется.
+* **Чат**: отметки о доставке и прочтении, «печатает…», ответы,
+  редактирование, удаление, реакции, Markdown с подсветкой кода, поиск,
+  очередь для собеседников не в сети.
+* **Файлы**: перетаскивание, вставка, докачка с проверкой целостности,
+  превью картинок, параллельные передачи.
+* **Компьютер и Android**: одно приложение для Windows, macOS, Linux и
+  Android 8+, темы (светлая, тёмная, сепия…), свой заголовок окна, трей,
+  автозапуск, уведомления с ответом прямо из шторки на Android,
+  «Поделиться в NodeTalk».
+* **Обновления**: подписанные, по каналам (стабильный/бета), на месте,
+  где позволяет пакет, или из офлайн-файла `.ntupdate`.
+* **Совместим с 0.1.x**: общается с собеседниками на NodeTalk 0.1.x и
+  при первом запуске переносит историю и собеседников из 0.1.x.
+* Английский и русский, переключение на лету.
 
-* Без центрального сервера. Пиры находят друг друга через UDP broadcast
-  и multicast в локальной подсети (рассылка по всем активным
-  неloopback IPv4-интерфейсам — работает, даже когда маршрут по
-  умолчанию занят VPN).
-* Прямой TCP-транспорт в LAN — никогда не идёт через `HTTP_PROXY` /
-  `HTTPS_PROXY`, даже если они заданы.
-* Личные чаты с отметками доставки и прочтения и индикатором набора.
-* Передача файлов с докачкой и проверкой SHA-256.
-* Постоянная идентичность пира (UUID + отпечаток), не зависящая от IP.
-* Явное подтверждение доверия, блокировка пиров, ручное добавление по IP.
-* История, настройки, передачи и журнал событий в SQLite.
-* Интеграция с системным треем, уведомления, защита от повторного
-  запуска.
-* Интерфейс на английском и русском с **переключением языка на лету**.
-* Однооконный интерфейс на Qt Widgets, пузыри сообщений читаются и в
-  светлой, и в тёмной теме системы.
+![NodeTalk, светлая тема](screenshots/1.0-chat-light.png)
 
-![](screenshots/2026-04-18_21-36.png)
+![NodeTalk, тёмная тема](screenshots/1.0-chat-dark.png)
 
-![](screenshots/2026-04-18_21-37.png)
+<img src="screenshots/1.0-mobile.png" alt="NodeTalk на телефоне" width="300">
 
-## Быстрый старт
+## Установка
 
-```bash
-git clone https://github.com/hightemp/node-talk.git
-cd node-talk/legacy/qt
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-./build/NodeTalk
-```
+Сборки — на [странице релизов](https://github.com/hightemp/node-talk/releases);
+сверяйте их с `SHA256SUMS.txt`.
 
-Нужны **Qt 6.4+** и компилятор C++17. Подробные инструкции для каждой
-ОС — в [docs/BUILD.md](docs/BUILD.md) (на английском).
+| Платформа | Файл | Примечания |
+| --- | --- | --- |
+| Windows 10 1809+ (x64, arm64) | `NodeTalk_<v>_x64-setup.exe` | Ставится для вас или для всех; установка для всех добавляет и правила брандмауэра. `.msi` — для стабильных версий; `_portable.zip` не требует установки (нужен WebView2). |
+| macOS 11+ (Apple silicon и Intel) | `NodeTalk_<v>_universal.dmg` | Пока без нотаризации: в первый раз — правый клик по NodeTalk → «Открыть». |
+| Linux (x86_64, aarch64) | `.AppImage`, `.deb`, `.rpm` | AppImage обновляется сам; deb/rpm — через менеджер пакетов. Нужен WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+, Fedora 38+). |
+| Android 8+ | `NodeTalk_<v>_universal.apk` | Разрешите установку из браузера или файлового менеджера. Обновления ставятся из самого приложения. |
 
-### Разработка 1.0 (Tauri, в работе)
+Все устройства должны быть в одной сети (или доступны по IP). На Windows
+разрешите NodeTalk в частных сетях, если система спросит.
+
+### Переход с NodeTalk 0.1.x
+
+Установите 1.0 рядом с 0.1.x. При первом запуске NodeTalk 1.0 найдёт
+базу 0.1.x и предложит перенести личность, собеседников и историю (это
+можно сделать и позже: «Настройки → Данные → Импорт из NodeTalk 0.1.x»).
+После этого не запускайте 0.1.x на этом устройстве: два приложения с
+одной личностью сбивают собеседников с толку. 1.0 продолжает общаться с
+теми, кто остался на 0.1.x, без шифрования, пока вы не выключите
+совместимость.
+
+## Разработка
 
 Нужны Rust (см. `rust-toolchain.toml`), Node 24 (`.nvmrc`, подхватывается
 через nvm, если он установлен) и pnpm (`corepack enable pnpm`). Основные
@@ -85,17 +97,18 @@ make android-smoke  # установка на ANDROID_SERIAL, переписка
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Целевая архитектура 1.0 |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | Сетевой протокол |
 | [docs/BUILD.md](docs/BUILD.md) | Сборка на каждой ОС |
-| [docs/PACKAGING.md](docs/PACKAGING.md) | Сборка установщиков |
-| [docs/RELEASE.md](docs/RELEASE.md) | Теги и публикация релизов |
+| [docs/PACKAGING.ru.md](docs/PACKAGING.ru.md) | Установщики и пакеты |
+| [docs/RELEASE.ru.md](docs/RELEASE.ru.md) | Релизы, ключи подписи, манифесты обновлений |
+| [CHANGELOG.md](CHANGELOG.md) | Изменения по версиям |
 | [docs/TESTING.md](docs/TESTING.md) | Стратегия тестирования |
 
 ## Релизы
 
-Готовые сборки — на
-[странице релизов](https://github.com/hightemp/node-talk/releases):
-Linux (`.AppImage`, `.tar.gz`, `.deb`), Windows (portable `.zip` и
-установщик), macOS (`.app` в zip и `.dmg`). К каждому релизу
-прикладываются `RELEASE-MANIFEST.md` и `SHA256SUMS.txt`.
+Тег `v1.2.3` (или `v1.2.3-beta.1`) собирает все пакеты, подписывает
+артефакты обновлятора и APK и публикует их вместе с `SHA256SUMS.txt`,
+манифестами обновлений и офлайн-пакетами
+([docs/RELEASE.ru.md](docs/RELEASE.ru.md)). Исходники Qt 0.1.x остаются
+в `legacy/qt` как эталон протокола v1.
 
 ## Лицензия
 

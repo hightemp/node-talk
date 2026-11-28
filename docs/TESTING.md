@@ -27,6 +27,10 @@ Where tests live:
 | UI logic | `ui/src/**/*.spec.ts` | Vitest (node) |
 | UI components | `ui/src/**/*.svelte.spec.ts` | Vitest browser mode (Chromium) |
 | Repo scripts | `scripts/tests/*.test.mjs` | `node --test` |
+| Update service | `crates/nodetalk-core/tests/update.rs` (minisign fixtures from the Tauri signer, local HTTP server) | `cargo test` |
+| Android (Kotlin) | `src-tauri/gen/android/app/src/test` | `make android-unit` |
+| Android smoke | `scripts/android-smoke.sh` on an emulator/device with a `nodetalk-cli` peer | `make android-smoke`, CI job "Android smoke" |
+| NSIS hooks | `scripts/tests/nsis-hooks-check.nsi` | `makensis` (CI) |
 
 Interop with NodeTalk 0.1.x runs the real Qt networking stack through a
 headless peer (`legacy/qt/tools/qt_peer.cpp`):

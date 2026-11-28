@@ -1,14 +1,49 @@
 # Changelog
 
-All notable changes to NodeTalk will be documented in this file.
+All notable changes to NodeTalk are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [1.0.0-alpha.1] - 2026-11-28
+
+The first preview of NodeTalk 1.0, rewritten on Rust, Tauri 2 and
+Svelte 5. A test version: please report problems on GitHub.
+
 ### Added
-- Initial scaffolding: PRD, TASKS, CMake build system, core modules,
-  SQLite storage, LAN discovery (UDP broadcast + multicast), 1-to-1 chat,
-  chunked resumable file transfer, system tray, English & Russian
-  translations with runtime switching, GitHub Actions CI and Release
-  workflows, packaging for Linux/Windows/macOS.
+- Windows, macOS, Linux and **Android 8+** from one code base.
+- **Encrypted protocol v2** (Noise XX): keys as identities, safety codes,
+  protection against unencrypted downgrades; still talks protocol v1 to
+  NodeTalk 0.1.x.
+- Chat: replies, edits, deletes for everyone, reactions, Markdown with
+  code highlighting, search in a chat and across chats, offline queue,
+  drafts, multi-select copy.
+- Files: drag and drop, paste, parallel resumable transfers with
+  integrity checks, image previews and viewer, "Save as".
+- Themes (light, dark, sepia and more, accent colors, density, scale),
+  a custom titlebar, a responsive layout from phone to wide screens,
+  command palette and keyboard shortcuts.
+- Tray, start with the OS, single instance, desktop notifications.
+- Android: background service, notifications with inline reply and "Mark
+  read", "Share to NodeTalk", files in Download/NodeTalk, mobile layout.
+- Network diagnostics, identity conflict warning, event log with export.
+- Signed updates per channel (stable, beta): in place for NSIS, MSI,
+  macOS and AppImage, through the system installer on Android, a
+  download link for deb, rpm and the portable zip; offline `.ntupdate`
+  packages.
+- English and Russian, switched at runtime; first-run wizard.
+
+### Migrating from 0.1.x
+- Install 1.0 next to 0.1.x. On first start it offers to import the 0.1.x
+  identity, peers and history (later: Settings → Data). Then stop running
+  0.1.x on that device.
+- 0.1.x has no updater: install 1.0 by hand once; later versions update
+  themselves.
+
+### Known limitations
+- macOS builds are not notarized (right-click → Open the first time).
+- The in-app Android update and offline `.ntupdate` installs are new and
+  have not been tried on every platform yet.
+- MSI installers are built for stable versions only.
