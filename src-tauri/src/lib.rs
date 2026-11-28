@@ -7,6 +7,9 @@ mod i18n;
 mod notify;
 mod platform;
 mod security;
+// The foreground service exists on Android; its texts are tested on the host.
+#[cfg_attr(desktop, allow(dead_code))]
+mod service;
 mod state;
 // Tray helpers are pure and tested on the host; mobile has no tray.
 #[cfg_attr(mobile, allow(dead_code))]
@@ -70,6 +73,7 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::device_status,
             commands::request_notifications,
             commands::request_battery_exemption,
+            commands::set_foreground_service,
             commands::legacy_status,
             commands::import_legacy,
             commands::events,
@@ -171,6 +175,8 @@ pub fn run() {
             };
             // Desktop and Android alike (channels and actions: T-1107).
             notify::spawn(app.handle().clone(), &state);
+            #[cfg(mobile)]
+            service::spawn(app.handle().clone(), &state);
             #[cfg(not(desktop))]
             let tray_available = false;
             let start_in_tray =

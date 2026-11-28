@@ -110,7 +110,7 @@
 	// Android permissions (T-1102) exist only there.
 	const rowsOf = (id: SectionId): string[] =>
 		id === 'notifications' && platform === 'android'
-			? ['device_permissions', ...ROWS_OF[id]]
+			? ['device_permissions', 'foreground_service', ...ROWS_OF[id]]
 			: ROWS_OF[id];
 	const shownSections = $derived(sections.filter((s) => rowsOf(s.id).some(show)));
 
@@ -261,6 +261,12 @@
 	const setChunk = (v: string) => save('net.chunk_size', v);
 
 	// ------------------------------------------------------ notifications
+
+	/** The service starts or stops at once, not just on the next launch. */
+	function setForegroundService(on: boolean): void {
+		store.remember('android.foreground_service', on ? '1' : '0');
+		void api.setForegroundService(on).catch(fail);
+	}
 
 	function setDnd(on: boolean): void {
 		store.remember('notifications.dnd', on ? '1' : '0');
@@ -645,6 +651,16 @@
 								<div class="row" data-row="device_permissions">
 									<h3>{t('settings.device_permissions')}</h3>
 									<DevicePermissions {api} />
+								</div>
+							{/if}
+							{#if platform === 'android' && show('foreground_service')}
+								<div class="row" data-row="foreground_service">
+									<Switch
+										label={t('settings.foreground_service')}
+										description={t('settings.foreground_service_hint')}
+										checked={store.flag('android.foreground_service')}
+										onchange={setForegroundService}
+									/>
 								</div>
 							{/if}
 							{#if show('notify_enabled')}

@@ -14,10 +14,19 @@ import android.net.wifi.WifiManager
 import android.os.PowerManager
 import android.provider.Settings
 import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+
+@InvokeArg
+class ServiceArgs {
+    var title: String = "NodeTalk"
+    var text: String = ""
+    /** Name of the notification channel in Android settings. */
+    var channel: String = "NodeTalk"
+}
 
 @TauriPlugin
 class NodeTalkPlugin(private val activity: Activity) : Plugin(activity) {
@@ -78,6 +87,24 @@ class NodeTalkPlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.reject(e2.message ?: "battery settings unavailable")
             }
         }
+    }
+
+    /** Starts the foreground service or updates its notification (T-1103). */
+    @Command
+    fun startService(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(ServiceArgs::class.java)
+            NodeTalkService.start(activity.applicationContext, args.title, args.text, args.channel)
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "service failed")
+        }
+    }
+
+    @Command
+    fun stopService(invoke: Invoke) {
+        NodeTalkService.stop(activity.applicationContext)
+        invoke.resolve()
     }
 
     override fun onDestroy() {

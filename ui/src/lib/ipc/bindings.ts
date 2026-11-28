@@ -74,6 +74,11 @@ export const commands = {
 	requestNotifications: (options?: InvokeOptions) => typedError<string, ApiError>(__TAURI_INVOKE("request_notifications", undefined, options)),
 	/**  Opens Android's "allow in background" dialog. */
 	requestBatteryExemption: (options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("request_battery_exemption", undefined, options)),
+	/**
+	 *  Turns the Android foreground service on or off (T-1103); stored as the
+	 *  `android.foreground_service` setting. No effect on desktop.
+	 */
+	setForegroundService: (on: boolean, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_foreground_service", { on }, options)),
 	/**  A NodeTalk 0.1.x database on this device and the last import (T-1002). */
 	legacyStatus: (options?: InvokeOptions) => typedError<LegacyStatus_Serialize, ApiError>(__TAURI_INVOKE("legacy_status", undefined, options)),
 	/**

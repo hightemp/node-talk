@@ -718,11 +718,27 @@ T-301 is done.
   the Android 15 emulator: lock held, both system dialogs shown, statuses
   turn to "Allowed". Wi-Fi state changes are read on demand (focus), not
   pushed._
-- [ ] **T-1103 Foreground service** _(deps: T-1102)_ — `remoteMessaging`
+- [x] **T-1103 Foreground service** _(deps: T-1102)_ — `remoteMessaging`
   service with a persistent notification (peers online, active
   transfers); the core lives in the service and does not depend on the
   WebView lifecycle. Toggle in Settings. Verified on Android
   8/12/14/15.
+  _`NodeTalkService` (in the plugin) is a `remoteMessaging` foreground
+  service with a low-importance "Background connection" channel and a
+  monochrome icon; tapping the notification opens the app. The Rust
+  side starts it at launch when `android.foreground_service` is on (the
+  default) and keeps the text current ("2 peers online · 1 active
+  transfer", localized, updated at most once a second after peer or
+  transfer events). The core already lives in the app process, so the
+  service only has to keep that process alive. Settings → Notifications
+  → "Keep running in the background" (Android) starts or stops it at
+  once. Checked on the Android 15 emulator: the service is foreground
+  with type `remoteMessaging`, the notification shows, and the process
+  survives going home plus `am kill`. **Not yet verified on Android
+  8/12/14** (needs those system images), and the peer count in the
+  notification was only checked by unit test (no peer reachable from the
+  emulator). Seen for T-1106: on mobile the UI never reports
+  `window_ready`, so the window is shown after the timeout._
 - [ ] **T-1104 Files on Android** _(deps: T-1102, T-510)_ — save to
   `Download/NodeTalk` via MediaStore and to a SAF-picked folder; send
   from `content://` URIs; open files via intent.

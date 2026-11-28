@@ -634,5 +634,15 @@
 	"device.allowed": "Разрешено",
 	"onboarding.android_title": "Оставайтесь на связи",
 	"onboarding.android_lead": "Android ограничивает приложения в фоне. Разрешите это, чтобы сообщения доходили, даже когда NodeTalk не на экране.",
-	"settings.device_permissions": "Разрешения Android"
+	"settings.device_permissions": "Разрешения Android",
+	"service.title": "NodeTalk работает",
+	"service.channel": "Фоновое соединение",
+	"service.transfers": {
+		"one": "{count} активная передача",
+		"few": "{count} активные передачи",
+		"many": "{count} активных передач",
+		"other": "{count} активной передачи"
+	},
+	"settings.foreground_service": "Работать в фоне",
+	"settings.foreground_service_hint": "Показывает постоянное уведомление, чтобы Android не останавливал NodeTalk; собеседники достучатся до вас, даже когда приложение закрыто."
 }

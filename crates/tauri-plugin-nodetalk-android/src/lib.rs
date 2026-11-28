@@ -47,6 +47,15 @@ pub struct BatteryState {
     pub ignoring_optimizations: bool,
 }
 
+/// Text of the foreground service notification (T-1103).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ServiceNotice {
+    pub title: String,
+    pub text: String,
+    /// Channel name shown in Android's notification settings.
+    pub channel: String,
+}
+
 /// Handle to the bridge, from [`NodeTalkAndroidExt::nodetalk_android`].
 pub struct NodeTalkAndroid<R: Runtime> {
     #[cfg(target_os = "android")]
@@ -79,6 +88,17 @@ impl<R: Runtime> NodeTalkAndroid<R> {
         self.call::<serde_json::Value>("requestBatteryExemption")
             .map(|_| ())
     }
+
+    /// Starts the foreground service, or updates its notification.
+    pub fn start_service(&self, notice: &ServiceNotice) -> Result<()> {
+        self.handle
+            .run_mobile_plugin::<serde_json::Value>("startService", notice)?;
+        Ok(())
+    }
+
+    pub fn stop_service(&self) -> Result<()> {
+        self.call::<serde_json::Value>("stopService").map(|_| ())
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -101,6 +121,15 @@ impl<R: Runtime> NodeTalkAndroid<R> {
     }
 
     pub fn request_battery_exemption(&self) -> Result<()> {
+        Ok(())
+    }
+
+    /// Desktop processes keep running anyway.
+    pub fn start_service(&self, _notice: &ServiceNotice) -> Result<()> {
+        Ok(())
+    }
+
+    pub fn stop_service(&self) -> Result<()> {
         Ok(())
     }
 }
@@ -161,6 +190,13 @@ mod tests {
         );
         assert!(bridge.battery_state().unwrap().ignoring_optimizations);
         assert!(bridge.request_battery_exemption().is_ok());
+        let notice = ServiceNotice {
+            title: "t".into(),
+            text: "x".into(),
+            channel: "c".into(),
+        };
+        assert!(bridge.start_service(&notice).is_ok());
+        assert!(bridge.stop_service().is_ok());
     }
 
     #[test]

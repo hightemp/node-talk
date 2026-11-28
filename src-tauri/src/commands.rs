@@ -404,6 +404,26 @@ pub async fn request_notifications(app: tauri::AppHandle<crate::AppRuntime>) -> 
         .map_err(|e| ApiError::new(ApiErrorKind::InvalidState, e))
 }
 
+/// Turns the Android foreground service on or off (T-1103); stored as the
+/// `android.foreground_service` setting. No effect on desktop.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_foreground_service(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+    on: bool,
+) -> Result<()> {
+    state
+        .node
+        .set_setting(crate::service::SETTING, if on { "1" } else { "0" })
+        .await?;
+    #[cfg(mobile)]
+    crate::service::apply(&app, &state).await;
+    #[cfg(not(mobile))]
+    let _ = app;
+    Ok(())
+}
+
 /// Opens Android's "allow in background" dialog.
 #[tauri::command]
 #[specta::specta]

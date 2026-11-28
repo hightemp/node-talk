@@ -604,5 +604,13 @@
 	"device.allowed": "Allowed",
 	"onboarding.android_title": "Stay reachable",
 	"onboarding.android_lead": "Android limits apps in the background. Allow these so messages reach you when NodeTalk is not on screen.",
-	"settings.device_permissions": "Android permissions"
+	"settings.device_permissions": "Android permissions",
+	"service.title": "NodeTalk is running",
+	"service.channel": "Background connection",
+	"service.transfers": {
+		"one": "{count} active transfer",
+		"other": "{count} active transfers"
+	},
+	"settings.foreground_service": "Keep running in the background",
+	"settings.foreground_service_hint": "Shows a permanent notification so Android does not stop NodeTalk; peers can reach you while the app is closed."
 }

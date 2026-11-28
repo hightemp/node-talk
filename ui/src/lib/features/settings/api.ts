@@ -35,6 +35,8 @@ export interface SettingsApi extends ImportApi {
 	requestNotifications(): Promise<string>;
 	/** Opens the system "allow in background" dialog. */
 	requestBatteryExemption(): Promise<void>;
+	/** Android foreground service on/off (T-1103); stores the setting. */
+	setForegroundService(on: boolean): Promise<void>;
 }
 
 const ok = async (p: Promise<unknown>) => {
@@ -55,6 +57,7 @@ export const tauriSettingsApi: SettingsApi = {
 	deviceStatus: () => call(commands.deviceStatus()),
 	requestNotifications: () => call(commands.requestNotifications()),
 	requestBatteryExemption: () => ok(call(commands.requestBatteryExemption())),
+	setForegroundService: (on) => ok(call(commands.setForegroundService(on))),
 	legacyStatus: () => call(commands.legacyStatus()),
 	importLegacy: (path, adopt) => call(commands.importLegacy(path, adopt))
 };
@@ -141,6 +144,11 @@ export function createMockSettingsApi(
 		requestBatteryExemption: () => {
 			record('requestBatteryExemption', []);
 			device.battery_exempt = true;
+			return Promise.resolve();
+		},
+		setForegroundService: (on) => {
+			record('setForegroundService', [on]);
+			values.set('android.foreground_service', on ? '1' : '0');
 			return Promise.resolve();
 		},
 		legacyStatus: () => legacy.legacyStatus(),

@@ -79,6 +79,12 @@ export const ROWS: RowDef[] = [
 		'background',
 		'android'
 	]),
+	row('notifications', 'foreground_service', 'settings.foreground_service', [
+		'background',
+		'service',
+		'android',
+		'keep alive'
+	]),
 	row('notifications', 'notify_enabled', 'settings.notify_enabled', ['alert']),
 	row('notifications', 'notify_preview', 'settings.notify_preview', ['privacy', 'text']),
 	row('notifications', 'dnd', 'settings.dnd', ['do not disturb', 'quiet', 'mute']),

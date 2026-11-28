@@ -31,7 +31,8 @@ export const DEFAULTS = {
 	'ui.titlebar': 'auto',
 	'trust.v1_upgrade': 'auto',
 	'compat.reject_downgrade': '1',
-	'compat.v1_enabled': '1'
+	'compat.v1_enabled': '1',
+	'android.foreground_service': '1'
 } as const;
 
 export type SettingKey = keyof typeof DEFAULTS;

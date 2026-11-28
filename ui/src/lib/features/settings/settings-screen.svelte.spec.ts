@@ -222,5 +222,10 @@ describe('SettingsScreen', () => {
 			.toBeVisible();
 		await page.getByRole('button', { name: 'Allow' }).first().click();
 		await vi.waitFor(() => expect(api.calls.requestNotifications).toHaveLength(1));
+		// T-1103: the foreground service is on by default and can be stopped.
+		const service = page.getByRole('switch', { name: 'Keep running in the background' });
+		await expect.element(service).toBeChecked();
+		await service.click();
+		expect(api.calls.setForegroundService).toEqual([[false]]);
 	});
 });
