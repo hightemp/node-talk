@@ -46,7 +46,15 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "nsis",
+      "msi",
+      "app",
+      "dmg",
+      "appimage",
+      "deb",
+      "rpm"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -60,7 +68,50 @@
     },
     "category": "SocialNetworking",
     "shortDescription": "Peer-to-peer LAN messenger",
-    "copyright": "MIT License"
+    "copyright": "MIT License",
+    "publisher": "NodeTalk",
+    "homepage": "https://github.com/hightemp/node-talk",
+    "longDescription": "NodeTalk is a serverless peer-to-peer messenger for local networks: peers find each other automatically, chat and send files end-to-end encrypted, with no accounts and no internet connection.",
+    "licenseFile": "../LICENSE",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "both",
+        "displayLanguageSelector": true,
+        "languages": [
+          "English",
+          "Russian"
+        ]
+      },
+      "wix": {
+        "language": [
+          "en-US"
+        ]
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0"
+        ],
+        "section": "net"
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3"
+        ]
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
   },
   "mainBinaryName": "nodetalk"
 }
