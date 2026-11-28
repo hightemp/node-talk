@@ -165,7 +165,9 @@ jobs:
           done
           if [ "$RUNNER_OS" = Windows ]; then
             # Portable build: the bare executable (needs the WebView2 runtime).
-            7z a "out/NodeTalk_${VERSION}_${{ matrix.arch }}_portable.zip" "./$root/nodetalk.exe" >/dev/null
+            # The marker tells the app to offer a download link, not an install.
+            : > "$root/NodeTalk.portable"
+            7z a "out/NodeTalk_${VERSION}_${{ matrix.arch }}_portable.zip" "./$root/nodetalk.exe" "./$root/NodeTalk.portable" >/dev/null
           fi
           # rpm names its files NodeTalk-<v>-1.<arch>.rpm; keep PRD style.
           for f in out/NodeTalk-*.rpm; do

@@ -22,6 +22,8 @@ pub enum StoreError {
     Closed,
     #[error("not found: {0}")]
     NotFound(String),
+    #[error("file error: {0}")]
+    Io(String),
 }
 
 /// What [`open_and_migrate`] did.

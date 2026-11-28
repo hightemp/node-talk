@@ -135,6 +135,14 @@ export const commands = {
 	/**  "Check now": the offer, if any (also sent as an `update_available` event). */
 	checkUpdates: (options?: InvokeOptions) => typedError<UpdateOffer_Serialize | null, ApiError>(__TAURI_INVOKE("check_updates", undefined, options)),
 	skipUpdate: (version: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("skip_update", { version }, options)),
+	updateInstallInfo: (options?: InvokeOptions) => __TAURI_INVOKE<InstallInfo>("update_install_info", undefined, options),
+	/**
+	 *  Installs the offered update now (FR-UP8: never during transfers), or
+	 *  on quit when `on_quit` is set.
+	 */
+	installUpdate: (onQuit: boolean, options?: InvokeOptions) => typedError<InstallOutcome_Serialize, ApiError>(__TAURI_INVOKE("install_update", { onQuit }, options)),
+	/**  The version this start updated from, once per update ("What's new"). */
+	updatedFrom: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("updated_from", undefined, options),
 	/**  The chat a notification tap asked for, once (UI start-up). */
 	takeOpenChat: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_open_chat", undefined, options),
 };
@@ -365,6 +373,50 @@ export type IncomingShare_Serialize = {
 	text: string | null,
 	/**  `content://` URIs; `local_files` turns them into files. */
 	uris: string[],
+};
+
+/**  Why an install did not start now. */
+export type InstallBlock = 
+/**  Files are being sent or received (FR-UP8): try later or on quit. */
+"transfers_active";
+
+/**  How this installation updates (T-1207): in place, by link, or Android. */
+export type InstallInfo = {
+	kind: InstallKind,
+	/**  For `link`: where to download by hand. */
+	download_page: string,
+};
+
+/**  How this installation takes an update. */
+export type InstallKind = 
+/**  Download, verify and install in place, then restart. */
+"self_update" | 
+/**  The package manager or the user installs it: show a link. */
+"link" | 
+/**  Android: the system installer, through our plugin (T-1208). */
+"android";
+
+/**  What `install_update` did. */
+export type InstallOutcome = InstallOutcome_Serialize | InstallOutcome_Deserialize;
+
+/**  What `install_update` did. */
+export type InstallOutcome_Deserialize = {
+	/**  The update is being installed; the app restarts. */
+	started: boolean,
+	/**  Not now, and why (transfers running). */
+	blocked?: InstallBlock | null,
+	/**  It will install when the app quits. */
+	on_quit: boolean,
+};
+
+/**  What `install_update` did. */
+export type InstallOutcome_Serialize = {
+	/**  The update is being installed; the app restarts. */
+	started: boolean,
+	/**  Not now, and why (transfers running). */
+	blocked: InstallBlock | null,
+	/**  It will install when the app quits. */
+	on_quit: boolean,
 };
 
 /**  A 0.1.x database found on disk. */

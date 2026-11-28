@@ -114,5 +114,16 @@
       }
     }
   },
-  "mainBinaryName": "nodetalk"
+  "mainBinaryName": "nodetalk",
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU1REQ2REM2NkM4RkEzN0QKUldSOW80OXN4bTNkNWV6ZGpBbElIdHdFQytZU2N4SXJLSjI5bFEyWXZ6VG43RjdQWXhISXRWMkMK",
+      "endpoints": [
+        "https://github.com/hightemp/node-talk/releases/download/updater/stable.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
 }

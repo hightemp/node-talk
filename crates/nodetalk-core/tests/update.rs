@@ -436,3 +436,45 @@ async fn the_api_checks_skips_rotates_and_verifies_downloads() {
     assert!(none.check_updates().await.is_err());
     none.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_new_version_backs_the_database_up_first() {
+    use nodetalk_core::CorePaths;
+    use nodetalk_core::api::{NodeTalk, NodeTalkConfig};
+    let dir = support::TempDir::new("nt-update-backup");
+    let config = || NodeTalkConfig {
+        listen: Some("127.0.0.1:0".parse().unwrap()),
+        lan_discovery: false,
+        ..NodeTalkConfig::new(CorePaths::new(dir.path().join("d"), dir.path().join("dl")))
+    };
+    let node = NodeTalk::start(config()).await.unwrap();
+    assert_eq!(
+        node.note_app_version("1.0.0").await.unwrap(),
+        None,
+        "first install"
+    );
+    assert_eq!(
+        node.note_app_version("1.0.0").await.unwrap(),
+        None,
+        "same version"
+    );
+    let backups = dir.path().join("d/backups");
+    assert!(!backups.exists());
+    assert_eq!(
+        node.note_app_version("1.1.0").await.unwrap().as_deref(),
+        Some("1.0.0")
+    );
+    assert!(backups.join("nodetalk-1.0.0.sqlite").is_file());
+    for v in ["1.2.0", "1.3.0", "1.4.0"] {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        node.note_app_version(v).await.unwrap();
+    }
+    let kept: Vec<_> = std::fs::read_dir(&backups).unwrap().collect();
+    assert_eq!(kept.len(), 3, "the newest three backups stay");
+    assert!(!backups.join("nodetalk-1.0.0.sqlite").exists());
+    assert!(
+        node.set_setting("app.version", "0.0.1").await.is_err(),
+        "not settable"
+    );
+    node.shutdown().await;
+}

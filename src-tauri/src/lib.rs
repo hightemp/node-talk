@@ -14,6 +14,7 @@ mod security;
 mod service;
 mod share;
 mod state;
+mod updates;
 // Tray helpers are pure and tested on the host; mobile has no tray.
 #[cfg_attr(mobile, allow(dead_code))]
 mod tray;
@@ -99,6 +100,9 @@ pub fn specta_builder() -> tauri_specta::Builder<AppRuntime> {
             commands::update_status,
             commands::check_updates,
             commands::skip_update,
+            commands::update_install_info,
+            commands::install_update,
+            commands::updated_from,
             notify::take_open_chat,
         ])
         .events(collect_events![
@@ -149,6 +153,7 @@ pub fn run() {
                 )
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
@@ -211,6 +216,17 @@ pub fn run() {
                     main.on_window_event(move |event| on_main_window_event(&handle, event));
                 }
             }
+            // FR-UP8 backup and FR-UP10 "What's new": a new version?
+            match tauri::async_runtime::block_on(
+                state.node.note_app_version(env!("CARGO_PKG_VERSION")),
+            ) {
+                Ok(previous) => app.manage(crate::updates::UpdatedFrom(previous)),
+                Err(e) => {
+                    tracing::warn!(error = %e, "app version not recorded");
+                    app.manage(crate::updates::UpdatedFrom(None))
+                }
+            };
+            app.manage(crate::updates::PendingInstall::default());
             app.manage(state);
             app.manage(LogGuard(guard));
             Ok(())
@@ -221,6 +237,21 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event
                 && let Some(state) = app.try_state::<AppState>()
             {
+                // "Install on quit" (FR-UP8): the installer replaces this
+                // process; it says bye first.
+                #[cfg(desktop)]
+                if app
+                    .try_state::<updates::PendingInstall>()
+                    .is_some_and(|p| p.0.load(std::sync::atomic::Ordering::SeqCst))
+                {
+                    if let Err(e) = tauri::async_runtime::block_on(updates::download_and_install(
+                        app,
+                        &state.node,
+                    )) {
+                        tracing::warn!(error = %e, "update on quit failed");
+                    }
+                    return;
+                }
                 tauri::async_runtime::block_on(state.node.shutdown());
             }
         });

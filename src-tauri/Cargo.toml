@@ -43,6 +43,8 @@ sys-locale = "0.3"
 tauri-plugin-single-instance = "2.5"
 tauri-plugin-window-state = "2.5"
 tauri-plugin-autostart = "2.7"
+# Self-update for NSIS/MSI/.app/AppImage (T-1207); Android installs via our plugin.
+tauri-plugin-updater = "2"
 
 [dev-dependencies]
 tauri = { version = "2.12.7", features = ["test"] }

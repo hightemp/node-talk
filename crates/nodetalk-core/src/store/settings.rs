@@ -129,6 +129,8 @@ keys! {
     UPDATE_LAST_CHECK: u64 = "update.last_check", 0;
     /// JSON list of successor signing keys accepted by rotation (FR-UP3).
     UPDATE_KEYS: String = "update.keys", String::new();
+    /// The app version that last ran (FR-UP8 backup, FR-UP10 "What's new").
+    APP_VERSION: String = "app.version", String::new();
 }
 
 fn default_display_name() -> String {

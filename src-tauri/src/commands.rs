@@ -526,6 +526,92 @@ pub async fn skip_update(state: State<'_, AppState>, version: String) -> Result<
     state.node.skip_update(&version).await
 }
 
+/// The version this start updated from, once per update ("What's new").
+#[tauri::command]
+#[specta::specta]
+pub fn updated_from(app: tauri::AppHandle<crate::AppRuntime>) -> Option<String> {
+    use tauri::Manager;
+    app.try_state::<crate::updates::UpdatedFrom>()?.0.clone()
+}
+
+/// How this installation updates (T-1207): in place, by link, or Android.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+pub struct InstallInfo {
+    pub kind: crate::updates::InstallKind,
+    /// For `link`: where to download by hand.
+    pub download_page: String,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn update_install_info() -> InstallInfo {
+    InstallInfo {
+        kind: crate::updates::current_kind(),
+        download_page: crate::updates::DOWNLOAD_PAGE.to_owned(),
+    }
+}
+
+/// What `install_update` did.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+pub struct InstallOutcome {
+    /// The update is being installed; the app restarts.
+    pub started: bool,
+    /// Not now, and why (transfers running).
+    pub blocked: Option<crate::updates::InstallBlock>,
+    /// It will install when the app quits.
+    pub on_quit: bool,
+}
+
+/// Installs the offered update now (FR-UP8: never during transfers), or
+/// on quit when `on_quit` is set.
+#[tauri::command]
+#[specta::specta]
+pub async fn install_update(
+    app: tauri::AppHandle<crate::AppRuntime>,
+    state: State<'_, AppState>,
+    on_quit: bool,
+) -> Result<InstallOutcome> {
+    use tauri::Manager;
+    if on_quit {
+        if let Some(p) = app.try_state::<crate::updates::PendingInstall>() {
+            p.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        return Ok(InstallOutcome {
+            started: false,
+            blocked: None,
+            on_quit: true,
+        });
+    }
+    let active = state.node.active_transfers().await?.len();
+    if let Some(block) = crate::updates::blocked(active) {
+        return Ok(InstallOutcome {
+            started: false,
+            blocked: Some(block),
+            on_quit: false,
+        });
+    }
+    #[cfg(all(desktop, not(test)))]
+    {
+        let started = crate::updates::download_and_install(&app, &state.node).await?;
+        if started {
+            app.restart();
+        }
+        Ok(InstallOutcome {
+            started,
+            blocked: None,
+            on_quit: false,
+        })
+    }
+    #[cfg(any(mobile, test))]
+    {
+        let _ = app;
+        Err(ApiError::new(
+            ApiErrorKind::InvalidState,
+            "installs in place on desktop only",
+        ))
+    }
+}
+
 /// Copies a finished file to a path picked in the native save dialog.
 #[tauri::command]
 #[specta::specta]

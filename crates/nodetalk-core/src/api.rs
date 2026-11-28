@@ -256,13 +256,14 @@ fn platform_name() -> &'static str {
 /// Largest clipboard paste accepted by [`NodeTalk::stage_file`] (32 MiB).
 pub const MAX_STAGED_BYTES: usize = 32 * 1024 * 1024;
 
-const PROTECTED_SETTINGS: [&str; 5] = [
+const PROTECTED_SETTINGS: [&str; 6] = [
     settings::PEER_ID.name,
     settings::FINGERPRINT.name,
     settings::IMPORT_LAST.name,
     // Trust in signing keys comes from signatures only.
     settings::UPDATE_KEYS.name,
     settings::UPDATE_LAST_CHECK.name,
+    settings::APP_VERSION.name,
 ];
 
 /// A running NodeTalk node.
@@ -1206,6 +1207,34 @@ impl NodeTalk {
         Ok(())
     }
 
+    /// Records the running app version. When it changed since the last
+    /// start, backs the database up first (FR-UP8: `backups/` next to it,
+    /// newest three kept) and returns the previous version ("What's new").
+    pub async fn note_app_version(&self, version: &str) -> Result<Option<String>, ApiError> {
+        let version = version.to_owned();
+        let backups = self.core.paths().data_dir().join("backups");
+        self.store
+            .call(move |c| {
+                let previous = settings::get(c, &settings::APP_VERSION)?;
+                if previous == version {
+                    return Ok(None);
+                }
+                if !previous.is_empty() {
+                    backup_database(c, &backups, &previous)?;
+                }
+                settings::set(c, &settings::APP_VERSION, &version)?;
+                Ok::<_, crate::store::StoreError>(Some(previous).filter(|p| !p.is_empty()))
+            })
+            .await
+            .map_err(ApiError::from)
+    }
+
+    /// Trusted update signing keys, the compiled-in one first and the newest
+    /// accepted successor last (installers verify with the newest).
+    pub async fn update_signing_keys(&self) -> Result<Vec<String>, ApiError> {
+        Ok(self.update_ctx()?.keys().await?.keys().to_vec())
+    }
+
     /// The manifest behind the current offer (for installers, T-1207/8).
     pub fn update_manifest(&self) -> Option<crate::update::Manifest> {
         self.updater
@@ -1320,6 +1349,44 @@ impl UpdateCtx {
         }
         Ok(offer)
     }
+}
+
+/// Keeps this many database backups.
+const BACKUPS_KEPT: usize = 3;
+
+/// `VACUUM INTO backups/nodetalk-<version>.sqlite`, then prunes old ones.
+fn backup_database(
+    conn: &rusqlite::Connection,
+    dir: &Path,
+    version: &str,
+) -> Result<(), crate::store::StoreError> {
+    let io = |e: std::io::Error| crate::store::StoreError::Io(e.to_string());
+    std::fs::create_dir_all(dir).map_err(io)?;
+    let safe: String = version
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let target = dir.join(format!("nodetalk-{safe}.sqlite"));
+    let _ = std::fs::remove_file(&target);
+    conn.execute("VACUUM INTO ?1", [target.to_string_lossy()])?;
+    let mut all: Vec<_> = std::fs::read_dir(dir)
+        .map_err(io)?
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().starts_with("nodetalk-"))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    all.sort_by_key(|e| std::cmp::Reverse(e.0));
+    for (_, old) in all.into_iter().skip(BACKUPS_KEPT) {
+        let _ = std::fs::remove_file(old);
+    }
+    tracing::info!(path = %target.display(), "database backed up before a new version");
+    Ok(())
 }
 
 fn now_unix() -> u64 {
