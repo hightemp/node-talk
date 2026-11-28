@@ -170,8 +170,12 @@ async fn accept_into_a_chosen_folder_and_reject() {
         vec![TransferState::Cancelled, TransferState::Done],
         "newest first"
     );
-    // Outgoing files are "finished" from the start: they are the source.
-    assert_eq!(a.transfers.finished_file(&sent.id).await.unwrap(), src);
+    // Outgoing files are "finished" from the start: they are the source
+    // (canonical: on macOS the temp dir /var is a link to /private/var).
+    assert_eq!(
+        a.transfers.finished_file(&sent.id).await.unwrap(),
+        std::fs::canonicalize(&src).unwrap()
+    );
 }
 
 #[tokio::test]
