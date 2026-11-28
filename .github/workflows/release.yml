@@ -268,13 +268,14 @@ jobs:
         with:
           name: notes
       - name: Download the release assets
-        run: gh release download "$TAG" --dir assets --clobber
+        run: gh release download "$TAG" --dir release-assets --clobber
       - name: SHA-256 sums
         run: |
-          (cd assets && sha256sum $(ls | grep -v '\.sig$' | grep -v '^SHA256SUMS') > SHA256SUMS.txt)
-          gh release upload "$TAG" assets/SHA256SUMS.txt --clobber
+          # Not "assets": the repository has an assets/ folder of its own.
+          (cd release-assets && sha256sum $(ls | grep -v '\.sig$' | grep -v '^SHA256SUMS') > SHA256SUMS.txt)
+          gh release upload "$TAG" release-assets/SHA256SUMS.txt --clobber
       - name: Update manifests
-        run: node scripts/update-manifest.mjs assets "$TAG" notes.md manifests
+        run: node scripts/update-manifest.mjs release-assets "$TAG" notes.md manifests
       - name: Check them with the client parser (dry run)
         run: cargo run -q -p nodetalk-cli -- --check-manifest manifests/*.json manifests/packages/*/manifest.json
       - name: Offline update packages (.ntupdate, FR-UP9)
@@ -284,8 +285,8 @@ jobs:
             name=$(basename "$stage")
             zip -j -q "ntupdate/$name" "$stage/manifest.json" $(cat "$stage/files.txt")
           done
-          (cd ntupdate && sha256sum *.ntupdate >> ../assets/SHA256SUMS.txt)
-          gh release upload "$TAG" ntupdate/*.ntupdate assets/SHA256SUMS.txt --clobber
+          (cd ntupdate && sha256sum *.ntupdate >> ../release-assets/SHA256SUMS.txt)
+          gh release upload "$TAG" ntupdate/*.ntupdate release-assets/SHA256SUMS.txt --clobber
       - name: Publish manifests to the rolling updater release
         run: |
           gh release view updater >/dev/null 2>&1 || \
