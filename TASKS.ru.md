@@ -1100,6 +1100,14 @@ M7/M8). T-301 выполнена.
   - Android 8/12/14/15.
 
   Titlebar, трей, уведомления, обновление с 0.1.9.
+
+  _В работе. Чек-лист и результаты в `docs/QA.ru.md`. Сделано:
+  Windows 10 (ВМ: установка поверх 0.1.7, импорт, обновление alpha.1 →
+  alpha.2, дерево Narrator), Ubuntu 24.04 GNOME Wayland (headless, обновление
+  AppImage alpha.1 → alpha.2),
+  Android 15 (время старта). Осталось: Windows 11, macOS (нужен Mac),
+  Ubuntu 22.04, Fedora, KDE, устройства с Android 8/12/14, обновление
+  на Android и `.ntupdate`._
 - [ ] **T-1306 Удаление legacy** _(deps: релиз 1.0.0)_ — `legacy/qt`
   удаляется. Interop-тест v1 переходит на зафиксированные байтовые
   фикстуры и `nodetalk-cli` в режиме `--proto 1`.
