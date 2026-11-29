@@ -95,6 +95,45 @@ jobs:
       - name: Test
         run: cargo test --workspace --no-fail-fast
 
+  app-e2e:
+    name: App E2E ${{ matrix.os }} (tauri-driver)
+    needs: ui
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev webkit2gtk-driver xvfb
+      - uses: actions/download-artifact@v4
+        with:
+          name: ui-build
+          path: ui/build
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app-e2e
+      - run: cargo install tauri-driver --locked
+      # T-1304: the app with the UI embedded (as `tauri build` does), and the peer.
+      - run: cargo build -p nodetalk-app --features tauri/custom-protocol
+      - run: cargo build -p nodetalk-cli
+      - name: E2E
+        shell: bash
+        env:
+          NODETALK_BIN: target/debug/nodetalk${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: scripts/app-e2e.sh
+
   nsis-hooks:
     name: NSIS installer hooks compile
     runs-on: ubuntu-24.04

@@ -1080,6 +1080,10 @@ M7/M8). T-301 выполнена.
   принимает настройки `ui.*`/`i18n.*` в URL и `?calm`._
 - [ ] **T-1304 E2E** _(deps: M8)_ — `tauri-driver` на Linux/Windows:
   онбординг, чат с `nodetalk-cli`, файл, настройки, смена темы и языка.
+  _`tests/app-e2e/` с WebDriver-клиентом без зависимостей,
+  `scripts/app-e2e.sh` (Xvfb, своя D-Bus-сессия, одноразовый профиль,
+  без LAN), `make test-app-e2e`, CI-джоба «App E2E» на Linux и Windows.
+  Локально на Linux зелёный; жду первый прогон CI на Windows._
 - [ ] **T-1305 QA-матрица** _(deps: все)_ — ручной чек-лист:
   - Windows 10/11;
   - macOS 12+ (Intel и ARM);

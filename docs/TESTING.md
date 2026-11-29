@@ -34,6 +34,7 @@ Where tests live:
 | Accessibility, keyboard | `ui/e2e/a11y.spec.ts`, `ui/e2e/keyboard.spec.ts` on the demo UI | Playwright + axe, `make test-e2e` |
 | Visual snapshots | `ui/e2e/visual.spec.ts`, images in `ui/e2e/__screenshots__` | Playwright in Docker, `make test-visual` |
 | Timeline performance | `ui/e2e/perf.spec.ts` (100 000 messages) | Playwright, `make test-e2e` |
+| App E2E | `tests/app-e2e/` (real app + `nodetalk-cli` on loopback) | `tauri-driver`, `make test-app-e2e`, CI job "App E2E" (Linux, Windows) |
 
 Interop with NodeTalk 0.1.x runs the real Qt networking stack through a
 headless peer (`legacy/qt/tools/qt_peer.cpp`):
@@ -63,6 +64,19 @@ request. `ui/e2e/scenes.ts` lists the screens both suites visit.
   same in CI). After an intended UI change run `make test-visual-update`
   and review the changed PNGs in the diff. A failing CI run uploads the
   diffs as the `ui-visual-diff` artifact.
+
+App E2E (T-1304) drives the real app (Tauri, core and UI) through
+`tauri-driver` with a small W3C WebDriver client (`tests/app-e2e/webdriver.mjs`,
+no dependencies): onboarding, adding `nodetalk-cli` by IP and trusting
+it, a chat answered by the CLI's echo, a file from the CLI accepted and
+saved, theme and language switching. `scripts/app-e2e.sh` runs it on
+Xvfb in its own D-Bus session with a throwaway `HOME`/XDG dirs and no
+LAN discovery; it needs `WebKitWebDriver` (package `webkit2gtk-driver`;
+without root, `apt download webkit2gtk-driver` and put the extracted
+binary at `target/tools/WebKitWebDriver`) and `cargo install tauri-driver`.
+A debug app binary must embed the UI:
+`cargo build -p nodetalk-app --features tauri/custom-protocol`, then
+`NODETALK_BIN=target/debug/nodetalk make test-app-e2e`.
 
 Performance (T-1302, PRD NFR-1…4):
 

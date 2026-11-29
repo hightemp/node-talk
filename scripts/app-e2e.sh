@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# T-1304: E2E of the real app through tauri-driver (Linux and Windows).
+#
+# Linux: a virtual display in its own D-Bus session, with a throwaway HOME
+# and data dirs and no LAN discovery, so it never touches the desktop, the
+# real profile or the network. Needs WebKitWebDriver (webkit2gtk-driver).
+# Windows (Git Bash, CI): msedgedriver from $EDGEWEBDRIVER; known folders
+# cannot be redirected there, so run it on a throwaway machine only.
+# The peer is nodetalk-cli on 127.0.0.1.
+#
+#   NODETALK_BIN=target/debug/nodetalk scripts/app-e2e.sh
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*) WINDOWS=1 EXE=.exe ;;
+*) WINDOWS=0 EXE= ;;
+esac
+
+if [ "$WINDOWS" = 0 ] && [ "${1:-}" != "--inner" ]; then
+	exec dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" "$0" --inner
+fi
+
+export NODETALK_BIN="$(realpath "${NODETALK_BIN:-$ROOT/target/release/nodetalk$EXE}")"
+export NODETALK_CLI="$(realpath "${NODETALK_CLI:-$ROOT/target/debug/nodetalk-cli$EXE}")"
+if [ "$WINDOWS" = 1 ]; then
+	NATIVE="${EDGE_WEBDRIVER:-${EDGEWEBDRIVER:+$EDGEWEBDRIVER/msedgedriver.exe}}"
+	NATIVE="${NATIVE:-$(command -v msedgedriver.exe)}"
+else
+	NATIVE="${WEBKIT_WEBDRIVER:-$(command -v WebKitWebDriver || echo "$ROOT/target/tools/WebKitWebDriver")}"
+fi
+DRIVER="$(command -v tauri-driver$EXE)"
+NODE="$(command -v node$EXE)"
+
+export E2E_TMP="$(mktemp -d)"
+cleanup() {
+	[ -n "${DPID:-}" ] && kill "$DPID" 2>/dev/null || true
+	rm -rf "$E2E_TMP"
+}
+trap cleanup EXIT
+
+# The app inherits this environment from the drivers.
+export NODETALK_NO_LAN=1 NODETALK_NO_UPDATES=1 NODETALK_NO_IMPORT=1 NO_PROXY='*' no_proxy='*'
+if [ "$WINDOWS" = 0 ]; then
+	export HOME="$E2E_TMP/home" XDG_DATA_HOME="$E2E_TMP/data" XDG_CONFIG_HOME="$E2E_TMP/config" \
+		XDG_CACHE_HOME="$E2E_TMP/cache"
+	mkdir -p "$HOME"
+fi
+"$DRIVER" --port 4444 --native-driver "$NATIVE" >"$E2E_TMP/driver.log" 2>&1 &
+DPID=$!
+for _ in $(seq 1 100); do
+	curl -s --noproxy '*' http://127.0.0.1:4444/status >/dev/null 2>&1 && break
+	sleep 0.1
+done
+status=0
+"$NODE" --test --test-concurrency=1 "$ROOT"/tests/app-e2e/*.test.mjs || status=$?
+if [ "$status" -ne 0 ]; then
+	echo "--- driver log"; tail -40 "$E2E_TMP/driver.log"
+	for f in "$E2E_TMP"/cli*.log; do [ -f "$f" ] && { echo "--- $f"; tail -20 "$f"; }; done
+	find "${XDG_DATA_HOME:-$E2E_TMP}" -name '*.log' -path '*logs*' -exec sh -c 'echo "--- $1"; tail -40 "$1"' _ {} \; 2>/dev/null || true
+fi
+exit "$status"

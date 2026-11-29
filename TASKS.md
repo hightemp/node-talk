@@ -1017,6 +1017,10 @@ T-301 is done.
 - [ ] **T-1304 E2E** _(deps: M8)_ — `tauri-driver` on Linux/Windows:
   onboarding, chat with `nodetalk-cli`, file, settings, theme and
   language switching.
+  _`tests/app-e2e/` with a dependency-free WebDriver client,
+  `scripts/app-e2e.sh` (Xvfb, own D-Bus session, throwaway profile, no
+  LAN), `make test-app-e2e`, CI job "App E2E" on Linux and Windows.
+  Green locally on Linux; waiting for the first CI run on Windows._
 - [ ] **T-1305 QA matrix** _(deps: all)_ — manual checklist:
   - Windows 10/11;
   - macOS 12+ (Intel and ARM);

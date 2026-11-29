@@ -22,7 +22,7 @@ SANDBOX ?= $(CURDIR)/target/sandbox
 ARGS ?=
 
 .PHONY: help install dev dev-ui dev-sandbox build build-ui \
-	test test-rust test-ui test-scripts test-e2e test-visual test-visual-update \
+	test test-rust test-ui test-scripts test-e2e test-app-e2e test-visual test-visual-update \
 	lint format check bench measure-startup coverage \
 	bindings icons deny version-check cli legacy clean android-dev android-apk android-unit android-smoke
 
@@ -63,6 +63,9 @@ test-ui: ## Run the UI tests (Vitest, Chromium)
 
 test-e2e: ## Browser E2E on the demo UI: axe accessibility audit, keyboard navigation
 	$(PNPM) --filter ui e2e
+
+test-app-e2e: ## E2E of the real app via tauri-driver on Xvfb (NODETALK_BIN, default release build)
+	./scripts/app-e2e.sh
 
 test-visual: ## Visual snapshots (T-1303) in the pinned Playwright container (needs Docker)
 	./scripts/ui-visual.sh
