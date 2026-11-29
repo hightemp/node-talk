@@ -1,0 +1,120 @@
+# QA checklist (T-1305)
+
+The manual pass before a 1.0 release, on top of the automated suites
+(`docs/TESTING.md`). Run it on every platform of the matrix with a
+release build of the version under test. Record the result in
+[Results](#results). An item that is not applicable on a platform is
+marked n/a.
+
+Use a separate profile and keep test runs off other people's devices.
+On a shared LAN, start the app with `NODETALK_NO_LAN=1`: discovery is
+off, but direct connections still work, so peers can be added by IP.
+
+## Matrix
+
+| Platform | Versions |
+|----------|----------|
+| Windows | 10 22H2, 11 (x64; ARM64 if available) |
+| macOS | 12+ on Intel and Apple Silicon |
+| Linux | Ubuntu 22.04 and 24.04 (X11 and Wayland), Fedora (GNOME), KDE Plasma |
+| Android | 8, 12, 14, 15 |
+
+## Checklist
+
+### Install and start
+
+1. The installer or package installs without warnings beyond the
+   expected unsigned-publisher prompt. NSIS: per-user and per-machine.
+   Portable: runs from a folder and keeps data next to the executable.
+2. The first start shows the onboarding wizard: language, (0.1.x
+   import), name, theme, updates, (Windows firewall), (Android
+   permissions), done.
+3. A second launch focuses the running window (single instance).
+4. Windows: the firewall rules from the installer exist (private and
+   domain profiles); peers find each other without a firewall prompt.
+
+### Window and titlebar (desktop)
+
+5. The custom titlebar drags the window and double-click maximizes. The
+   window buttons work. Windows: snap layouts on the maximize button.
+   macOS: traffic lights.
+6. Settings → System → Window titlebar: "System" switches to system
+   decorations, "NodeTalk" back to the custom bar.
+7. Size, position and the list width survive a restart, including on a
+   second monitor.
+
+### Tray (desktop)
+
+8. The tray tooltip shows the unread count. The menu has Show / hide,
+   Do not disturb and Quit. A click restores the window.
+9. "Keep running in the tray when the window is closed" and "Minimize
+   to the tray" behave as set. Quit really quits.
+10. "Start with the system" starts the app hidden at login. Turned off,
+    it no longer starts.
+
+### Notifications
+
+11. An incoming message notifies when the window is not focused, not
+    when the chat is open and focused. A click opens the chat.
+12. File offers notify. Do not disturb and per-chat mute silence them.
+13. Android: reply and "mark read" from the notification. Grouped per
+    peer.
+
+### Peers and chat
+
+14. Peers on the LAN appear by themselves, including NodeTalk 0.1.x.
+    Adding a peer by IP works across subnets.
+15. Trust prompt with the safety code. A changed key shows the warning
+    variant. Blocked peers cannot message.
+16. Text, Markdown, reply, edit, delete for everyone, reactions. With
+    a 0.1.x peer: plain text only and no errors.
+17. Offline peer: messages queue and go out when the peer connects.
+18. Search (Ctrl/Cmd+K, Ctrl/Cmd+Shift+F) finds peers, commands and
+    messages.
+
+### Files
+
+19. Send and receive several files and a folder. Drag and drop onto a
+    chat. Images show a preview.
+20. Pause, resume (also after a restart of either side), cancel. A 1 GB+
+    file completes and its checksum matches.
+21. Downloads folder from Settings, and a warning if it is not writable.
+
+### Settings and appearance
+
+22. Every setting survives a restart. Theme, palette, accent, density
+    and scale apply live. The language switches live.
+23. Keyboard only: Tab through the shell, the palette, dialogs and menus.
+    A screen reader (Narrator/NVDA, VoiceOver, TalkBack) reads the
+    rail, peer rows with presence, messages and dialogs.
+
+### Updates
+
+24. "Check for updates" finds a newer version on the chosen channel and
+    shows the notes. Install in place (NSIS, MSI, AppImage, macOS), via
+    the release page (deb/rpm), in-app on Android. Data survives.
+25. An offline `.ntupdate` package installs from Settings → Updates.
+
+### Upgrade from 0.1.9
+
+26. With 0.1.9 data present, the first start offers the import. Peers,
+    trust, history and settings come over. Peers that trusted the
+    device keep trusting it (same identity).
+27. The installer of 1.0 over 0.1.9: the old version is removed or left
+    side by side as documented, and nothing is lost.
+
+### Android
+
+28. Permissions: notifications, battery optimization exemption,
+    background service. Messages arrive with the app in the background.
+29. Share from another app (text, one or more files) opens the chat
+    picker.
+30. Back button and gestures, system bars and the keyboard (insets),
+    rotation.
+31. An outdated WebView (< 111) shows the update screen instead of a
+    broken UI.
+
+## Results
+
+| Platform | Build | Date | By | Result | Notes |
+|----------|-------|------|----|--------|-------|

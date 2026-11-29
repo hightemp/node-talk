@@ -22,7 +22,12 @@ pub fn elapsed_ms() -> u128 {
 /// The startup time on the UI's first ready signal; `None` afterwards
 /// (a reload of the page reports ready again).
 pub fn first_ready() -> Option<u128> {
-    (!READY.swap(true, Ordering::SeqCst)).then(elapsed_ms)
+    once(&READY).then(elapsed_ms)
+}
+
+/// True on the first call for `flag` only.
+fn once(flag: &AtomicBool) -> bool {
+    !flag.swap(true, Ordering::SeqCst)
 }
 
 #[cfg(test)]
@@ -31,10 +36,12 @@ mod tests {
 
     #[test]
     fn measures_from_the_mark_and_reports_ready_once() {
+        // A local flag: the window_ready command test sets the global one.
+        let flag = AtomicBool::new(false);
+        assert!(once(&flag));
+        assert!(!once(&flag));
         mark();
-        let first = first_ready();
-        assert!(first.is_some());
-        assert!(first_ready().is_none());
-        assert!(elapsed_ms() >= first.unwrap());
+        let a = elapsed_ms();
+        assert!(elapsed_ms() >= a);
     }
 }

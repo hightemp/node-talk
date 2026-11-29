@@ -125,6 +125,14 @@ jobs:
         with:
           key: app-e2e
       - run: cargo install tauri-driver --locked
+      # The driver must match the installed WebView2 runtime, not Edge.
+      - name: msedgedriver for WebView2
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo install --git https://github.com/chippers/msedgedriver-tool
+          msedgedriver-tool
+          echo "EDGE_WEBDRIVER=$PWD/msedgedriver.exe" >> "$GITHUB_ENV"
       # T-1304: the app with the UI embedded (as `tauri build` does), and the peer.
       - run: cargo build -p nodetalk-app --features tauri/custom-protocol
       - run: cargo build -p nodetalk-cli

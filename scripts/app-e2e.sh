@@ -56,6 +56,8 @@ status=0
 if [ "$status" -ne 0 ]; then
 	echo "--- driver log"; tail -40 "$E2E_TMP/driver.log"
 	for f in "$E2E_TMP"/cli*.log; do [ -f "$f" ] && { echo "--- $f"; tail -20 "$f"; }; done
-	find "${XDG_DATA_HOME:-$E2E_TMP}" -name '*.log' -path '*logs*' -exec sh -c 'echo "--- $1"; tail -40 "$1"' _ {} \; 2>/dev/null || true
+	logs="${XDG_DATA_HOME:-$E2E_TMP}"
+	[ "$WINDOWS" = 1 ] && logs="$APPDATA/org.nodetalk.app"
+	find "$logs" -name '*.log' -path '*logs*' -exec sh -c 'echo "--- $1"; tail -40 "$1"' _ {} \; 2>/dev/null || true
 fi
 exit "$status"
