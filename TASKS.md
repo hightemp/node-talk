@@ -1039,11 +1039,10 @@ T-301 is done.
 
   _In progress. Checklist and results in `docs/QA.md`. Done: Windows 10
   (VM: install over 0.1.7, import, update alpha.1 → alpha.2, Narrator
-  tree), Ubuntu 24.04 GNOME Wayland (headless, AppImage update
-  alpha.1 → alpha.2), Android 15 (start
+  tree), Ubuntu 24.04 GNOME Wayland (headless: AppImage update
+  and `.ntupdate` alpha.1 → alpha.2), Android 15 (start
   time). Left: Windows 11, macOS (needs a Mac), Ubuntu 22.04, Fedora,
-  KDE, Android 8/12/14 devices, update on Android and
-  `.ntupdate`._
+  KDE, Android 8/12/14 devices, the update on Android._
 - [ ] **T-1306 Remove legacy** _(deps: 1.0.0 release)_ — delete
   `legacy/qt`; the v1 interop test switches to frozen byte fixtures and
   `nodetalk-cli --proto 1`.
