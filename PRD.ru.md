@@ -718,8 +718,10 @@ CREATE VIRTUAL TABLE messages_fts USING fts5(body, content='messages', content_r
   миграций, репозиториев, идентичности. Интеграционные тесты: два ядра
   in-process (чат, файлы, обрыв и докачка, офлайн-очередь, апгрейд
   v1→v2, отклонение даунгрейда, ключ сменился).
-- **Interop с 0.1.x**: в CI собирается `legacy/qt`, headless-скрипт
-  гоняет обмен сообщениями и файлом в обе стороны (v1).
+- **Interop с 0.1.x**: байтовые фикстуры настоящего кодека 0.1.9
+  проигрываются против полного узла, а узел в режиме протокола v1
+  (также `nodetalk-cli --proto 1`) обменивается сообщениями и файлами в
+  обе стороны (`tests/interop_v1.rs`).
 - **Импорт**: фикстуры БД 0.1.x → миграция → проверка данных.
 - **UI**: Vitest + Testing Library для компонентов и сторов;
   Playwright для UI на Vite с mock-IPC (визуальные снапшоты тем).
@@ -773,8 +775,7 @@ TDD — [docs/TESTING.md](docs/TESTING.md).
   `clippy`, `llvm-tools-preview`); rustup ставит его при первом запуске.
 - **`just` не используется.** Все задачи — скрипты корневого
   `package.json`: `pnpm dev`, `pnpm test`, `pnpm coverage`, `pnpm lint`,
-  `pnpm format`, `pnpm icons`, `pnpm version:set` / `version:check`,
-  `pnpm legacy:build`.
+  `pnpm format`, `pnpm icons`, `pnpm version:set` / `version:check`.
 - **Импорты в UI — `#lib/...` с расширением файла**
   (`import { getAppInfo } from '#lib/ipc/index.ts'`). В SvelteKit 3
   вместо алиаса `$lib` используются subpath imports Node.
@@ -789,9 +790,9 @@ TDD — [docs/TESTING.md](docs/TESTING.md).
   фигурных скобках.
 - **Иконки генерируются.** Правь только `assets/icon/*.svg`, затем
   `pnpm icons`; файлы в `src-tauri/icons/` руками не трогать.
-- **Qt-приложение 0.1.x лежит в `legacy/qt`** и служит эталоном
-  протокола v1. Его CI и релиз — `ci-legacy.yml` и `release-legacy.yml`
-  (теги `v0.*`). Сборка — `pnpm legacy:build` (нужен Qt 6.4+).
+- **Qt-приложение 0.1.x удалено после 1.0.0** (T-1306) и осталось в
+  истории git (тег `v1.0.0`, `legacy/qt`). Протокол v1 закреплён
+  эталонными фикстурами в `crates/nodetalk-core/tests/fixtures/v1`.
 - **`NODETALK_NO_LAN=1`** отключает UDP-discovery при локальном запуске,
   чтобы dev-сборка не появлялась у коллег в NodeTalk. Вместе с
   `XDG_DATA_HOME=/tmp/x` (Linux) тестовые данные не попадут в реальный

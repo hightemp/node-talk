@@ -41,6 +41,10 @@ pub struct NodeTalkConfig {
     pub legacy_db: Vec<PathBuf>,
     /// The update service (T-1203); `None` = no checks (tests, CLI).
     pub updates: Option<UpdateConfig>,
+    /// Speak exactly like NodeTalk 0.1.9 on the wire: protocol v1 only,
+    /// no key, capabilities or platform in hello and announce (T-1306).
+    /// For interop tests and `nodetalk-cli --proto 1`, never the app.
+    pub proto_v1_only: bool,
 }
 
 /// What the update service needs from the app build.
@@ -90,6 +94,7 @@ impl NodeTalkConfig {
             clock: None,
             legacy_db: Vec::new(),
             updates: None,
+            proto_v1_only: false,
         }
     }
 }
@@ -234,6 +239,9 @@ impl From<CoreError> for ApiError {
     }
 }
 
+/// `app_version` a peer in protocol v1 mode reports: the last 0.1.x.
+const LEGACY_VERSION: &str = "0.1.9";
+
 fn local_caps() -> Vec<String> {
     crate::proto::v2::caps::LOCAL
         .iter()
@@ -357,16 +365,28 @@ impl NodeTalk {
             PathBuf::from(downloads)
         };
 
-        let (hello, hello_rx) = watch::channel(Hello {
-            proto: PROTO_VERSION,
-            peer_id: identity.peer_id().to_owned(),
-            fingerprint: identity.fingerprint().to_owned(),
-            nick: nick.clone(),
-            app_version: Some(VERSION.to_owned()),
-            // Only features this build implements (docs/PROTOCOL.md §11).
-            caps: Some(local_caps()),
-            platform: Some(platform_name().to_owned()),
-            ..Hello::default()
+        let v1_only = config.proto_v1_only;
+        let (hello, hello_rx) = watch::channel(if v1_only {
+            Hello {
+                proto: PROTO_VERSION,
+                peer_id: identity.peer_id().to_owned(),
+                fingerprint: identity.fingerprint().to_owned(),
+                nick: nick.clone(),
+                app_version: Some(LEGACY_VERSION.to_owned()),
+                ..Hello::default()
+            }
+        } else {
+            Hello {
+                proto: PROTO_VERSION,
+                peer_id: identity.peer_id().to_owned(),
+                fingerprint: identity.fingerprint().to_owned(),
+                nick: nick.clone(),
+                app_version: Some(VERSION.to_owned()),
+                // Only features this build implements (docs/PROTOCOL.md §11).
+                caps: Some(local_caps()),
+                platform: Some(platform_name().to_owned()),
+                ..Hello::default()
+            }
         });
         let keys = Arc::new(StaticKeys {
             secret: identity.secret_bytes(),
@@ -381,7 +401,8 @@ impl NodeTalk {
             PeerManagerConfig {
                 listen,
                 session: SessionConfig {
-                    keys: Some(keys),
+                    // Without a key a session speaks v1 only.
+                    keys: (!v1_only).then(|| keys.clone()),
                     ..SessionConfig::default()
                 },
                 peer_timeout_secs: timeout,
@@ -397,18 +418,34 @@ impl NodeTalk {
         )
         .await?;
 
-        let (announce, announce_rx) = watch::channel(Announce {
-            proto: PROTO_VERSION,
-            peer_id: identity.peer_id().to_owned(),
-            fingerprint: identity.fingerprint().to_owned(),
-            nick: nick.clone(),
-            tcp_port,
-            ts: 0,
-            app_version: Some(VERSION.to_owned()),
-            proto_max: Some(crate::proto::v2::PROTO_MAX),
-            pk: Some(identity.public_key_b64()),
-            platform: Some(platform_name().to_owned()),
-            caps: Some(local_caps()),
+        let (announce, announce_rx) = watch::channel(if v1_only {
+            Announce {
+                proto: PROTO_VERSION,
+                peer_id: identity.peer_id().to_owned(),
+                fingerprint: identity.fingerprint().to_owned(),
+                nick: nick.clone(),
+                tcp_port,
+                ts: 0,
+                app_version: Some(LEGACY_VERSION.to_owned()),
+                proto_max: None,
+                pk: None,
+                platform: None,
+                caps: None,
+            }
+        } else {
+            Announce {
+                proto: PROTO_VERSION,
+                peer_id: identity.peer_id().to_owned(),
+                fingerprint: identity.fingerprint().to_owned(),
+                nick: nick.clone(),
+                tcp_port,
+                ts: 0,
+                app_version: Some(VERSION.to_owned()),
+                proto_max: Some(crate::proto::v2::PROTO_MAX),
+                pk: Some(identity.public_key_b64()),
+                platform: Some(platform_name().to_owned()),
+                caps: Some(local_caps()),
+            }
         });
         let (discovery, discovery_status) = if config.lan_discovery {
             let group = group.parse().unwrap_or(Ipv4Addr::new(239, 255, 42, 99));

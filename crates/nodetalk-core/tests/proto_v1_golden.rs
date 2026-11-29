@@ -1,7 +1,8 @@
 //! Golden tests against byte fixtures produced by the real NodeTalk 0.1.9
-//! codec (legacy/qt/tools/dump_v1_fixtures.cpp). Decoding a fixture must
-//! yield the expected message, and encoding that message must reproduce
-//! the fixture byte for byte (Qt writes compact JSON with sorted keys).
+//! codec (`legacy/qt/tools/dump_v1_fixtures.cpp`, git tag v1.0.0).
+//! Decoding a fixture must yield the expected message, and encoding that
+//! message must reproduce the fixture byte for byte (Qt writes compact
+//! JSON with sorted keys).
 mod support;
 
 use bytes::{Bytes, BytesMut};

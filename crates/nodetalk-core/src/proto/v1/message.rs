@@ -1,6 +1,7 @@
 //! JSON control messages (PRD §7.1). Field names and defaults mirror the
-//! 0.1.9 call sites in `legacy/qt/src/net/*.cpp`; missing optional fields
-//! fall back to the same defaults Qt uses (`toString()` → "", `toInt()` → 0).
+//! 0.1.9 call sites in `legacy/qt/src/net/*.cpp` (git tag v1.0.0);
+//! missing optional fields fall back to the same defaults Qt uses
+//! (`toString()` → "", `toInt()` → 0).
 
 use super::{PROTO_VERSION, lenient, to_qt_json};
 use crate::proto::ProtoError;

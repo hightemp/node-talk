@@ -1,6 +1,7 @@
 //! Forward-only schema migrations tracked by `PRAGMA user_version`
 //! (PRD §8). Version 1 is the NodeTalk 0.1.9 schema, verbatim from
-//! `legacy/qt/src/db/Database.cpp`; never edit a released step.
+//! `legacy/qt/src/db/Database.cpp` (git tag v1.0.0); never edit a
+//! released step.
 
 use rusqlite::Connection;
 

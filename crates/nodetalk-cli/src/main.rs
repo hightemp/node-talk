@@ -30,6 +30,10 @@ struct Args {
     /// Disable UDP broadcast/multicast discovery.
     #[arg(long)]
     no_lan: bool,
+    /// Highest protocol version: 2 (default) or 1 to stand in for
+    /// NodeTalk 0.1.x (no encryption, key or capabilities).
+    #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=2))]
+    proto: u8,
     /// Peers to connect to manually (repeatable).
     #[arg(long = "connect")]
     connect: Vec<SocketAddr>,
@@ -163,6 +167,7 @@ async fn main() -> std::process::ExitCode {
     let config = NodeTalkConfig {
         listen: args.listen,
         lan_discovery: !args.no_lan,
+        proto_v1_only: args.proto == 1,
         ..NodeTalkConfig::new(CorePaths::new(&data, downloads))
     };
     let _log = nodetalk_core::logging::init(&config.paths.logs_dir(), "info").ok();

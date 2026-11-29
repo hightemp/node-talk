@@ -1,6 +1,6 @@
 //! Protocol v1 (NodeTalk 0.1.x). Frozen: must stay byte-compatible with
-//! the Qt implementation in `legacy/qt/src/net` (golden tests in
-//! `tests/proto_v1_golden.rs`).
+//! the Qt implementation in `legacy/qt/src/net` (git tag v1.0.0; golden
+//! tests in `tests/proto_v1_golden.rs`).
 
 mod discovery;
 mod frame;

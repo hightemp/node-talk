@@ -34,7 +34,6 @@ node-talk/
 │     ├─ lib/shell/           # AppShell, Titlebar, Rail, panels, shortcuts, palette
 │     └─ routes/              # +layout.svelte, single SPA route + /dev/kit (dev only)
 ├─ assets/icon/              # master SVGs: app icon, glyph, Android adaptive, tray variants
-├─ legacy/qt/                 # Qt 0.1.x (until 1.0.0; v1 interop reference)
 └─ docs/
 ```
 
@@ -265,7 +264,7 @@ Full spec: [PROTOCOL.md](PROTOCOL.md) (v2 section — T-901).
 | Layer | Tooling |
 |-------|---------|
 | Core unit/integration | `cargo test` (two in-process cores), `cargo fuzz` for decoders |
-| v1 interop | `legacy/qt` build + `nodetalk-cli` scenario in CI (later: byte fixtures) |
+| v1 interop | 0.1.9 byte fixtures replayed against a full node; a node in v1 mode (`nodetalk-cli --proto 1`) for chat and files (`tests/interop_v1.rs`) |
 | UI components/stores | Vitest + Testing Library, mock IPC |
 | UI visual | Playwright against Vite + mock IPC, snapshots per theme/density |
 | E2E | `tauri-driver` (Linux, Windows) |

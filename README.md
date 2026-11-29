@@ -109,8 +109,9 @@ make android-smoke  # install on ANDROID_SERIAL, chat with a host CLI peer
 A `v1.2.3` (or `v1.2.3-beta.1`) tag builds every package, signs the
 updater artifacts and the APK, and publishes them with `SHA256SUMS.txt`,
 the update manifests and offline update packages
-([docs/RELEASE.md](docs/RELEASE.md)). The Qt 0.1.x sources stay in
-`legacy/qt` as the protocol v1 reference.
+([docs/RELEASE.md](docs/RELEASE.md)). The Qt 0.1.x sources were
+removed after 1.0.0; they remain in git history (tag `v1.0.0`,
+`legacy/qt`).
 
 ## License
 

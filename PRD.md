@@ -690,8 +690,10 @@ Data dir is Tauri's `app_data_dir()` for identifier `org.nodetalk.app`:
   migrations, repositories, identity. Integration tests run two
   in-process cores (chat, files, disconnect and resume, offline queue,
   v1→v2 upgrade, downgrade rejection, key change).
-- **Interop with 0.1.x**: CI builds `legacy/qt`; a headless script
-  exchanges messages and a file in both directions (v1).
+- **Interop with 0.1.x**: byte fixtures from the real 0.1.9 codec are
+  replayed against a full node, and a node in protocol v1 mode (also
+  `nodetalk-cli --proto 1`) exchanges messages and files in both
+  directions (`tests/interop_v1.rs`).
 - **Import**: 0.1.x DB fixtures → migration → data checks.
 - **UI**: Vitest + Testing Library for components and stores;
   Playwright for the UI on Vite with mock IPC (visual snapshots of
@@ -745,7 +747,7 @@ over. Commands and scripts: [docs/BUILD.md](docs/BUILD.md); TDD rules:
   `clippy`, `llvm-tools-preview`); rustup installs it on first use.
 - **No `just`.** All tasks are root `package.json` scripts: `pnpm dev`,
   `pnpm test`, `pnpm coverage`, `pnpm lint`, `pnpm format`, `pnpm icons`,
-  `pnpm version:set` / `version:check`, `pnpm legacy:build`.
+  `pnpm version:set` / `version:check`.
 - **Imports in the UI use `#lib/...` with the file extension**
   (`import { getAppInfo } from '#lib/ipc/index.ts'`). SvelteKit 3 uses
   Node subpath imports instead of the `$lib` alias.
@@ -758,10 +760,9 @@ over. Commands and scripts: [docs/BUILD.md](docs/BUILD.md); TDD rules:
   which Vitest treats as a teardown hook and calls. Use a block body.
 - **Icons are generated.** Edit only `assets/icon/*.svg`, then run
   `pnpm icons`; never hand-edit files in `src-tauri/icons/`.
-- **The Qt 0.1.x app lives in `legacy/qt`** and is the reference for
-  protocol v1. Its CI and release workflows are `ci-legacy.yml` and
-  `release-legacy.yml` (tags `v0.*`). Build it with `pnpm legacy:build`
-  (needs Qt 6.4+).
+- **The Qt 0.1.x app was removed after 1.0.0** (T-1306); it is in git
+  history (tag `v1.0.0`, `legacy/qt`). Protocol v1 is pinned by the
+  golden fixtures in `crates/nodetalk-core/tests/fixtures/v1`.
 - **`NODETALK_NO_LAN=1`** disables UDP discovery for a local run, so a
   dev build never shows up on colleagues' NodeTalk clients. Combine with
   `XDG_DATA_HOME=/tmp/x` (Linux) to keep test data out of your real

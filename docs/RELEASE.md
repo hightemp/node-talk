@@ -2,7 +2,8 @@
 
 Releases of NodeTalk 1.0 are built by `.github/workflows/release.yml`
 (T-1205, T-1211) from a `v1.2.3` or `v1.2.3-beta.1` tag. The Qt 0.1.x
-releases (`v0.*` tags) use `release-legacy.yml`.
+releases (`v0.*` tags) were built by `release-legacy.yml`, removed
+after 1.0.0 (in git history up to tag `v1.0.0`).
 
 ## Cutting a release
 

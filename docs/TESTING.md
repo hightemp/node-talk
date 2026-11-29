@@ -36,17 +36,14 @@ Where tests live:
 | Timeline performance | `ui/e2e/perf.spec.ts` (100 000 messages) | Playwright, `make test-e2e` |
 | App E2E | `tests/app-e2e/` (real app + `nodetalk-cli` on loopback) | `tauri-driver`, `make test-app-e2e`, CI job "App E2E" (Linux, Windows) |
 
-Interop with NodeTalk 0.1.x runs the real Qt networking stack through a
-headless peer (`legacy/qt/tools/qt_peer.cpp`):
-
-```bash
-cmake -S legacy/qt -B legacy/qt/build -DNODETALK_BUILD_TOOLS=ON
-cmake --build legacy/qt/build --target qt_peer
-NODETALK_QT_PEER=legacy/qt/build/qt_peer cargo test -p nodetalk-core --test interop_qt -- --ignored
-```
-
-Golden v1 fixtures and the 0.1.9 database fixture are regenerated with the
-`dump_v1_fixtures` / `dump_v1_db` tools from the same build.
+Interop with NodeTalk 0.1.x (`crates/nodetalk-core/tests/interop_v1.rs`)
+needs no Qt: frames dumped from the real 0.1.9 codec
+(`tests/fixtures/v1`) are replayed against a full node, and a node in
+protocol v1 mode (`NodeTalkConfig::proto_v1_only`, `nodetalk-cli --proto
+1`) chats and sends files both ways. The golden tests prove that mode puts
+0.1.9's bytes on the wire. The fixtures and the 0.1.9 database fixture
+came from the `dump_v1_fixtures` / `dump_v1_db` tools of the Qt sources
+(git tag `v1.0.0`, `legacy/qt`); they are frozen.
 
 Browser E2E (T-1301, T-1303) runs the built UI (`vite preview`) on the
 in-memory demo backend. URL parameters set the scene: `ui.*` / `i18n.*`
@@ -105,51 +102,3 @@ activity's first frame 0.75–0.94 s.
 
 Gotcha: a `beforeEach(() => mock.mockReset())` arrow returns the mock,
 which Vitest treats as a teardown hook and calls. Use a block body.
-
-
-## Legacy Qt 0.1.x
-
-The Qt sources live in `legacy/qt/`; run the commands below from that
-directory.
-
-### Layers
-
-| Test | What it covers | Type |
-| --- | --- | --- |
-| `tst_protocol`     | `encodeJson` / `encodeBinary` round-trip; `FrameReader` chunked / multi-frame / oversize | Unit |
-| `tst_database`     | Schema migration; peer / message / transfer repositories | Unit (SQLite on disk) |
-| `tst_identity`     | Identity persists across `Database` reload | Unit |
-| `tst_filetransfer` | TCP frame-level chunk transfer round-trip | Integration |
-| `tst_smoke`        | `app::Application::initialize()` + `shutdown()` under offscreen QPA | Smoke |
-
-### Conventions
-
-* Each test is a separate Qt Test executable so failures are isolated
-  and `ctest -j` parallelizes them.
-* Tests run with `QT_QPA_PLATFORM=offscreen` (set per-test in
-  `tests/CMakeLists.txt`).
-* `Database` instances use unique connection names so multiple tests
-  may run concurrently without clashing on the global Qt SQL registry.
-* No test reaches the public network. UDP discovery and multicast are
-  exercised only in interactive manual smoke tests.
-
-### Running
-
-```bash
-cmake -S . -B build -DNODETALK_BUILD_TESTS=ON
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-```
-
-Add `-j8` to parallelize. To re-run a single test verbosely:
-
-```bash
-ctest --test-dir build -R tst_protocol -V
-```
-
-### Adding a test
-
-1. Create `tests/tst_<name>.cpp` with a `QTEST_GUILESS_MAIN(...)` (or
-   `QTEST_MAIN(...)` for tests that need `QApplication`).
-2. Append `tst_<name>` to `NODETALK_TESTS` in `tests/CMakeLists.txt`.
-3. Run `cmake --build build` — the new target is picked up automatically.

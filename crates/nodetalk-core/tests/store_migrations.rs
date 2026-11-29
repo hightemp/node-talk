@@ -1,5 +1,6 @@
 //! T-502: schema creation and migrations, verified against a database
-//! written by the real NodeTalk 0.1.9 (legacy/qt/tools/dump_v1_db.cpp).
+//! written by the real NodeTalk 0.1.9 (`legacy/qt/tools/dump_v1_db.cpp`,
+//! git tag v1.0.0).
 mod support;
 
 use nodetalk_core::store::{self, CURRENT_SCHEMA, Store, StoreError};

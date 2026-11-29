@@ -14,11 +14,6 @@ Testing/
 CTestTestfile.cmake
 DartConfiguration.tcl
 
-# Generated
-*.qm
-legacy/qt/src/Version.h
-legacy/qt/src/app/Version.h
-
 # Editors
 .vscode/
 .idea/
@@ -33,7 +28,6 @@ legacy/qt/src/app/Version.h
 *.dmg
 *.zip
 *.tar.gz
-legacy/qt/packaging/_work/
 
 # Logs and runtime
 *.log

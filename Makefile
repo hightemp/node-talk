@@ -24,7 +24,7 @@ ARGS ?=
 .PHONY: help install dev dev-ui dev-sandbox build build-ui \
 	test test-rust test-ui test-scripts test-e2e test-app-e2e test-visual test-visual-update \
 	lint format check bench measure-startup coverage \
-	bindings icons deny version-check cli legacy clean android-dev android-apk android-unit android-smoke
+	bindings icons deny version-check cli clean android-dev android-apk android-unit android-smoke
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z0-9_-]+:.*## / { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -120,9 +120,6 @@ version-check: ## Check that all manifests carry the same version
 
 cli: ## Run the nodetalk CLI (ARGS="...")
 	cargo run -p nodetalk-cli -- $(ARGS)
-
-legacy: ## Build the Qt 0.1.x reference implementation
-	$(PNPM) legacy:build
 
 clean: ## Remove build output (target/, ui/build, ui/.svelte-kit)
 	cargo clean

@@ -1052,9 +1052,18 @@ T-301 is done.
   (no devices; owner's decision, 2026-11-29): Windows 11, macOS 12–14
   and Intel, Ubuntu 22.04, Fedora, KDE, Android 8/12/14 devices, the
   update on Android._
-- [ ] **T-1306 Remove legacy** _(deps: 1.0.0 release)_ — delete
+- [x] **T-1306 Remove legacy** _(deps: 1.0.0 release)_ — delete
   `legacy/qt`; the v1 interop test switches to frozen byte fixtures and
   `nodetalk-cli --proto 1`.
+  _`legacy/qt`, `ci-legacy.yml`, `release-legacy.yml`, `pnpm
+  legacy:build` and the Qt CI job removed (sources stay in git up to tag
+  `v1.0.0`). `NodeTalkConfig::proto_v1_only` / `nodetalk-cli --proto 1`
+  put exactly 0.1.9's hello and announce on the wire, without a key or
+  capabilities. `tests/interop_v1.rs`: frozen 0.1.9 frames (hello, text)
+  against a full node with the expected hello_ack and text_ack; the
+  hello_ack of a v1 node has 0.1.9's fields; chat with delivery acks and
+  files both ways with pause and resume against a v1 node; dialing a v1
+  node. Runs in every Rust job, no Qt needed._
 
 ## Backlog (post-1.0)
 

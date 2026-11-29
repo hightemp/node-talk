@@ -4,5 +4,5 @@
 - Documentation is written in English; Russian translations live next to it as `*.ru.md`.
 - docs/legacy/ is the archive of the Qt 0.1.x documents (PRD.qt.md, TASKS.qt.md, ARCHITECTURE.qt.md). Do not edit.
 - Work test-first (TDD): turn acceptance criteria into failing tests, make them pass, then refactor. A task is done only with tests committed and CI green (PRD.md §11.1).
-- During the rewrite, legacy/qt (after T-402) is the reference implementation of protocol v1. Protocol v1 must not change.
+- Protocol v1 must not change. Its reference is the golden fixtures from the real 0.1.9 codec in crates/nodetalk-core/tests/fixtures/v1 (the Qt sources are in git history up to tag v1.0.0, legacy/qt).
 - UI strings: never hard-code; add keys to every catalog in ui/messages/ (English is the default and fallback).

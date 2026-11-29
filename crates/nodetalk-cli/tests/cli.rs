@@ -126,3 +126,49 @@ async fn headless_peer_trusts_echoes_and_accepts_files() {
     let _ = std::fs::remove_dir_all(cli_dir);
     let _ = std::fs::remove_dir_all(me_dir);
 }
+
+/// T-1306: `--proto 1` stands in for NodeTalk 0.1.x in interop runs.
+#[tokio::test]
+async fn proto_1_speaks_like_0_1_9() {
+    let cli_dir = temp("nt-cli-v1");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nodetalk-cli"))
+        .args(["--data", cli_dir.to_str().unwrap(), "--nick", "old-robot"])
+        .args(["--listen", "127.0.0.1:0", "--no-lan", "--proto", "1"])
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let ready: serde_json::Value =
+        serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    let port = ready["tcp_port"].as_u64().unwrap() as u16;
+    tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
+
+    let me_dir = temp("nt-cli-v1-me");
+    let me = NodeTalk::start(NodeTalkConfig {
+        listen: Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))),
+        lan_discovery: false,
+        ..NodeTalkConfig::new(CorePaths::new(me_dir.join("d"), me_dir.join("dl")))
+    })
+    .await
+    .unwrap();
+    let view = me
+        .connect_manual(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
+        .await
+        .unwrap();
+    assert_eq!(view.peer.nickname, "old-robot");
+    assert_eq!(view.peer.app_version.as_deref(), Some("0.1.9"));
+    assert!(!view.encrypted && view.peer.pubkey.is_none());
+    me.shutdown().await;
+    let _ = std::fs::remove_dir_all(&cli_dir);
+    let _ = std::fs::remove_dir_all(&me_dir);
+}
+
+#[test]
+fn proto_accepts_only_known_versions() {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_nodetalk-cli"))
+        .args(["--data", "/nonexistent", "--proto", "3"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+}
