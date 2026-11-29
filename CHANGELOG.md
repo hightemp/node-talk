@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-alpha.2] - 2026-11-29
+
+Second preview. Mostly fixes found in testing; it is also the first
+update that alpha.1 can install through the built-in updater.
+
+### Changed
+- Pre-release builds follow the **beta** update channel until you pick
+  one, so an alpha is offered the next alpha.
+- The Windows installer removes NodeTalk 0.1.x first (your data stays
+  and is imported) instead of installing into the same folder.
+- The window fits the screen at start (it could be larger than a
+  1024×768 display, hiding the message field under the taskbar).
+
+### Fixed
+- Older history stopped loading after a fast scroll to the top.
+- On phones a trust request covered the chat header.
+- Filter chips in the peer list scrolled sideways with long labels.
+- Accessibility: page title and headings, contrast of the search box,
+  code colors and accent text, unread count read by screen readers,
+  keyboard focus order in the peer list, focusable wide code blocks.
+- Faster scrolling in long chats and event logs.
+
 ## [1.0.0-alpha.1] - 2026-11-28
 
 The first preview of NodeTalk 1.0, rewritten on Rust, Tauri 2 and
