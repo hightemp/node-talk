@@ -1468,6 +1468,20 @@ fn unique_addresses(addrs: impl IntoIterator<Item = String>) -> Vec<String> {
     out
 }
 
+/// The update channel in effect: the user's choice, or the build's default
+/// ([`crate::update::Channel::default_for`]).
+fn update_channel(
+    c: &rusqlite::Connection,
+    app_version: &str,
+) -> Result<crate::update::Channel, crate::store::StoreError> {
+    Ok(
+        match settings::get_raw(c, settings::UPDATE_CHANNEL.name)?.filter(|v| !v.is_empty()) {
+            Some(chosen) => crate::update::Channel::parse(&chosen),
+            None => crate::update::Channel::default_for(app_version),
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1504,18 +1518,4 @@ mod tests {
         assert_eq!(e.kind, ApiErrorKind::Io);
         assert!(e.to_string().contains("gone"));
     }
-}
-
-/// The update channel in effect: the user's choice, or the build's default
-/// ([`crate::update::Channel::default_for`]).
-fn update_channel(
-    c: &rusqlite::Connection,
-    app_version: &str,
-) -> Result<crate::update::Channel, crate::store::StoreError> {
-    Ok(
-        match settings::get_raw(c, settings::UPDATE_CHANNEL.name)?.filter(|v| !v.is_empty()) {
-            Some(chosen) => crate::update::Channel::parse(&chosen),
-            None => crate::update::Channel::default_for(app_version),
-        },
-    )
 }
