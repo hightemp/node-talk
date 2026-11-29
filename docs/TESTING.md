@@ -88,7 +88,20 @@ Performance (T-1302, PRD NFR-1…4):
 | NFR-4 transfer | `make bench` (v2 over loopback, encrypted, to disk) | 113–157 MB/s ≥ 100 MB/s |
 | Bundle | `pnpm ui:size` after the UI build (CI): budget JS 340 KB, CSS 20 KB, one chunk 130 KB, gzipped | JS 288 KB, CSS 12 KB |
 
-The Android start (NFR-1, ≤ 2.5 s) is read from logcat: `adb logcat | grep startup:`.
+The Android start (NFR-1, ≤ 2.5 s) is in the app log on the device (the
+debug build, with Rust optimized as in release):
+
+```sh
+CARGO_PROFILE_DEV_OPT_LEVEL=s CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_DEBUG_ASSERTIONS=false \
+  pnpm tauri android build --debug --apk --target aarch64
+adb shell am force-stop org.nodetalk.app.debug
+adb shell am start -W -n org.nodetalk.app.debug/org.nodetalk.app.MainActivity   # TotalTime: first frame
+adb shell "run-as org.nodetalk.app.debug sh -c 'cat logs/*'" | grep startup:
+```
+
+Last result (Galaxy A16, Android 15, 2026-11-29): core 0.45–0.66 s, UI
+ready 1.1–1.5 s (1.7 s on the first launch after install), the
+activity's first frame 0.75–0.94 s.
 
 Gotcha: a `beforeEach(() => mock.mockReset())` arrow returns the mock,
 which Vitest treats as a teardown hook and calls. Use a block body.

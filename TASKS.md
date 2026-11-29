@@ -993,9 +993,13 @@ T-301 is done.
   header no longer a second banner, avatar no longer an extra Tab stop,
   focusable wide code blocks, a phone's chat list is the main landmark,
   trust requests docked under the titlebar on phones (they covered the
-  chat header). Left: screen readers (Narrator/NVDA on Windows; macOS
-  VoiceOver needs a Mac)._
-- [ ] **T-1302 Performance** _(deps: M8, M9)_ — measure NFR-1…4, profile
+  chat header). Windows 10: the UI Automation tree Narrator reads
+  (shell, peer list, settings, dialogs) checked in a VM; fixed there:
+  peer rows ran name and status together and now also say pinned,
+  muted and the unread count, the peer list and the settings radio
+  groups had no name, a form dialog opened on its close button. Left:
+  VoiceOver (needs a Mac) and TalkBack by hand._
+- [x] **T-1302 Performance** _(deps: M8, M9)_ — measure NFR-1…4, profile
   timeline rendering, bundle size, memory.
   _In progress. Desktop (Linux, release): window ready ≈ 0.95 s, app
   process PSS ≈ 101 MB (RSS 187 MB with the shared WebKit libraries),
@@ -1005,7 +1009,8 @@ T-301 is done.
   stalled on a fast scroll (a day separator that stayed first pinned
   the scroll anchor to the top, and a request during a load was
   dropped), Intl formatters created per row, a forced layout per scroll
-  frame. Left: the Android start time on a device._
+  frame. Android (Galaxy A16, Rust optimized): UI ready 1.1–1.5 s
+  (≤ 2.5 s)._
 - [x] **T-1303 Visual regression** _(deps: T-703)_ — Playwright
   snapshots of key screens in every built-in theme, light/dark, three
   densities.
