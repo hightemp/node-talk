@@ -60,6 +60,15 @@ test-rust: ## Run the Rust workspace tests
 test-ui: ## Run the UI tests (Vitest, Chromium)
 	$(PNPM) test:ui
 
+test-e2e: ## Browser E2E on the demo UI: axe accessibility audit, keyboard navigation
+	$(PNPM) --filter ui e2e
+
+test-visual: ## Visual snapshots (T-1303) in the pinned Playwright container (needs Docker)
+	./scripts/ui-visual.sh
+
+test-visual-update: ## Re-take the visual snapshots after an intended UI change
+	./scripts/ui-visual.sh --update-snapshots
+
 test-scripts: ## Run the tests of the repo scripts
 	$(PNPM) test:scripts
 

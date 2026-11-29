@@ -16,6 +16,15 @@ vi.mock('#lib/ipc/index.ts', () => ({
 	}
 }));
 
+vi.mock('#lib/features/settings/api.ts', () => ({
+	appSettingsApi: () => ({
+		get: async (key: string): Promise<string | null> => {
+			const r = (await getSetting(key)) as { data: string | null };
+			return r.data;
+		}
+	})
+}));
+
 const { initTheme, useTheme } = await import('./index.ts');
 
 describe('initTheme', () => {

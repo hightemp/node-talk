@@ -36,11 +36,12 @@ describe('app shell', () => {
 			.element(page.getByRole('navigation', { name: 'Main navigation' }))
 			.toBeVisible();
 		await page.getByRole('button', { name: /^Alice/ }).click();
-		expect(page.getByRole('complementary').query()).toBeNull();
+		expect(page.getByRole('main', { name: 'Chats' }).query()).toBeNull();
 		// T-1106: an open chat takes the whole screen, no bottom navigation.
 		expect(page.getByRole('navigation', { name: 'Main navigation' }).query()).toBeNull();
 		await page.getByRole('button', { name: 'Back' }).click();
-		await expect.element(page.getByRole('complementary')).toBeVisible();
+		// The full-screen list is the page's main landmark (T-1301).
+		await expect.element(page.getByRole('main', { name: 'Chats' })).toBeVisible();
 		app.stop();
 	});
 

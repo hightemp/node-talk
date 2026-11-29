@@ -375,26 +375,28 @@
 		cursor: pointer;
 		user-select: none;
 	}
+	/* Syntax colors lean towards the text color: code blocks sit on a
+	   darker surface, where the raw palette colors miss 4.5:1 (T-1301). */
 	.md :global(.hljs-keyword),
 	.md :global(.hljs-built_in),
 	.md :global(.hljs-selector-tag) {
-		color: var(--accent);
+		color: color-mix(in srgb, var(--accent) 70%, var(--text));
 	}
 	.md :global(.hljs-string),
 	.md :global(.hljs-attr) {
-		color: var(--success);
+		color: color-mix(in srgb, var(--success) 70%, var(--text));
 	}
 	.md :global(.hljs-number),
 	.md :global(.hljs-literal) {
-		color: var(--warning);
+		color: color-mix(in srgb, var(--warning) 70%, var(--text));
 	}
 	.md :global(.hljs-comment) {
-		color: var(--text-faint);
+		color: var(--text-muted);
 		font-style: italic;
 	}
 	.md :global(.hljs-title),
 	.md :global(.hljs-type) {
-		color: var(--danger);
+		color: color-mix(in srgb, var(--danger) 70%, var(--text));
 	}
 	.reactions {
 		display: flex;

@@ -1,6 +1,7 @@
 // Theme bootstrap: load saved settings from the core, then keep the
-// document in sync. Outside Tauri (browser dev) defaults are used.
+// document in sync. Outside Tauri the demo settings are used.
 import { call, commands } from '#lib/ipc/index.ts';
+import { appSettingsApi } from '#lib/features/settings/api.ts';
 import { ThemeController, THEME_KEYS, settingsFromStored } from './controller.svelte.ts';
 
 export { ThemeController, THEME_KEYS } from './controller.svelte.ts';
@@ -10,7 +11,7 @@ let instance: ThemeController | null = null;
 
 async function readSetting(key: string): Promise<string | null> {
 	try {
-		return await call(commands.getSetting(key));
+		return await appSettingsApi().get(key);
 	} catch {
 		return null;
 	}

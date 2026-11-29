@@ -11,9 +11,12 @@
 	interface Props {
 		peers: PeersStore;
 		onopenchat?: (id: string) => void;
+		/** Phones: part of the page under the titlebar, so it never covers
+		 *  the chat header or the composer. */
+		docked?: boolean;
 	}
 
-	let { peers, onopenchat }: Props = $props();
+	let { peers, onopenchat, docked = false }: Props = $props();
 
 	const fail = (e: unknown) =>
 		toasts.push({ message: String((e as Error)?.message ?? e), kind: 'error' });
@@ -28,7 +31,7 @@
 </script>
 
 {#if peers.trustRequests.length}
-	<section class="prompts" aria-label={t('trust.region')}>
+	<section class="prompts" class:docked aria-label={t('trust.region')}>
 		{#each peers.trustRequests as { peer, reason } (peer.id)}
 			{@const title =
 				reason === 'key_changed'
@@ -111,6 +114,16 @@
 		inline-size: min(360px, calc(100vw - 2 * var(--space-3)));
 		max-block-size: calc(100vh - var(--titlebar-h) - 2 * var(--space-3));
 		overflow-y: auto;
+	}
+	.prompts.docked {
+		position: static;
+		inline-size: auto;
+		max-block-size: 50vh;
+		padding: var(--space-2);
+		border-block-end: 1px solid var(--border);
+	}
+	.docked .card {
+		box-shadow: none;
 	}
 	.card {
 		display: grid;

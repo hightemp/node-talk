@@ -42,7 +42,7 @@ md.renderer.rules.fence = (tokens, i) => {
 	const attr = lang ? ` data-lang="${esc(lang)}"` : '';
 	return (
 		`<div class="md-code"><button type="button" class="md-copy" data-copy aria-label="${esc(copyLabel)}">` +
-		`${esc(copyLabel)}</button><pre><code${attr}>${esc(t.content.replace(/\n$/, ''))}</code></pre></div>`
+		`${esc(copyLabel)}</button><pre tabindex="0"><code${attr}>${esc(t.content.replace(/\n$/, ''))}</code></pre></div>`
 	);
 };
 md.renderer.rules.code_block = md.renderer.rules.fence;

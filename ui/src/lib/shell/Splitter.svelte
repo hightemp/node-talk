@@ -59,6 +59,7 @@
 		inline-size: 6px;
 		margin-inline: -3px;
 		cursor: col-resize;
+		position: relative;
 		z-index: 1;
 		touch-action: none;
 	}

@@ -56,6 +56,7 @@
 	"network.nobody_online": "Пока никого нет в сети",
 	"nav.main": "Основная навигация",
 	"nav.chats": "Чаты",
+	"nav.unread_count": "непрочитанных: {n}",
 	"nav.transfers": "Передачи",
 	"nav.events": "Журнал",
 	"nav.settings": "Настройки",

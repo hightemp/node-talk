@@ -250,8 +250,9 @@ function demoBackend(): Backend {
 		}
 	});
 	// Shows the trust prompt (T-809) once the shell has subscribed; not in
-	// tests, where a card appearing mid-test would cover what they click.
-	if (import.meta.env.MODE !== 'test')
+	// tests, where a card appearing mid-test would cover what they click,
+	// nor with `?calm` (browser E2E and screenshots, T-1303).
+	if (import.meta.env.MODE !== 'test' && !demoFlag('calm'))
 		setTimeout(
 			() => backend.emit({ kind: 'trust_requested', peer: dmitry, reason: 'new' }),
 			1000

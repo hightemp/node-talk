@@ -35,7 +35,8 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="dialog-overlay" />
 		<Dialog.Content class="dialog-panel {variant}">
-			<header>
+			<!-- Not <header>: portaled to <body>, it would be a second banner. -->
+			<div class="dialog-header">
 				<Dialog.Title class="dialog-title">{title}</Dialog.Title>
 				<Dialog.Close>
 					{#snippet child({ props })}
@@ -48,7 +49,7 @@
 						/>
 					{/snippet}
 				</Dialog.Close>
-			</header>
+			</div>
 			{#if description}
 				<Dialog.Description class="dialog-description">{description}</Dialog.Description>
 			{/if}
@@ -98,7 +99,7 @@
 		border-end-start-radius: var(--radius-xl);
 		animation: slide-in var(--dur-normal) var(--ease-out);
 	}
-	header {
+	.dialog-header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;

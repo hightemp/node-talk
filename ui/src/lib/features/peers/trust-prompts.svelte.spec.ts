@@ -44,6 +44,14 @@ describe('TrustPrompts', () => {
 		await expect.element(card).not.toBeInTheDocument();
 	});
 
+	it('docks in the page flow on phones instead of floating over it', async () => {
+		await render(TrustPrompts, { peers: stores.peers, docked: true });
+		backend.emit({ kind: 'trust_requested', peer: newcomer, reason: 'new' });
+		const region = page.getByRole('region', { name: 'Trust requests' });
+		await expect.element(region).toBeVisible();
+		expect(getComputedStyle(region.element()).position).toBe('static');
+	});
+
 	it('falls back to the v1 fingerprint when there is no key', async () => {
 		await render(TrustPrompts, { peers: stores.peers });
 		backend.emit({ kind: 'trust_requested', peer: legacy, reason: 'new' });

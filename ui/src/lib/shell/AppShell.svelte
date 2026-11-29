@@ -230,6 +230,9 @@
 	/>
 	<div class="alerts">
 		<IdentityConflict health={app.health} />
+		{#if mode === 'narrow'}
+			<TrustPrompts peers={app.peers} onopenchat={openChat} docked />
+		{/if}
 		{#if updates.offer?.critical}
 			<!-- FR-UP10: persistent, never forced. -->
 			<Banner kind="warning" title={t('updates.banner', { version: updates.offer.version })}>
@@ -246,19 +249,27 @@
 			<Rail {nav} unread={app.peers.totalUnread} {me} />
 		{/if}
 		{#if nav.section === 'chats' && showList}
-			<aside class="list" aria-label={t('nav.chats')}>
-				<PeerList
-					peers={app.peers}
-					selected={nav.peerId}
-					onopen={(id: string) => nav.openChat(id)}
-					onadd={() => (addPeerOpen = true)}
-					health={app.health}
-					onnetwork={() => nav.openSettings('network')}
-				/>
-			</aside>
-			{#if mode !== 'narrow'}
-				<Splitter bind:width={listWidth} rule={LIST_WIDTH} oncommit={saveListWidth} />
-			{/if}
+			<!-- On a phone the list is the whole screen: the main landmark. -->
+			<svelte:element
+				this={mode === 'narrow' ? 'main' : 'aside'}
+				class="list"
+				aria-label={t('nav.chats')}
+			>
+				<div class="list-body">
+					<PeerList
+						peers={app.peers}
+						selected={nav.peerId}
+						onopen={(id: string) => nav.openChat(id)}
+						onadd={() => (addPeerOpen = true)}
+						health={app.health}
+						onnetwork={() => nav.openSettings('network')}
+					/>
+				</div>
+				<!-- Inside the landmark it resizes (axe "region"). -->
+				{#if mode !== 'narrow'}
+					<Splitter bind:width={listWidth} rule={LIST_WIDTH} oncommit={saveListWidth} />
+				{/if}
+			</svelte:element>
 		{/if}
 		{#if showContent}
 			<main
@@ -335,7 +346,9 @@
 		onconnected={(peer: PeerView) => nav.openChat(peer.id)}
 	/>
 	<ShortcutsHelp bind:open={helpOpen} commands={commandList} platform={titlebar.platform} />
-	<TrustPrompts peers={app.peers} onopenchat={openChat} />
+	{#if mode !== 'narrow'}
+		<TrustPrompts peers={app.peers} onopenchat={openChat} />
+	{/if}
 	<GlobalSearch
 		bind:open={globalSearchOpen}
 		chats={app.chats}
@@ -367,10 +380,16 @@
 	.list {
 		flex: 0 0 var(--list-w);
 		display: flex;
-		flex-direction: column;
-		overflow: hidden;
+		min-inline-size: 0;
 		border-inline-end: 1px solid var(--border);
 		background: var(--surface-1);
+	}
+	.list-body {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-inline-size: 0;
+		overflow: hidden;
 	}
 	.narrow .list {
 		flex: 1;

@@ -192,7 +192,9 @@
 								side="right"
 							>
 								{#snippet children(props)}
-									<span {...props} class="avatar">
+									<!-- Hover detail only: the row button already says the
+									     presence, so the avatar is not an extra Tab stop. -->
+									<span {...props} tabindex="-1" class="avatar">
 										<Avatar id={p.id} {name} online={p.online} />
 									</span>
 								{/snippet}
@@ -361,7 +363,8 @@
 		font-size: var(--text-sm);
 	}
 	.sub.attention {
-		color: var(--accent);
+		/* Also readable on the selected row's accent tint (T-1301). */
+		color: color-mix(in srgb, var(--accent) 75%, var(--text));
 	}
 	.more {
 		opacity: 0;

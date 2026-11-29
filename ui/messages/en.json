@@ -52,6 +52,7 @@
 	"network.nobody_online": "Nobody online yet",
 	"nav.main": "Main navigation",
 	"nav.chats": "Chats",
+	"nav.unread_count": "{n} unread",
 	"nav.transfers": "Transfers",
 	"nav.events": "Event log",
 	"nav.settings": "Settings",

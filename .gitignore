@@ -57,3 +57,10 @@ coverage/
 # Committed test fixtures (e.g. Qt 0.1.x databases)
 !**/tests/fixtures/**
 scripts/tests/nsis-hooks-check.exe
+
+# Playwright (ui/e2e)
+ui/test-results/
+ui/playwright-report/
+
+# Gradle cache of the Android plugin project
+crates/tauri-plugin-nodetalk-android/android/.gradle/

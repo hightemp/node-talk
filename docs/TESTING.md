@@ -31,6 +31,8 @@ Where tests live:
 | Android (Kotlin) | `src-tauri/gen/android/app/src/test` | `make android-unit` |
 | Android smoke | `scripts/android-smoke.sh` on an emulator/device with a `nodetalk-cli` peer | `make android-smoke`, CI job "Android smoke" |
 | NSIS hooks | `scripts/tests/nsis-hooks-check.nsi` | `makensis` (CI) |
+| Accessibility, keyboard | `ui/e2e/a11y.spec.ts`, `ui/e2e/keyboard.spec.ts` on the demo UI | Playwright + axe, `make test-e2e` |
+| Visual snapshots | `ui/e2e/visual.spec.ts`, images in `ui/e2e/__screenshots__` | Playwright in Docker, `make test-visual` |
 
 Interop with NodeTalk 0.1.x runs the real Qt networking stack through a
 headless peer (`legacy/qt/tools/qt_peer.cpp`):
@@ -43,6 +45,23 @@ NODETALK_QT_PEER=legacy/qt/build/qt_peer cargo test -p nodetalk-core --test inte
 
 Golden v1 fixtures and the 0.1.9 database fixture are regenerated with the
 `dump_v1_fixtures` / `dump_v1_db` tools from the same build.
+
+Browser E2E (T-1301, T-1303) runs the built UI (`vite preview`) on the
+in-memory demo backend. URL parameters set the scene: `ui.*` / `i18n.*`
+seed settings (`?ui.theme_mode=dark&ui.density=compact&i18n.language=ru`),
+`onboarding` opens the wizard, `calm` turns off the timed demo trust
+request. `ui/e2e/scenes.ts` lists the screens both suites visit.
+
+- `make test-e2e`: the axe audit (WCAG 2.1 AA + best practices) of every
+  screen in light and dark, the contrast of all built-in palettes, phone
+  width, and keyboard-only flows (Tab order, palette, dialogs, menus).
+- `make test-visual`: snapshots of the chat in 7 palettes × 3 densities,
+  key screens in light/dark, Russian and phone layouts. Fonts differ
+  between systems, so they run only in the pinned
+  `mcr.microsoft.com/playwright` container (`scripts/ui-visual.sh`,
+  same in CI). After an intended UI change run `make test-visual-update`
+  and review the changed PNGs in the diff. A failing CI run uploads the
+  diffs as the `ui-visual-diff` artifact.
 
 Gotcha: a `beforeEach(() => mock.mockReset())` arrow returns the mock,
 which Vitest treats as a teardown hook and calls. Use a block body.

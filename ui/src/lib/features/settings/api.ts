@@ -162,14 +162,25 @@ export function createMockSettingsApi(
 let demo: MockSettingsApi | undefined;
 
 /**
+ * Initial settings of the browser demo: the first-run wizard is skipped
+ * unless the query has `onboarding`, and `ui.*` / `i18n.*` parameters
+ * (theme, density, language…) are stored as given, so screenshots and E2E tests can open
+ * any appearance directly (T-1301, T-1303).
+ */
+export function demoSeed(query: string): Record<string, string> {
+	const params = new URLSearchParams(query);
+	const seed: Record<string, string> = params.has('onboarding') ? {} : { 'ui.onboarded': '1' };
+	for (const [key, value] of params) if (/^(ui|i18n)\./.test(key)) seed[key] = value;
+	return seed;
+}
+
+/**
  * The app's settings API: the core inside Tauri, in-memory settings in a
- * plain browser. The demo skips the first-run wizard unless the page is
- * opened with `?onboarding`; `?legacy=found|imported` adds 0.1.x data.
+ * plain browser (see `demoSeed`); `?legacy=found|imported` adds 0.1.x data.
  */
 export function appSettingsApi(): SettingsApi {
 	if (isTauri()) return tauriSettingsApi;
 	const query = typeof location === 'undefined' ? '' : location.search;
-	const wizard = query.includes('onboarding');
 	const legacy = /legacy=(found|imported)/.exec(query)?.[1] as 'found' | 'imported' | undefined;
-	return (demo ??= createMockSettingsApi(wizard ? {} : { 'ui.onboarded': '1' }, { legacy }));
+	return (demo ??= createMockSettingsApi(demoSeed(query), { legacy }));
 }

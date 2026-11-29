@@ -984,11 +984,27 @@ T-301 is done.
 - [ ] **T-1301 Accessibility** _(deps: M8)_ — audit keyboard navigation,
   ARIA and contrast (axe in Playwright); screen readers on
   Windows/macOS.
+  _In progress. `ui/e2e/a11y.spec.ts`: axe (WCAG 2.1 AA + best
+  practices) on every screen in light and dark, all palettes' contrast,
+  phone width. `ui/e2e/keyboard.spec.ts`: Tab order, palette, dialogs
+  (focus trap and return), menus, settings. Fixed: page title and h1,
+  contrast (titlebar search, syntax colors, accent text on tints), rail
+  names with the unread count, splitter inside its landmark, dialog
+  header no longer a second banner, avatar no longer an extra Tab stop,
+  focusable wide code blocks, a phone's chat list is the main landmark,
+  trust requests docked under the titlebar on phones (they covered the
+  chat header). Left: screen readers (Narrator/NVDA on Windows; macOS
+  VoiceOver needs a Mac)._
 - [ ] **T-1302 Performance** _(deps: M8, M9)_ — measure NFR-1…4, profile
   timeline rendering, bundle size, memory.
-- [ ] **T-1303 Visual regression** _(deps: T-703)_ — Playwright
+- [x] **T-1303 Visual regression** _(deps: T-703)_ — Playwright
   snapshots of key screens in every built-in theme, light/dark, three
   densities.
+  _`ui/e2e/visual.spec.ts`: the chat in 7 palettes × 3 densities, 11 key
+  screens in light/dark, Russian, phone (with the docked trust request).
+  Runs in the pinned Playwright container (`make test-visual`, CI job
+  "UI visual snapshots"); the demo takes `ui.*`/`i18n.*` URL settings
+  and `?calm`._
 - [ ] **T-1304 E2E** _(deps: M8)_ — `tauri-driver` on Linux/Windows:
   onboarding, chat with `nodetalk-cli`, file, settings, theme and
   language switching.

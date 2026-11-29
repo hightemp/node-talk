@@ -20,6 +20,7 @@
 		{ section: 'events', icon: 'events', label: 'nav.events' },
 		{ section: 'settings', icon: 'settings', label: 'nav.settings' }
 	];
+	const badge = (n: number) => (n > 99 ? '99+' : String(n));
 </script>
 
 <nav class="rail" class:bottom aria-label={t('nav.main')}>
@@ -29,15 +30,21 @@
 				<button
 					{...props}
 					class="item"
-					aria-label={t(item.label)}
 					aria-current={nav.section === item.section ? 'page' : undefined}
 					onclick={() => nav.go(item.section)}
 				>
+					<!-- The name comes from the content, not aria-label, so the
+					     visible caption and badge are part of it (T-1301). -->
 					<Icon name={item.icon} />
+					<span class={bottom ? 'caption' : 'sr-only'}>{t(item.label)}</span>
 					{#if item.section === 'chats' && unread > 0}
-						<span class="badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>
+						<span class="badge">
+							<span aria-hidden="true">{badge(unread)}</span>
+							<span class="sr-only">
+								{t('nav.unread_count', { n: badge(unread) })}
+							</span>
+						</span>
 					{/if}
-					{#if bottom}<span class="caption">{t(item.label)}</span>{/if}
 				</button>
 			{/snippet}
 		</Tooltip>
@@ -89,7 +96,7 @@
 	}
 	.item[aria-current='page'] {
 		background: var(--accent-soft);
-		color: var(--accent);
+		color: color-mix(in srgb, var(--accent) 75%, var(--text));
 	}
 	.caption {
 		font-size: var(--text-xs);

@@ -44,7 +44,7 @@
 	data-tauri-drag-region={drag}
 >
 	{#if custom}
-		<span class="brand" data-tauri-drag-region>{t('app.name')}</span>
+		<h1 class="brand" data-tauri-drag-region>{t('app.name')}</h1>
 	{/if}
 	{#if minimal}
 		<span class="fill" data-tauri-drag-region={drag}></span>
@@ -107,6 +107,8 @@
 		padding-inline-start: calc(78px + var(--space-2));
 	}
 	.brand {
+		margin: 0;
+		font-size: inherit;
 		font-weight: var(--weight-bold);
 		color: var(--text-muted);
 	}
@@ -122,7 +124,7 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius-md);
 		background: var(--surface-2);
-		color: var(--text-faint);
+		color: var(--text-muted);
 		font: inherit;
 		font-size: var(--text-sm);
 		cursor: pointer;

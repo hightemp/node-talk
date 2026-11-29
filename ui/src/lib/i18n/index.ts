@@ -1,6 +1,7 @@
 // App-wide i18n instance. Components call `t('key')`; reading the
 // reactive locale inside makes every string update on a language switch.
 import { call, commands } from '#lib/ipc/index.ts';
+import { appSettingsApi } from '#lib/features/settings/api.ts';
 import { I18n, resolveLocale, type Params } from './i18n.svelte.ts';
 import { DEFAULT_LOCALE, LOCALES, type MessageKey } from './locales.ts';
 
@@ -24,9 +25,9 @@ const supported = LOCALES.map((l) => l.code);
 export async function initI18n(): Promise<void> {
 	let preference: string | null = null;
 	try {
-		preference = await call(commands.getSetting(LANGUAGE_KEY));
+		preference = await appSettingsApi().get(LANGUAGE_KEY);
 	} catch {
-		// Outside Tauri: keep the default.
+		// No settings: keep the default.
 	}
 	i18n.setLocale(resolveLocale(preference, navigator.language, supported));
 }

@@ -26,6 +26,8 @@ describe('renderMarkdown', () => {
 		const out = renderMarkdown('```rust\nfn main() {}\n```', { copy: 'Copy' });
 		expect(out).toContain('<button type="button" class="md-copy" data-copy aria-label="Copy">');
 		expect(out).toContain('<code data-lang="rust">fn main() {}</code>');
+		// A wide block scrolls sideways: keyboard users must reach it (T-1301).
+		expect(out).toContain('<pre tabindex="0">');
 		expect(codeLanguage('js" onmouseover="alert(1)')).toBe('');
 		expect(codeLanguage(' TypeScript extra')).toBe('typescript');
 	});
