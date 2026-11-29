@@ -36,7 +36,7 @@ export E2E_TMP="$(mktemp -d)"
 cleanup() {
 	[ -n "${DPID:-}" ] && kill "$DPID" 2>/dev/null || true
 	# Native Windows drivers outlive the Git Bash wrapper and hold their log.
-	[ "$WINDOWS" = 1 ] && taskkill //F //IM msedgedriver.exe >/dev/null 2>&1
+	[ "$WINDOWS" = 1 ] && { taskkill //F //IM msedgedriver.exe >/dev/null 2>&1 || true; }
 	rm -rf "$E2E_TMP" 2>/dev/null || true
 }
 trap cleanup EXIT
