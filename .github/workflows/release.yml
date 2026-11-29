@@ -53,12 +53,8 @@ jobs:
       - name: Release notes
         run: |
           version=${{ steps.v.outputs.version }}
-          if [ -f CHANGELOG.md ] && grep -qE "^## \[?$version\]?" CHANGELOG.md; then
-            awk -v v="$version" '
-              $0 ~ "^## \\[?" v "\\]?" { on = 1; next }
-              on && /^## / { exit }
-              on { print }' CHANGELOG.md > notes.md
-          else
+          # Exactly this version's section (not the pre-releases below it).
+          if ! node scripts/release-notes.mjs "$version" > notes.md; then
             prev=$(git tag -l 'v[1-9]*' --sort=-v:refname | grep -vx "$TAG" | head -n1 || true)
             {
               echo "## Changes"
@@ -68,9 +64,7 @@ jobs:
           cat >> notes.md <<'EOF'
 
           ---
-          Upgrading from NodeTalk 0.1.x: install this version next to it; the
-          first start offers to import your peers and history. Check the files
-          with `SHA256SUMS.txt`.
+          Check the files with `SHA256SUMS.txt`.
           EOF
           sed -i 's/^          //' notes.md
       - uses: actions/upload-artifact@v4
