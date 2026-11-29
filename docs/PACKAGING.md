@@ -31,8 +31,11 @@ Bundle settings live in `src-tauri/tauri.conf.json` (`bundle`):
   `NodeTalk.portable` marker, so the app offers a download link instead
   of an in-place update.
 - **macOS**: `.app` and DMG, minimum macOS 11. Builds are not signed or
-  notarized with an Apple certificate: Gatekeeper asks once (right-click
-  → Open).
+  notarized with an Apple certificate, so a downloaded copy is blocked
+  once ("Apple could not verify…", Done / Move to Trash). macOS 15+:
+  System Settings → Privacy & Security → Open Anyway. macOS 14 and
+  earlier: right-click → Open. Updates installed by the app are not
+  blocked again.
 - **Linux**: AppImage, deb (`libwebkit2gtk-4.1-0`, `libgtk-3-0`) and rpm
   (`webkit2gtk4.1`, `gtk3`). The tray needs `libayatana-appindicator3`.
 

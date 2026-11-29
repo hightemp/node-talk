@@ -49,7 +49,7 @@ check them against `SHA256SUMS.txt`.
 | Platform | Download | Notes |
 | --- | --- | --- |
 | Windows 10 1809+ (x64, arm64) | `NodeTalk_<v>_x64-setup.exe` | Installs for you or for everyone; installing for everyone also adds the firewall rules. `.msi` for stable versions; `_portable.zip` needs no install (WebView2 required). |
-| macOS 11+ (Apple silicon and Intel) | `NodeTalk_<v>_universal.dmg` | Not notarized yet: the first time, right-click NodeTalk → Open. |
+| macOS 11+ (Apple silicon and Intel) | `NodeTalk_<v>_universal.dmg` | Not notarized yet: the first start is blocked once. macOS 15+: System Settings → Privacy & Security → Open Anyway; older: right-click NodeTalk → Open. |
 | Linux (x86_64, aarch64) | `.AppImage`, `.deb`, `.rpm` | AppImage updates itself; deb/rpm go through your package manager. Needs WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+, Fedora 38+). |
 | Android 8+ | `NodeTalk_<v>_universal.apk` | Allow installing from your browser or file manager. Updates install from inside the app. |
 

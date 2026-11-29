@@ -997,8 +997,12 @@ T-301 is done.
   (shell, peer list, settings, dialogs) checked in a VM; fixed there:
   peer rows ran name and status together and now also say pinned,
   muted and the unread count, the peer list and the settings radio
-  groups had no name, a form dialog opened on its close button. Left:
-  VoiceOver (needs a Mac) and TalkBack by hand._
+  groups had no name, a form dialog opened on its close button. macOS
+  15: the accessibility tree VoiceOver reads checked over SSH; fixed:
+  onboarding step dots were empty list items, the palette and search
+  result lists were named "Suggestions...", palette peers were read
+  twice, open select lists had no name. Left: VoiceOver speech and
+  TalkBack by hand._
 - [x] **T-1302 Performance** _(deps: M8, M9)_ — measure NFR-1…4, profile
   timeline rendering, bundle size, memory.
   _In progress. Desktop (Linux, release): window ready ≈ 0.95 s, app
@@ -1041,8 +1045,12 @@ T-301 is done.
   (VM: install over 0.1.7, import, update alpha.1 → alpha.2, Narrator
   tree), Ubuntu 24.04 GNOME Wayland (headless: AppImage update
   and `.ntupdate` alpha.1 → alpha.2), Android 15 (start
-  time). Left: Windows 11, macOS (needs a Mac), Ubuntu 22.04, Fedora,
-  KDE, Android 8/12/14 devices, the update on Android._
+  time), macOS 15 on Apple M4 (over SSH: DMG, Gatekeeper, wizard, tray,
+  autostart, chat and files with a Linux peer, 0.1.8 import, update
+  alpha.1 → alpha.2 and `.ntupdate`; fixed: the menu bar is now in the
+  UI language, Gatekeeper steps for macOS 15 in the docs). Left:
+  Windows 11, macOS 12–14 and Intel, Ubuntu 22.04, Fedora, KDE,
+  Android 8/12/14 devices, the update on Android._
 - [ ] **T-1306 Remove legacy** _(deps: 1.0.0 release)_ — delete
   `legacy/qt`; the v1 interop test switches to frozen byte fixtures and
   `nodetalk-cli --proto 1`.
