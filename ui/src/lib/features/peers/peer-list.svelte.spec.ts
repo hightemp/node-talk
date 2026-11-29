@@ -37,7 +37,9 @@ describe('PeerList', () => {
 		const onopen = vi.fn();
 		await render(PeerList, { peers: stores.peers, selected: 'a', onopen });
 		await expect.element(row(/alice/)).toHaveAttribute('aria-current', 'true');
-		await vi.waitFor(() => expect(row(/Robert/).element().textContent).toMatch(/4\s*$/));
+		await vi.waitFor(() =>
+			expect(row(/Robert/).element().textContent).toMatch(/, 4 unread\s*$/)
+		);
 		expect(row(/dave/).element().textContent).toContain('Wants to connect');
 		expect(row(/carol/).query()).toBeNull();
 		await row(/Robert/).click();

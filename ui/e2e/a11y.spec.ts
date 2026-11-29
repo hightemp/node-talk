@@ -70,3 +70,18 @@ test.describe('phone width', () => {
 		});
 	}
 });
+
+// Found with the Windows UI Automation tree (what Narrator reads): a
+// peer row ran its name and status together ("AliceOnline") and the list
+// had no name.
+test('peer rows read as name, flags and status', async ({ page }) => {
+	await open(page, { mode: 'light' });
+	const list = page.getByRole('list', { name: 'Peers' });
+	await expect(list).toBeVisible();
+	// Each row's first button carries the row's text, as the list item does.
+	const first = list.getByRole('listitem').getByRole('button').first();
+	await expect(first).toHaveAccessibleName(/^Alice ?, pinned ?, \S/);
+	for (const item of await list.getByRole('listitem').all()) {
+		await expect(item.getByRole('button').first()).toHaveAccessibleName(/^\S.* ?, \S/);
+	}
+});

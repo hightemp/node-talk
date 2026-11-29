@@ -176,7 +176,7 @@
 		<p class="nomatch">{t('peers.no_match')}</p>
 	{:else}
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<ul bind:this={list} onkeydown={onListKey}>
+		<ul bind:this={list} onkeydown={onListKey} aria-label={t('peers.list')}>
 			{#each visible as p (p.id)}
 				{@const name = shownName(p)}
 				{@const unread = peers.unread(p.id)}
@@ -208,17 +208,36 @@
 								<span class="text">
 									<span class="name">
 										<span class="label">{name}</span>
-										{#if p.pinned}<Icon name="pin" size="sm" />{/if}
-										{#if p.muted}<Icon name="mute" size="sm" />{/if}
-										{#if p.outdated}<Badge tone="neutral">
+										<!-- Spoken separators: a screen reader joins these
+										     spans with no space otherwise (T-1301). -->
+										{#if p.pinned}<Icon name="pin" size="sm" /><span
+												class="sr-only"
+											>
+												, {t('peers.pinned')}
+											</span>{/if}
+										{#if p.muted}<Icon name="mute" size="sm" /><span
+												class="sr-only"
+											>
+												, {t('peers.muted')}
+											</span>{/if}
+										{#if p.outdated}<span class="sr-only">, </span><Badge
+												tone="neutral"
+											>
 												{t('peers.outdated')}
 											</Badge>{/if}
 									</span>
+									<span class="sr-only">, </span>
 									<span class="sub" class:attention={p.trust === 'unknown'}>
 										{subtitle(p)}
 									</span>
 								</span>
-								{#if unread > 0}<Badge>{unread}</Badge>{/if}
+								{#if unread > 0}<Badge>
+										<span aria-hidden="true">{unread}</span><span
+											class="sr-only"
+										>
+											, {t('nav.unread_count', { n: unread })}
+										</span>
+									</Badge>{/if}
 							</button>
 							<span class="more">
 								<Menu
