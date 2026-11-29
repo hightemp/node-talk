@@ -65,9 +65,17 @@ if [ "$status" -ne 0 ]; then
 	if [ "$WINDOWS" = 1 ]; then
 		# Did the app itself fail? Run it directly for a few seconds.
 		kill "$DPID" 2>/dev/null || true
-		"$NODETALK_BIN" >"$E2E_TMP/app.out" 2>&1 &
+		# With a fixed DevTools port: does the WebView2 honour the driver's
+		# environment, and where does it write DevToolsActivePort?
+		WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333 \
+			"$NODETALK_BIN" >"$E2E_TMP/app.out" 2>&1 &
 		APID=$!
 		sleep 10
+		echo "--- DevTools on 9333: $(curl -s --noproxy '*' -m 3 http://127.0.0.1:9333/json/version | head -c 300)"
+		echo "--- DevToolsActivePort files:"
+		find "$LOCALAPPDATA" "$TEMP" "$(dirname "$NODETALK_BIN")" -name DevToolsActivePort 2>/dev/null | head
+		echo "--- WebView2 processes:"
+		powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Select-Object -First 3 -ExpandProperty CommandLine" | cut -c1-400 || true
 		if kill -0 "$APID" 2>/dev/null; then echo "--- app still running after 10 s"; kill "$APID"; else wait "$APID"; echo "--- app exited with $?"; fi
 		echo "--- app output"; cat "$E2E_TMP/app.out"
 	fi

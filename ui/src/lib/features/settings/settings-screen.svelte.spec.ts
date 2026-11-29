@@ -116,7 +116,7 @@ describe('SettingsScreen', () => {
 		expect(theme.settings.paletteDark).toBe('graphite');
 		expect(persist).toHaveBeenCalledWith('ui.palette_dark', 'graphite');
 		await page
-			.getByRole('group', { name: 'Theme' })
+			.getByRole('radiogroup', { name: 'Theme' })
 			.getByRole('radio', { name: 'Dark', exact: true })
 			.click();
 		expect(theme.settings.mode).toBe('dark');

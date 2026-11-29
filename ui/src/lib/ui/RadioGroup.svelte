@@ -25,9 +25,10 @@
 	const id = $props.id();
 </script>
 
-<div role="group" aria-labelledby="{id}-legend" class="group">
+<div class="group">
 	<span id="{id}-legend" class="legend">{label}</span>
 	<RadioGroup.Root
+		aria-labelledby="{id}-legend"
 		bind:value
 		{orientation}
 		class="options {orientation}"

@@ -42,6 +42,15 @@ describe('form controls', () => {
 		await expect
 			.element(page.getByRole('radio', { name: 'Cozy' }))
 			.toHaveAttribute('aria-checked', 'true');
+		// One named radio group, no unnamed wrapper (T-1301, UI Automation).
+		await expect
+			.element(
+				page
+					.getByRole('radiogroup', { name: 'Density' })
+					.getByRole('radio', { name: 'Cozy' })
+			)
+			.toBeVisible();
+		expect(page.getByRole('group').query()).toBeNull();
 		(page.getByRole('radio', { name: 'Cozy' }).element() as HTMLElement).focus();
 		await userEvent.keyboard('{ArrowDown}');
 		expect(onchange).toHaveBeenLastCalledWith('comfortable');
