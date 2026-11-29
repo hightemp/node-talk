@@ -1083,7 +1083,10 @@ M7/M8). T-301 выполнена.
   _`tests/app-e2e/` с WebDriver-клиентом без зависимостей,
   `scripts/app-e2e.sh` (Xvfb, своя D-Bus-сессия, одноразовый профиль,
   без LAN), `make test-app-e2e`, CI-джоба «App E2E» на Linux и Windows.
-  Локально на Linux зелёный; жду первый прогон CI на Windows._
+  На Linux зелёный (локально и в CI). Windows CI: приложение стартует
+  под msedgedriver (совпадает с WebView2 157), но порт DevTools не
+  появляется («DevToolsActivePort file doesn't exist»); пока это не
+  решено, джоба не блокирующая._
 - [ ] **T-1305 QA-матрица** _(deps: все)_ — ручной чек-лист:
   - Windows 10/11;
   - macOS 12+ (Intel и ARM);
