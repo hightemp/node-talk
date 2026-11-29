@@ -18,6 +18,12 @@ export type { InstallInfo, UpdateChannel, UpdateMode };
 
 export const MODE_KEY = 'update.mode';
 export const CHANNEL_KEY = 'update.channel';
+
+/** The channel a build follows until the user picks one, as in the core
+ *  (`Channel::default_for`): pre-releases (`-alpha`, `-rc`…) on beta. */
+export function defaultChannel(version: string): 'stable' | 'beta' {
+	return /^\d+\.\d+\.\d+-/.test(version.trim().replace(/^v/, '')) ? 'beta' : 'stable';
+}
 export const SKIPPED_KEY = 'update.skipped';
 /** Where release notes live on the web. */
 export const RELEASES_URL = 'https://github.com/hightemp/node-talk/releases';

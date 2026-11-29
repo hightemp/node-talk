@@ -1153,12 +1153,17 @@ impl NodeTalk {
     }
 
     pub async fn update_status(&self) -> Result<UpdateStatus, ApiError> {
+        let version = self
+            .updater
+            .as_ref()
+            .map(|u| u.config.app_version.clone())
+            .unwrap_or_default();
         let (mode, channel, last_check, skipped) = self
             .store
-            .call(|c| {
+            .call(move |c| {
                 Ok::<_, crate::store::StoreError>((
                     settings::get(c, &settings::UPDATE_MODE)?,
-                    settings::get(c, &settings::UPDATE_CHANNEL)?,
+                    update_channel(c, &version)?,
                     settings::get(c, &settings::UPDATE_LAST_CHECK)?,
                     settings::get(c, &settings::UPDATE_SKIPPED)?,
                 ))
@@ -1179,7 +1184,7 @@ impl NodeTalk {
         Ok(UpdateStatus {
             available,
             mode: crate::update::Mode::parse(&mode),
-            channel: crate::update::Channel::parse(&channel),
+            channel,
             current,
             last_check,
             skipped: Some(skipped).filter(|s| !s.is_empty()),
@@ -1355,16 +1360,16 @@ impl UpdateCtx {
 
     async fn check(&self) -> Result<Option<crate::update::UpdateOffer>, ApiError> {
         let updater = &self.updater;
+        let version = updater.config.app_version.clone();
         let (channel, skipped) = self
             .store
-            .call(|c| {
+            .call(move |c| {
                 Ok::<_, crate::store::StoreError>((
-                    settings::get(c, &settings::UPDATE_CHANNEL)?,
+                    update_channel(c, &version)?,
                     settings::get(c, &settings::UPDATE_SKIPPED)?,
                 ))
             })
             .await?;
-        let channel = crate::update::Channel::parse(&channel);
         let skipped = Some(skipped).filter(|s| !s.is_empty());
         let found = updater
             .client
@@ -1499,4 +1504,18 @@ mod tests {
         assert_eq!(e.kind, ApiErrorKind::Io);
         assert!(e.to_string().contains("gone"));
     }
+}
+
+/// The update channel in effect: the user's choice, or the build's default
+/// ([`crate::update::Channel::default_for`]).
+fn update_channel(
+    c: &rusqlite::Connection,
+    app_version: &str,
+) -> Result<crate::update::Channel, crate::store::StoreError> {
+    Ok(
+        match settings::get_raw(c, settings::UPDATE_CHANNEL.name)?.filter(|v| !v.is_empty()) {
+            Some(chosen) => crate::update::Channel::parse(&chosen),
+            None => crate::update::Channel::default_for(app_version),
+        },
+    )
 }

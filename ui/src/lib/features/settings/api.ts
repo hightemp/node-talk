@@ -75,6 +75,8 @@ export function createMockSettingsApi(
 		reject?: (key: string, value: string) => string | null;
 		/** 0.1.x data on the device: none, found, or copied in at first start. */
 		legacy?: 'none' | 'found' | 'imported';
+		/** App version reported by `appInfo`. */
+		version?: string;
 	} = {}
 ): MockSettingsApi {
 	const legacy = createMockImportApi(opts.legacy ?? 'none');
@@ -113,7 +115,10 @@ export function createMockSettingsApi(
 			return Promise.resolve();
 		},
 		appInfo: () =>
-			Promise.resolve({ version: '1.0.0-dev', platform: opts.platform ?? 'linux' }),
+			Promise.resolve({
+				version: opts.version ?? '1.0.0-dev',
+				platform: opts.platform ?? 'linux'
+			}),
 		autostart: () => Promise.resolve(autostart),
 		setAutostart: (on) => {
 			record('setAutostart', [on]);

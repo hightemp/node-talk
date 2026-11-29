@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { UpdatesStore } from './store.svelte.ts';
-import { createMockUpdatesApi, makeOffer, offerAction, releaseUrl } from './updates.ts';
+import {
+	createMockUpdatesApi,
+	defaultChannel,
+	makeOffer,
+	offerAction,
+	releaseUrl
+} from './updates.ts';
 
 describe('update offers (T-1210)', () => {
 	it('installs in place where possible, else links to the download', () => {
@@ -51,5 +57,14 @@ describe('update offers (T-1210)', () => {
 		expect(store.dialogOpen).toBe(true);
 		store.handle({ kind: 'typing', peer_id: 'p', active: true });
 		expect(store.offer?.version).toBe('1.3.0');
+	});
+});
+
+describe('defaultChannel', () => {
+	it('puts pre-release builds on beta, releases on stable (like the core)', () => {
+		expect(defaultChannel('1.0.0-alpha.2')).toBe('beta');
+		expect(defaultChannel('1.2.0-rc.1')).toBe('beta');
+		expect(defaultChannel('1.0.0')).toBe('stable');
+		expect(defaultChannel('1.0.0+build.5')).toBe('stable');
 	});
 });

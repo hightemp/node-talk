@@ -57,6 +57,16 @@ impl Channel {
         }
     }
 
+    /// The channel of a build whose user has not chosen one: a pre-release
+    /// (alpha, beta, rc) follows beta, so it is offered the next
+    /// pre-release; a release follows stable.
+    pub fn default_for(app_version: &str) -> Self {
+        match parse_version(app_version) {
+            Ok(v) if !v.pre.is_empty() => Self::Beta,
+            _ => Self::Stable,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Stable => "stable",

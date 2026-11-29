@@ -211,6 +211,45 @@ fn checks_run_after_a_jitter_then_every_twelve_hours() {
     }
     assert_eq!(Channel::parse("beta"), Channel::Beta);
     assert_eq!(Channel::parse("nonsense"), Channel::Stable);
+    // A pre-release build follows the beta channel unless the user chose.
+    assert_eq!(Channel::default_for("1.0.0-alpha.2"), Channel::Beta);
+    assert_eq!(Channel::default_for("1.0.0-rc.1"), Channel::Beta);
+    assert_eq!(Channel::default_for("1.0.0"), Channel::Stable);
+    assert_eq!(Channel::default_for("garbage"), Channel::Stable);
+}
+
+#[tokio::test]
+async fn a_pre_release_build_defaults_to_beta_and_keeps_a_chosen_channel() {
+    use nodetalk_core::CorePaths;
+    use nodetalk_core::api::{NodeTalk, NodeTalkConfig, UpdateConfig};
+    let dir = support::TempDir::new("nt-update-channel");
+    let config = |version: &str| NodeTalkConfig {
+        listen: Some("127.0.0.1:0".parse().unwrap()),
+        lan_discovery: false,
+        updates: Some(UpdateConfig {
+            base_url: "http://127.0.0.1:9/updater".into(),
+            app_version: version.into(),
+            pubkeys: vec![fixture("k1.pub")],
+            allow_http: true,
+            schedule: false,
+        }),
+        ..NodeTalkConfig::new(CorePaths::new(dir.path().join("d"), dir.path().join("dl")))
+    };
+    let node = NodeTalk::start(config("1.0.0-alpha.2")).await.unwrap();
+    assert_eq!(node.update_status().await.unwrap().channel, Channel::Beta);
+    node.set_setting("update.channel", "stable").await.unwrap();
+    assert_eq!(node.update_status().await.unwrap().channel, Channel::Stable);
+    node.shutdown().await;
+    // A stable build without a choice follows stable.
+    let dir2 = support::TempDir::new("nt-update-channel2");
+    let node = NodeTalk::start(NodeTalkConfig {
+        paths: CorePaths::new(dir2.path().join("d"), dir2.path().join("dl")),
+        ..config("1.0.0")
+    })
+    .await
+    .unwrap();
+    assert_eq!(node.update_status().await.unwrap().channel, Channel::Stable);
+    node.shutdown().await;
 }
 
 /// Serves fixed responses: path → (status, body).

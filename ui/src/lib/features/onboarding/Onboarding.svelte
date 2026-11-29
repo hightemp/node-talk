@@ -2,6 +2,7 @@
 	// First-run wizard (T-813, FR-U7): language, name, theme, a firewall
 	// hint on Windows, then a short "how it works". Each choice applies at
 	// once; "Skip" keeps the defaults. Finishing stores ONBOARDED_KEY.
+	import { CHANNEL_KEY, defaultChannel } from '#lib/features/updates/updates.ts';
 	import { onMount, untrack } from 'svelte';
 	import { LOCALES, i18n, t, type MessageKey } from '#lib/i18n/index.ts';
 	import { Icon, type IconName } from '#lib/icons/index.ts';
@@ -73,9 +74,12 @@
 	const suggestedName = $derived(LOCALES.find((l) => l.code === suggested)?.nativeName);
 
 	onMount(() => {
-		void api
-			.appInfo()
-			.then((info) => (reported = info.platform))
+		void Promise.all([api.appInfo(), api.get(CHANNEL_KEY).catch(() => null)])
+			.then(([info, chosen]) => {
+				reported = info.platform;
+				// The channel the core follows until one is chosen.
+				updateChannel = chosen || defaultChannel(info.version);
+			})
 			.catch(() => {});
 		void api
 			.identity()

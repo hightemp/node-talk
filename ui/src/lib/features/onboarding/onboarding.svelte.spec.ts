@@ -58,9 +58,11 @@ describe('Onboarding', () => {
 		// T-1210: update mode and channel (FR-UP4).
 		await expect.element(page.getByRole('heading', { name: 'Updates' })).toBeVisible();
 		await page.getByRole('radio', { name: "Don't check (offline networks)" }).click();
-		await page.getByRole('radio', { name: 'Beta' }).click();
+		// A pre-release build (1.0.0-dev) starts on beta; the choice is stored.
+		await expect.element(page.getByRole('radio', { name: 'Beta' })).toBeChecked();
+		await page.getByRole('radio', { name: 'Stable' }).click();
 		expect(api.values.get('update.mode')).toBe('off');
-		expect(api.values.get('update.channel')).toBe('beta');
+		expect(api.values.get('update.channel')).toBe('stable');
 		await page.getByRole('button', { name: 'Next' }).click();
 
 		await expect.element(page.getByRole('heading', { name: 'You’re all set' })).toBeVisible();
@@ -70,6 +72,27 @@ describe('Onboarding', () => {
 		await page.getByRole('button', { name: 'Start' }).click();
 		await vi.waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		expect(api.values.get('ui.onboarded')).toBe('1');
+	});
+
+	it('preselects the update channel of the build unless one was chosen', async () => {
+		for (const [version, seed, checked] of [
+			['1.0.0-alpha.2', {}, 'Beta'],
+			['1.0.0', {}, 'Stable'],
+			['1.0.0-alpha.2', { 'update.channel': 'stable' }, 'Stable']
+		] as const) {
+			const api = createMockSettingsApi({ ...seed }, { version });
+			const screen = await render(Onboarding, {
+				api,
+				theme: makeTheme(),
+				platform: 'linux',
+				systemLocale: 'en-US',
+				oncomplete: () => {}
+			});
+			for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next' }).click();
+			await expect.element(page.getByRole('heading', { name: 'Updates' })).toBeVisible();
+			await expect.element(page.getByRole('radio', { name: checked })).toBeChecked();
+			await screen.unmount();
+		}
 	});
 
 	it('switches the language at once', async () => {
