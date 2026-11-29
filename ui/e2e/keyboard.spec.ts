@@ -86,6 +86,8 @@ test('dialogs trap focus and give it back on close', async ({ page }) => {
 	await page.keyboard.press('Enter');
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toBeVisible();
+	// A form dialog starts in its first field, not on the close button.
+	await expect(dialog.getByRole('textbox', { name: 'Address' })).toBeFocused();
 	for (let i = 0; i < 12; i++) {
 		await page.keyboard.press('Tab');
 		await expect(dialog.locator(':focus')).toHaveCount(1);

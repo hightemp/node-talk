@@ -24,6 +24,7 @@
 		footer,
 		onclose
 	}: Props = $props();
+	let panel = $state<HTMLElement | null>(null);
 </script>
 
 <Dialog.Root
@@ -34,7 +35,21 @@
 >
 	<Dialog.Portal>
 		<Dialog.Overlay class="dialog-overlay" />
-		<Dialog.Content class="dialog-panel {variant}">
+		<Dialog.Content
+			class="dialog-panel {variant}"
+			bind:ref={panel}
+			onOpenAutoFocus={(e) => {
+				// A form starts in its first field rather than on the close
+				// button (T-1301); other dialogs keep the default.
+				const field = panel?.querySelector<HTMLElement>(
+					'.dialog-body :is(input:not([type=hidden]), textarea, select):not(:disabled)'
+				);
+				if (field) {
+					e.preventDefault();
+					field.focus();
+				}
+			}}
+		>
 			<!-- Not <header>: portaled to <body>, it would be a second banner. -->
 			<div class="dialog-header">
 				<Dialog.Title class="dialog-title">{title}</Dialog.Title>
