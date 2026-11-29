@@ -954,7 +954,7 @@ pub fn open_url(app: tauri::AppHandle<crate::AppRuntime>, url: String) -> Result
 // ----------------------------------------------------------------- locale
 
 /// Saves the UI language (`en`, `ru`, `system`) and relocalizes the
-/// native parts (tray menu, tooltip) immediately.
+/// native parts (tray menu, tooltip, macOS menu bar) immediately.
 #[tauri::command]
 #[specta::specta]
 pub async fn set_language(
@@ -972,6 +972,10 @@ pub async fn set_language(
     state.node.set_setting("i18n.language", &preference).await?;
     #[cfg(all(desktop, not(test)))]
     crate::tray::refresh(&app, &state).await;
+    #[cfg(all(target_os = "macos", not(test)))]
+    if let Err(e) = crate::app_menu::apply(&app, crate::i18n::locale(&state).await) {
+        tracing::warn!("menu bar: {e}");
+    }
     #[cfg(any(not(desktop), test))]
     let _ = app;
     Ok(())

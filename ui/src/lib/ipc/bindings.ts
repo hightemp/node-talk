@@ -123,7 +123,7 @@ export const commands = {
 	openUrl: (url: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("open_url", { url }, options)),
 	/**
 	 *  Saves the UI language (`en`, `ru`, `system`) and relocalizes the
-	 *  native parts (tray menu, tooltip) immediately.
+	 *  native parts (tray menu, tooltip, macOS menu bar) immediately.
 	 */
 	setLanguage: (preference: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_language", { preference }, options)),
 	/**  Do-not-disturb from the UI: persists and refreshes the tray icon. */

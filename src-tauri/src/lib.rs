@@ -1,6 +1,9 @@
 //! Tauri shell: wires `nodetalk-core` to the WebView (commands, events,
 //! window, tray). No business logic lives here.
 
+// The macOS menu bar; its labels are tested on every host.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod app_menu;
 mod commands;
 mod external;
 mod i18n;
@@ -185,6 +188,13 @@ pub fn run() {
             ))?;
             tracing::info!("startup: core running after {} ms", startup::elapsed_ms());
             state::spawn_event_bridge(app.handle().clone(), &state);
+            #[cfg(target_os = "macos")]
+            if let Err(e) = app_menu::apply(
+                app.handle(),
+                tauri::async_runtime::block_on(i18n::locale(&state)),
+            ) {
+                tracing::warn!("menu bar: {e}");
+            }
             #[cfg(desktop)]
             let tray_available = {
                 let tray = tray::create(app.handle(), &state);
