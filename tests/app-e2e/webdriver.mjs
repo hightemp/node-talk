@@ -31,8 +31,18 @@ export class Element {
 		this.s = session;
 		this.id = id;
 	}
-	click() {
-		return this.s.cmd('POST', `/element/${this.id}/click`, {});
+	/** Clicks, retrying while the element is still covered or animating in
+	 *  (a closing dialog's overlay, a card sliding in). */
+	async click() {
+		const end = Date.now() + 5_000;
+		for (;;) {
+			try {
+				return await this.s.cmd('POST', `/element/${this.id}/click`, {});
+			} catch (e) {
+				if (Date.now() > end || !/not interactable|intercepted/.test(String(e))) throw e;
+				await sleep(150);
+			}
+		}
 	}
 	type(text) {
 		return this.s.cmd('POST', `/element/${this.id}/value`, { text });
