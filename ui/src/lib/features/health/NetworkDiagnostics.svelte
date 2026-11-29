@@ -20,7 +20,7 @@
 	<dt>{t('health.discovery')}</dt>
 	<dd class={status.discovery.state}>{discoveryLabel(status.discovery)}</dd>
 	<dt>{t('health.your_address')}</dt>
-	<dd>
+	<dd class="addresses">
 		{#if addresses.length}
 			<ul>
 				{#each addresses as a (a)}
@@ -58,6 +58,11 @@
 		min-inline-size: 0;
 		color: var(--text);
 	}
+	/* Under its label at full width: a machine with many interfaces lists
+	   a dozen addresses, too wide beside the label in the peer list. */
+	dd.addresses {
+		grid-column: 1 / -1;
+	}
 	dd.failed {
 		color: var(--danger);
 	}
@@ -77,6 +82,8 @@
 		gap: var(--space-1);
 	}
 	code {
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
 		font-family: var(--font-mono);
 		user-select: text;
 	}

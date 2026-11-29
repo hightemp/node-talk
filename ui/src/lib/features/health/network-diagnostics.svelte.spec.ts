@@ -36,4 +36,19 @@ describe('NetworkDiagnostics', () => {
 		await expect.element(page.getByText('192.168.1.5:45823')).toBeVisible();
 		expect(page.getByText(/Not on Wi-Fi/).query()).toBeNull();
 	});
+
+	it('fits a narrow panel with many addresses (T-1305)', async () => {
+		const host = document.createElement('div');
+		host.style.inlineSize = '230px';
+		document.body.append(host);
+		const many = Array.from({ length: 12 }, (_, i) => `192.168.${100 + i}.1`);
+		const { container } = await render(NetworkDiagnostics, {
+			target: host,
+			props: { status: status({ addresses: many, tcp_port: 38985 }) }
+		});
+		await expect.element(page.getByText('192.168.111.1:38985')).toBeVisible();
+		const panel = container.querySelector('.diag') as HTMLElement;
+		expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+		host.remove();
+	});
 });
