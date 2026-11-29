@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-29
+
+NodeTalk 1.0: the LAN messenger rewritten on Rust, Tauri 2 and Svelte 5,
+for Windows, macOS, Linux and Android. It still talks to NodeTalk 0.1.x.
+
+### Added
+- Windows, macOS, Linux and **Android 8+** from one code base.
+- **Encrypted protocol v2** (Noise XX): keys as identities, safety codes,
+  protection against unencrypted downgrades; protocol v1 with NodeTalk
+  0.1.x.
+- Chat: replies, edits, deletes for everyone, reactions, Markdown with
+  code highlighting, search in a chat and across chats, offline queue,
+  drafts, multi-select copy.
+- Files: drag and drop, paste, parallel resumable transfers with
+  integrity checks, image previews and viewer, "Save as".
+- Themes (light, dark, sepia and more, accent colors, density, scale),
+  a custom titlebar, a responsive layout from phone to wide screens,
+  command palette and keyboard shortcuts.
+- Tray, start with the OS, single instance, desktop notifications.
+- Android: background service, notifications with inline reply and "Mark
+  read", "Share to NodeTalk", files in Download/NodeTalk, mobile layout.
+- Network diagnostics, identity conflict warning, event log with export.
+- Signed updates per channel (stable, beta): in place for NSIS, MSI,
+  macOS and AppImage, through the system installer on Android, a
+  download link for deb, rpm and the portable zip; offline `.ntupdate`
+  packages.
+- English and Russian, switched at runtime; first-run wizard with import
+  from 0.1.x.
+- Screen reader support: checked with the Windows UI Automation tree
+  (Narrator) and the macOS accessibility tree (VoiceOver).
+
+### Changed since 1.0.0-alpha.2
+- The macOS menu bar follows the app language.
+- Release notes in the update dialog are rendered, not raw Markdown.
+
+### Fixed since 1.0.0-alpha.2
+- Screen readers: peer rows read name, flags, status and unread count
+  separately; the peer list, settings radio groups, select lists and
+  palette results are named; onboarding steps are read; form dialogs
+  open in their first field.
+- Network diagnostics overflowed a narrow peer panel with many
+  addresses.
+- Update dialog buttons did not fit a small window.
+
+### Migrating from 0.1.x
+- Windows: the installer removes 0.1.x first; your data stays and the
+  first start imports it. Other platforms: install 1.0 next to 0.1.x; the
+  first start offers to import the identity, peers and history (later:
+  Settings → Data). Then stop running 0.1.x on that device.
+- 0.1.x has no updater: install 1.0 by hand once; later versions update
+  themselves.
+
+### Known limitations
+- Builds are not signed with an Apple or Microsoft certificate. macOS
+  blocks the first start once: on macOS 15+ allow it in System Settings →
+  Privacy & Security → Open Anyway (older: right-click → Open). Windows
+  SmartScreen may ask once.
+- Tested on Windows 10, macOS 15 (Apple silicon), Ubuntu 24.04 (X11 and
+  Wayland) and Android 15; other versions in the matrix were not tried.
+- MSI installers are built for stable versions only.
+
 ## [1.0.0-alpha.2] - 2026-11-29
 
 Second preview. Mostly fixes found in testing; it is also the first
