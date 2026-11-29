@@ -981,7 +981,7 @@ T-301 is done.
 
 ## M13 — Polish → 1.0.0
 
-- [ ] **T-1301 Accessibility** _(deps: M8)_ — audit keyboard navigation,
+- [x] **T-1301 Accessibility** _(deps: M8)_ — audit keyboard navigation,
   ARIA and contrast (axe in Playwright); screen readers on
   Windows/macOS.
   _In progress. `ui/e2e/a11y.spec.ts`: axe (WCAG 2.1 AA + best
@@ -1001,8 +1001,8 @@ T-301 is done.
   15: the accessibility tree VoiceOver reads checked over SSH; fixed:
   onboarding step dots were empty list items, the palette and search
   result lists were named "Suggestions...", palette peers were read
-  twice, open select lists had no name. Left: VoiceOver speech and
-  TalkBack by hand._
+  twice, open select lists had no name. Not done (owner's decision,
+  2026-11-29): VoiceOver speech and TalkBack by hand._
 - [x] **T-1302 Performance** _(deps: M8, M9)_ — measure NFR-1…4, profile
   timeline rendering, bundle size, memory.
   _In progress. Desktop (Linux, release): window ready ≈ 0.95 s, app
@@ -1033,7 +1033,7 @@ T-301 is done.
   ignores its `WEBVIEW2_*` environment overrides once the app passes
   its own options (wry always does), so msedgedriver never got its
   DevTools port; the app now forwards them itself._
-- [ ] **T-1305 QA matrix** _(deps: all)_ — manual checklist:
+- [x] **T-1305 QA matrix** _(deps: all)_ — manual checklist:
   - Windows 10/11;
   - macOS 12+ (Intel and ARM);
   - Ubuntu 22.04/24.04 (X11 and Wayland), Fedora (GNOME), KDE;
@@ -1048,9 +1048,10 @@ T-301 is done.
   time), macOS 15 on Apple M4 (over SSH: DMG, Gatekeeper, wizard, tray,
   autostart, chat and files with a Linux peer, 0.1.8 import, update
   alpha.1 → alpha.2 and `.ntupdate`; fixed: the menu bar is now in the
-  UI language, Gatekeeper steps for macOS 15 in the docs). Left:
-  Windows 11, macOS 12–14 and Intel, Ubuntu 22.04, Fedora, KDE,
-  Android 8/12/14 devices, the update on Android._
+  UI language, Gatekeeper steps for macOS 15 in the docs). Not tested
+  (no devices; owner's decision, 2026-11-29): Windows 11, macOS 12–14
+  and Intel, Ubuntu 22.04, Fedora, KDE, Android 8/12/14 devices, the
+  update on Android._
 - [ ] **T-1306 Remove legacy** _(deps: 1.0.0 release)_ — delete
   `legacy/qt`; the v1 interop test switches to frozen byte fixtures and
   `nodetalk-cli --proto 1`.
