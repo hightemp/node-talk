@@ -179,8 +179,50 @@ pub fn fit_to_screen<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     }
 }
 
+/// WebView2 honours `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` and
+/// `WEBVIEW2_USER_DATA_FOLDER` only when the app sets no options of its
+/// own, and wry always sets them. A driver (msedgedriver asks for a
+/// DevTools port this way) then never reached the webview (T-1304), so
+/// the app forwards them itself. wry's default arguments stay first.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn webview2_overrides(
+    get: impl Fn(&str) -> Option<String>,
+) -> (Option<String>, Option<std::path::PathBuf>) {
+    const WRY_DEFAULT: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+    let set = |k| get(k).filter(|v| !v.trim().is_empty());
+    let args = set("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").map(|a| format!("{WRY_DEFAULT} {a}"));
+    let dir = set("WEBVIEW2_USER_DATA_FOLDER").map(std::path::PathBuf::from);
+    (args, dir)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn webview2_environment_overrides_reach_the_webview() {
+        use std::collections::HashMap;
+        let env = HashMap::from([
+            (
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                "--remote-debugging-port=0",
+            ),
+            ("WEBVIEW2_USER_DATA_FOLDER", "C:\\tmp\\driver"),
+        ]);
+        let (args, dir) = super::webview2_overrides(|k| env.get(k).map(|v| v.to_string()));
+        let args = args.unwrap();
+        // wry's own defaults stay, the driver's arguments come last.
+        assert!(
+            args.starts_with("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection ")
+        );
+        assert!(args.ends_with(" --remote-debugging-port=0"));
+        assert_eq!(dir, Some(std::path::PathBuf::from("C:\\tmp\\driver")));
+
+        assert_eq!(super::webview2_overrides(|_| None), (None, None));
+        assert_eq!(
+            super::webview2_overrides(|_| Some(String::new())),
+            (None, None)
+        );
+    }
+
     #[test]
     fn a_window_larger_than_the_work_area_is_shrunk_and_moved_inside() {
         let area = Rect {

@@ -235,7 +235,7 @@ pub fn run() {
             app.manage(LogGuard(guard));
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("error while building NodeTalk")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event
@@ -303,6 +303,25 @@ fn prepare_main_window(window: &tauri::WebviewWindow, state: &AppState, start_hi
             let _ = fallback.show();
         }
     });
+}
+
+#[cfg(not(test))]
+fn context() -> tauri::Context<AppRuntime> {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(windows)]
+    {
+        let (args, dir) = window::webview2_overrides(|k| std::env::var(k).ok());
+        for w in &mut context.config_mut().app.windows {
+            if args.is_some() {
+                w.additional_browser_args.clone_from(&args);
+            }
+            if dir.is_some() {
+                w.data_directory.clone_from(&dir);
+            }
+        }
+    }
+    context
 }
 
 #[cfg(not(test))]
