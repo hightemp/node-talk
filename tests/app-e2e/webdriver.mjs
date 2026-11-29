@@ -57,6 +57,15 @@ export class Element {
 
 export class Session {
 	static async start(base, capabilities) {
+		// Talking to msedgedriver directly (Windows, verbose driver log):
+		// the same mapping tauri-driver does.
+		const tauri = capabilities['tauri:options'];
+		if (tauri && process.env.E2E_NATIVE === 'edge') {
+			capabilities = {
+				browserName: 'webview2',
+				'ms:edgeOptions': { binary: tauri.application, args: tauri.args ?? [], webviewOptions: {} }
+			};
+		}
 		const res = await fetch(`${base}/session`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },

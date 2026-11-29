@@ -28,7 +28,7 @@ if [ "$WINDOWS" = 1 ]; then
 else
 	NATIVE="${WEBKIT_WEBDRIVER:-$(command -v WebKitWebDriver || echo "$ROOT/target/tools/WebKitWebDriver")}"
 fi
-DRIVER="$(command -v tauri-driver$EXE)"
+DRIVER="$(command -v tauri-driver$EXE || true)"
 NODE="$(command -v node$EXE)"
 
 export E2E_TMP="$(mktemp -d)"
@@ -45,7 +45,13 @@ if [ "$WINDOWS" = 0 ]; then
 		XDG_CACHE_HOME="$E2E_TMP/cache"
 	mkdir -p "$HOME"
 fi
-"$DRIVER" --port 4444 --native-driver "$NATIVE" >"$E2E_TMP/driver.log" 2>&1 &
+if [ "$WINDOWS" = 1 ]; then
+	# msedgedriver directly, so its verbose log shows why a session fails.
+	export E2E_NATIVE=edge
+	"$NATIVE" --port=4444 --verbose --log-path="$(cygpath -w "$E2E_TMP/driver.log")" >/dev/null 2>&1 &
+else
+	"$DRIVER" --port 4444 --native-driver "$NATIVE" >"$E2E_TMP/driver.log" 2>&1 &
+fi
 DPID=$!
 for _ in $(seq 1 100); do
 	curl -s --noproxy '*' http://127.0.0.1:4444/status >/dev/null 2>&1 && break
@@ -54,7 +60,7 @@ done
 status=0
 "$NODE" --test --test-concurrency=1 "$ROOT"/tests/app-e2e/*.test.mjs || status=$?
 if [ "$status" -ne 0 ]; then
-	echo "--- driver log"; tail -40 "$E2E_TMP/driver.log"
+	echo "--- driver log"; grep -v "^\\[.*DEBUG" "$E2E_TMP/driver.log" | tail -80 || true
 	for f in "$E2E_TMP"/cli*.log; do [ -f "$f" ] && { echo "--- $f"; tail -20 "$f"; }; done
 	if [ "$WINDOWS" = 1 ]; then
 		# Did the app itself fail? Run it directly for a few seconds.
