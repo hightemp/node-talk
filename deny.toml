@@ -14,6 +14,9 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant via zbus (single-instance)" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names via zbus (single-instance)" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via zbus (single-instance)" },
+    # curve25519-dalek 4.1.3 via snow 0.10 (no newer snow): the AVX-512 bug
+    # needs a nightly build in 4.x; we build on stable. 5.x is at 5.1.0.
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4 via snow; AVX-512 backend is nightly-only in 4.x" },
 ]
 
 [licenses]
