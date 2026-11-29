@@ -16,11 +16,10 @@
   <a href="https://tauri.app/"><img src="https://img.shields.io/badge/Rust-Tauri%202-orange?logo=rust" alt="Rust, Tauri 2"></a>
   <a href="https://svelte.dev/"><img src="https://img.shields.io/badge/Svelte-5-ff3e00?logo=svelte&logoColor=white" alt="Svelte 5"></a>
   <a href="#install"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-lightgrey.svg" alt="Platforms"></a>
+  <img src="https://asdertasd.site/counter/node-talk" alt="Visitors">
 </p>
 
 <p align="center"><b>English</b> | <a href="README.ru.md">Русский</a></p>
-
-![](https://asdertasd.site/counter/node-talk)
 
 A serverless peer-to-peer messenger for local networks: peers find each
 other automatically, chat and send files end-to-end encrypted, with no
