@@ -1019,16 +1019,16 @@ T-301 is done.
   Runs in the pinned Playwright container (`make test-visual`, CI job
   "UI visual snapshots"); the demo takes `ui.*`/`i18n.*` URL settings
   and `?calm`._
-- [ ] **T-1304 E2E** _(deps: M8)_ — `tauri-driver` on Linux/Windows:
+- [x] **T-1304 E2E** _(deps: M8)_ — `tauri-driver` on Linux/Windows:
   onboarding, chat with `nodetalk-cli`, file, settings, theme and
   language switching.
   _`tests/app-e2e/` with a dependency-free WebDriver client,
   `scripts/app-e2e.sh` (Xvfb, own D-Bus session, throwaway profile, no
   LAN), `make test-app-e2e`, CI job "App E2E" on Linux and Windows.
-  Green on Linux (local and CI). Windows CI: the app starts under
-  msedgedriver (matching WebView2 157) but no DevTools port appears
-  ("DevToolsActivePort file doesn't exist"); the job is non-blocking
-  until that is solved._
+  Green on Linux and Windows. Windows needed an app fix: WebView2
+  ignores its `WEBVIEW2_*` environment overrides once the app passes
+  its own options (wry always does), so msedgedriver never got its
+  DevTools port; the app now forwards them itself._
 - [ ] **T-1305 QA matrix** _(deps: all)_ — manual checklist:
   - Windows 10/11;
   - macOS 12+ (Intel and ARM);

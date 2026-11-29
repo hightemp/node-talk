@@ -1084,15 +1084,16 @@ M7/M8). T-301 выполнена.
   запросом доверия). Запускается в зафиксированном контейнере
   Playwright (`make test-visual`, CI-джоба «UI visual snapshots»); демо
   принимает настройки `ui.*`/`i18n.*` в URL и `?calm`._
-- [ ] **T-1304 E2E** _(deps: M8)_ — `tauri-driver` на Linux/Windows:
+- [x] **T-1304 E2E** _(deps: M8)_ — `tauri-driver` на Linux/Windows:
   онбординг, чат с `nodetalk-cli`, файл, настройки, смена темы и языка.
   _`tests/app-e2e/` с WebDriver-клиентом без зависимостей,
   `scripts/app-e2e.sh` (Xvfb, своя D-Bus-сессия, одноразовый профиль,
   без LAN), `make test-app-e2e`, CI-джоба «App E2E» на Linux и Windows.
-  На Linux зелёный (локально и в CI). Windows CI: приложение стартует
-  под msedgedriver (совпадает с WebView2 157), но порт DevTools не
-  появляется («DevToolsActivePort file doesn't exist»); пока это не
-  решено, джоба не блокирующая._
+  Зелёный на Linux и Windows. Для Windows понадобилось исправление в
+  приложении: WebView2 игнорирует переопределения `WEBVIEW2_*` из
+  окружения, если приложение передаёт свои опции (wry передаёт всегда),
+  поэтому msedgedriver не получал порт DevTools; теперь приложение
+  передаёт их само._
 - [ ] **T-1305 QA-матрица** _(deps: все)_ — ручной чек-лист:
   - Windows 10/11;
   - macOS 12+ (Intel и ARM);

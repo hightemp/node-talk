@@ -99,10 +99,6 @@ jobs:
     name: App E2E ${{ matrix.os }} (tauri-driver)
     needs: ui
     runs-on: ${{ matrix.os }}
-    # Windows: the app starts under msedgedriver but WebView2 never opens
-    # its DevTools port ("DevToolsActivePort file doesn't exist"); being
-    # investigated (TASKS T-1304), so it does not block yet.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:

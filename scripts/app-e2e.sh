@@ -4,8 +4,9 @@
 # Linux: a virtual display in its own D-Bus session, with a throwaway HOME
 # and data dirs and no LAN discovery, so it never touches the desktop, the
 # real profile or the network. Needs WebKitWebDriver (webkit2gtk-driver).
-# Windows (Git Bash, CI): msedgedriver from $EDGEWEBDRIVER; known folders
+# Windows (Git Bash, CI): msedgedriver from $EDGE_WEBDRIVER; known folders
 # cannot be redirected there, so run it on a throwaway machine only.
+# E2E_EDGE_VERBOSE=1 talks to msedgedriver directly with a verbose log.
 # The peer is nodetalk-cli on 127.0.0.1.
 #
 #   NODETALK_BIN=target/debug/nodetalk scripts/app-e2e.sh
@@ -34,7 +35,9 @@ NODE="$(command -v node$EXE)"
 export E2E_TMP="$(mktemp -d)"
 cleanup() {
 	[ -n "${DPID:-}" ] && kill "$DPID" 2>/dev/null || true
-	rm -rf "$E2E_TMP"
+	# Native Windows drivers outlive the Git Bash wrapper and hold their log.
+	[ "$WINDOWS" = 1 ] && taskkill //F //IM msedgedriver.exe >/dev/null 2>&1
+	rm -rf "$E2E_TMP" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -45,8 +48,8 @@ if [ "$WINDOWS" = 0 ]; then
 		XDG_CACHE_HOME="$E2E_TMP/cache"
 	mkdir -p "$HOME"
 fi
-if [ "$WINDOWS" = 1 ]; then
-	# msedgedriver directly, so its verbose log shows why a session fails.
+if [ "$WINDOWS" = 1 ] && [ -n "${E2E_EDGE_VERBOSE:-}" ]; then
+	# Debugging: msedgedriver directly, with a verbose log of the session.
 	export E2E_NATIVE=edge
 	"$NATIVE" --port=4444 --verbose --log-path="$(cygpath -w "$E2E_TMP/driver.log")" >/dev/null 2>&1 &
 else
