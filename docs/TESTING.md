@@ -33,6 +33,7 @@ Where tests live:
 | NSIS hooks | `scripts/tests/nsis-hooks-check.nsi` | `makensis` (CI) |
 | Accessibility, keyboard | `ui/e2e/a11y.spec.ts`, `ui/e2e/keyboard.spec.ts` on the demo UI | Playwright + axe, `make test-e2e` |
 | Visual snapshots | `ui/e2e/visual.spec.ts`, images in `ui/e2e/__screenshots__` | Playwright in Docker, `make test-visual` |
+| Timeline performance | `ui/e2e/perf.spec.ts` (100 000 messages) | Playwright, `make test-e2e` |
 
 Interop with NodeTalk 0.1.x runs the real Qt networking stack through a
 headless peer (`legacy/qt/tools/qt_peer.cpp`):
@@ -62,6 +63,18 @@ request. `ui/e2e/scenes.ts` lists the screens both suites visit.
   same in CI). After an intended UI change run `make test-visual-update`
   and review the changed PNGs in the diff. A failing CI run uploads the
   diffs as the `ui-visual-diff` artifact.
+
+Performance (T-1302, PRD NFR-1…4):
+
+| What | How | Last result (dev laptop, Linux) |
+|------|-----|------------------|
+| NFR-1 start | `make measure-startup` (release build on Xvfb, own D-Bus session, throwaway profile, no LAN); the app logs `startup: core running / window ready after N ms` | core ≈ 0.55 s, window ready ≈ 0.95 s |
+| NFR-2 timeline | `ui/e2e/perf.spec.ts`: 100 000 messages (`?bulk=100000`), fast wheel scrolling back through ~5 000 of them | median frame 16 ms, ≤ 40 DOM rows |
+| NFR-3 memory | `make measure-startup`: RSS, PSS and private memory of the app process (WebKit processes reported apart) | RSS 187 MB, PSS 101 MB, private 66 MB |
+| NFR-4 transfer | `make bench` (v2 over loopback, encrypted, to disk) | 113–157 MB/s ≥ 100 MB/s |
+| Bundle | `pnpm ui:size` after the UI build (CI): budget JS 340 KB, CSS 20 KB, one chunk 130 KB, gzipped | JS 288 KB, CSS 12 KB |
+
+The Android start (NFR-1, ≤ 2.5 s) is read from logcat: `adb logcat | grep startup:`.
 
 Gotcha: a `beforeEach(() => mock.mockReset())` arrow returns the mock,
 which Vitest treats as a teardown hook and calls. Use a block body.

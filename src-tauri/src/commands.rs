@@ -829,6 +829,9 @@ pub async fn set_window_background(
 #[specta::specta]
 pub fn window_ready(window: tauri::WebviewWindow<crate::AppRuntime>) {
     use tauri::Manager;
+    if let Some(ms) = crate::startup::first_ready() {
+        tracing::info!("startup: window ready after {ms} ms");
+    }
     let hidden = window
         .try_state::<crate::window::StartupFlags>()
         .is_some_and(|f| f.start_hidden);

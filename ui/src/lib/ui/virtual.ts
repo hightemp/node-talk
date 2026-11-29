@@ -96,11 +96,36 @@ export function anchorAt(ix: HeightIndex, scrollTop: number): Anchor {
 	return { index, delta: scrollTop - ix.offset(index) };
 }
 
-/** How many keys were added in front of the previous list (0 if not a prepend). */
+/**
+ * How many keys were added in front of the previous list (0 if not a
+ * prepend). Measured on the last key: the first one can stay first, like a
+ * day separator above older rows of the same day.
+ */
 export function prependedCount(prev: readonly string[], next: readonly string[]): number {
 	if (!prev.length) return 0;
-	const at = next.indexOf(prev[0]);
-	return at > 0 ? at : 0;
+	const at = next.lastIndexOf(prev[prev.length - 1]);
+	return Math.max(0, at - (prev.length - 1));
+}
+
+/**
+ * The row to hold in place across a list change, scanning down from the
+ * row at the top of the view (`index`): the first one still in the list
+ * and, after a prepend, one that moved with it (T-1302: a separator that
+ * stayed first used to pin the view to the top). `from`/`to` are its
+ * positions before and after.
+ */
+export function anchorRow(
+	prev: readonly string[],
+	next: readonly string[],
+	index: number,
+	scan = 50
+): { from: number; to: number } | null {
+	const shift = prependedCount(prev, next);
+	for (let i = index; i < Math.min(prev.length, index + scan); i++) {
+		const to = next.indexOf(prev[i]);
+		if (to >= 0 && (shift === 0 || to === i + shift)) return { from: i, to };
+	}
+	return null;
 }
 
 /** Rows actually on screen (no overscan) and whether the view is at the end. */

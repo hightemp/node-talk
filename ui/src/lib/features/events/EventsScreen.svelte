@@ -3,6 +3,7 @@
 	// level, kind and peer (in the core) plus text (here), and export.
 	import { onMount, untrack } from 'svelte';
 	import { i18n, t } from '#lib/i18n/index.ts';
+	import { formatDate } from '#lib/i18n/format.ts';
 	import { Icon } from '#lib/icons/index.ts';
 	import type { ExportFormat } from '#lib/ipc/bindings.ts';
 	import type { LogEvent } from '#lib/ipc/backend.ts';
@@ -102,9 +103,7 @@
 	];
 
 	const time = (ts: number) =>
-		new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'short', timeStyle: 'medium' }).format(
-			new Date(ts * 1000)
-		);
+		formatDate(ts, i18n.locale, { dateStyle: 'short', timeStyle: 'medium' });
 
 	function onLevelKey(e: KeyboardEvent): void {
 		const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;

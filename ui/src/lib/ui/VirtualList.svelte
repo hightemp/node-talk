@@ -8,7 +8,7 @@
 	import {
 		HeightIndex,
 		anchorAt,
-		prependedCount,
+		anchorRow,
 		visibleRange,
 		type VisibleState
 	} from './virtual.ts';
@@ -70,13 +70,16 @@
 		let target: number | null = null;
 		let anchor: { at: number; delta: number } | null = null;
 		if (following() || (!el && stickToBottom)) target = BOTTOM;
-		else if (el) {
-			// Keep the row at the top of the view where it is.
+		else if (el && keys.length) {
+			// Keep the row at the top of the view where it is (or the first
+			// one below it that moved with a prepend).
 			const a = anchorAt(ix, Math.max(0, el.scrollTop - pad));
-			const k = keys[a.index];
-			const guess = a.index + prependedCount(keys, next);
-			const at = k === undefined ? -1 : next[guess] === k ? guess : next.indexOf(k);
-			if (at >= 0) anchor = { at, delta: a.delta };
+			const row = anchorRow(keys, next, a.index);
+			if (row)
+				anchor = {
+					at: row.to,
+					delta: a.delta - (ix.offset(row.from) - ix.offset(a.index))
+				};
 		}
 		if (next.length !== keys.length) {
 			startFired = false;
@@ -136,7 +139,9 @@
 			if (!onvisible || !el || !h) return;
 			const start = ix.size ? ix.indexAt(y) : 0;
 			const end = ix.size ? Math.min(ix.size, ix.indexAt(y + h - 0.5) + 1) : 0;
-			const state = { start, end, atBottom: atBottom() };
+			// From the model, not the DOM: reading scrollHeight here forced a
+			// layout on every scroll frame (T-1302).
+			const state = { start, end, atBottom: ix.total - y - h <= 4 };
 			const sig = `${start}:${end}:${state.atBottom}`;
 			if (sig === lastVisible) return;
 			lastVisible = sig;

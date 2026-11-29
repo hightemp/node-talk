@@ -106,6 +106,40 @@ describe('Timeline', () => {
 		await expect.element(page.getByText(/beginning of your conversation/)).toBeVisible();
 	});
 
+	it('keeps loading history when a fast scroll reaches the top mid-load (T-1302)', async () => {
+		stores.stop();
+		backend = createMockBackend({
+			peers: [peer],
+			messages: Array.from({ length: 160 }, (_, i) =>
+				makeMessage({ id: `h${i}`, peer_id: 'a', ts: NOW - 86400 + i * 60, body: `h ${i}` })
+			)
+		});
+		stores = createStores(backend);
+		await stores.start();
+		const { container } = await mountTimeline();
+		await expect.element(page.getByText('h 159')).toBeVisible();
+		const list = container.querySelector<HTMLElement>('[role="list"]')!;
+		const atTop = () => {
+			list.scrollTop = 0;
+			list.dispatchEvent(new Event('scroll'));
+		};
+		// A fling: the new page is in the store and already scrolled past
+		// before the load call has returned.
+		const real = stores.chats.loadOlder.bind(stores.chats);
+		let first = true;
+		stores.chats.loadOlder = async (id: string, size?: number) => {
+			await real(id, size);
+			if (!first) return;
+			first = false;
+			await new Promise((r) => requestAnimationFrame(r));
+			atTop();
+			await new Promise((r) => requestAnimationFrame(r));
+		};
+		atTop();
+		// No further scroll events: the dropped request must not stall paging.
+		await vi.waitFor(() => expect(stores.chats.messages('a')).toHaveLength(150));
+	});
+
 	it('offers a jump to the latest message when scrolled up', async () => {
 		const { container } = await mountTimeline();
 		await expect.element(page.getByText('Queued one')).toBeVisible();

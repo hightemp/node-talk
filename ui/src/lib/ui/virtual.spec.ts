@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HeightIndex, anchorAt, prependedCount, visibleRange } from './virtual.ts';
+import { HeightIndex, anchorAt, anchorRow, prependedCount, visibleRange } from './virtual.ts';
 
 describe('HeightIndex', () => {
 	it('answers offsets, totals and lookups with variable heights', () => {
@@ -67,6 +67,22 @@ describe('scroll anchoring', () => {
 		expect(prependedCount(['a', 'b'], ['a', 'b', 'c'])).toBe(0);
 		expect(prependedCount([], ['a'])).toBe(0);
 		expect(prependedCount(['x'], ['a', 'b'])).toBe(0);
+		// A day separator stays first while older rows of that day come in.
+		expect(prependedCount(['day', 'm1', 'm2'], ['day', 'm-1', 'm0', 'm1', 'm2'])).toBe(2);
+		// Something appended at the same time does not matter.
+		expect(prependedCount(['c', 'd'], ['a', 'c', 'd', 'e'])).toBe(1);
+	});
+
+	it('anchors on a row that moved with the prepend (T-1302)', () => {
+		const prev = ['day', 'm1', 'm2', 'm3'];
+		const next = ['day', 'm-1', 'm0', 'm1', 'm2', 'm3'];
+		// The separator at the top did not move: the next row is the anchor.
+		expect(anchorRow(prev, next, 0)).toEqual({ from: 1, to: 3 });
+		expect(anchorRow(prev, next, 2)).toEqual({ from: 2, to: 4 });
+		// No prepend: the row stays where it is (or wherever it went).
+		expect(anchorRow(['a', 'b'], ['a', 'b', 'c'], 1)).toEqual({ from: 1, to: 1 });
+		expect(anchorRow(['a', 'b', 'c'], ['a', 'c'], 1)).toEqual({ from: 2, to: 1 });
+		expect(anchorRow(['a'], ['z'], 0)).toBeNull();
 	});
 
 	it('keeps the first visible row in place across a prepend', () => {

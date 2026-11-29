@@ -1,6 +1,7 @@
 // NodeTalk 0.1.x import (T-1002): what the onboarding step and the
 // Settings entry show. The core does the work (T-1001).
 import { i18n, t } from '#lib/i18n/index.ts';
+import { formatDate } from '#lib/i18n/format.ts';
 import type { ImportReport, LegacyDb, LegacyStatus_Serialize } from '#lib/ipc/bindings.ts';
 
 export type LegacyStatus = LegacyStatus_Serialize;
@@ -34,10 +35,7 @@ export function countsText(c: Counts): string {
 
 /** The result line of an import. */
 export function reportText(r: ImportReport): string {
-	const date = new Intl.DateTimeFormat(i18n.locale, {
-		dateStyle: 'medium',
-		timeStyle: 'short'
-	}).format(new Date(r.at * 1000));
+	const date = formatDate(r.at, i18n.locale, { dateStyle: 'medium', timeStyle: 'short' });
 	return t(r.fresh ? 'import.done_fresh' : 'import.done_merge', {
 		date,
 		counts: countsText(r)

@@ -62,6 +62,39 @@ export function makeMessage(m: Partial<Message> & { peer_id: string }): Message 
 	};
 }
 
+const BULK_LINES = [
+	'ok',
+	'Sounds good 👍',
+	'Can you send the latest build?',
+	'Привет! Как дела с отчётом?',
+	'The **release** is tagged, see `v1.0.0`.',
+	'I will be there in ten minutes.',
+	'Long one: the transfer resumed after the Wi-Fi dropped, the checksum matched and the file opened fine on the other laptop, so the resume path works as designed even across a restart of the app. ' +
+		'Next I will try the same with a 4 GB archive over the slow access point on the second floor.',
+	'- first\n- second\n- third',
+	'Lunch?'
+];
+
+/**
+ * A long, deterministic history for performance runs (T-1302, demo
+ * `?bulk=N`): one message every 30 s up to `now`, mixed lengths and
+ * directions, every fifth line in Markdown.
+ */
+export function bulkMessages(peerId: string, count: number, now: number): Message[] {
+	return Array.from({ length: count }, (_, i) => {
+		const body = BULK_LINES[(i * 7) % BULK_LINES.length];
+		return makeMessage({
+			id: `bulk-${peerId}-${i}`,
+			peer_id: peerId,
+			direction: i % 3 === 0 ? 'outgoing' : 'incoming',
+			body,
+			format: /[*`]|^- /.test(body) ? 'markdown' : 'plain',
+			status: 'read',
+			ts: now - (count - i) * 30
+		});
+	});
+}
+
 export function makeTransfer(t: Partial<Transfer> & { id: string }): Transfer {
 	return {
 		message_id: null,
@@ -131,6 +164,20 @@ function asAsync<T extends object>(impl: Sync<T>): T {
 export function createMockBackend(seed: MockSeed = {}): MockBackend {
 	const peers = new Map((seed.peers ?? []).map((p) => [p.id, p]));
 	const messages = [...(seed.messages ?? [])];
+	// Per-peer order as indices into `messages`, rebuilt when rows are added
+	// or removed (replacing a row keeps its index). Keeps paging a long demo
+	// history cheap, like the indexed query of the core (T-1302).
+	let layout = 0;
+	const order = new Map<string, { layout: number; idx: number[] }>();
+	const peerOrder = (peerId: string): number[] => {
+		let o = order.get(peerId);
+		if (!o || o.layout !== layout) {
+			const idx = messages.flatMap((m, i) => (m.peer_id === peerId ? [i] : []));
+			idx.sort((a, b) => messages[a].ts - messages[b].ts);
+			order.set(peerId, (o = { layout, idx }));
+		}
+		return o.idx;
+	};
 	const transfers = new Map((seed.transfers ?? []).map((t) => [t.id, t]));
 	const log = [...(seed.events ?? [])];
 	const hidden = new Set<string>();
@@ -227,9 +274,17 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 				.slice(0, limit);
 		},
 		messages: (peerId, before, limit) => {
-			const all = messages.filter((m) => m.peer_id === peerId).sort((a, b) => a.ts - b.ts);
-			const end = before ? all.findIndex((m) => m.id === before) : all.length;
-			return all.slice(Math.max(0, end - limit), end);
+			const idx = peerOrder(peerId);
+			let end = idx.length;
+			if (before) {
+				end = -1;
+				for (let i = idx.length - 1; i >= 0; i--)
+					if (messages[idx[i]].id === before) {
+						end = i;
+						break;
+					}
+			}
+			return idx.slice(Math.max(0, end - limit), Math.max(0, end)).map((i) => messages[i]);
 		},
 		sendText: (peerId, body, replyTo) => {
 			record('sendText', [peerId, body, replyTo ?? null]);
@@ -243,6 +298,7 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 				status: 'sent'
 			});
 			messages.push(m);
+			layout++;
 			emit({ kind: 'message_upserted', message: m });
 			return m;
 		},
@@ -304,6 +360,7 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 				emit({ kind: 'message_upserted', message: gone });
 			} else {
 				messages.splice(i, 1);
+				layout++;
 				emit({ kind: 'message_removed', peer_id: m.peer_id, msg_id: msgId });
 			}
 		},
@@ -312,6 +369,7 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			const i = messages.findIndex((m) => m.id === msgId && m.status === 'queued');
 			if (i < 0) return false;
 			messages.splice(i, 1);
+			layout++;
 			return true;
 		},
 		activeTransfers: () => [...transfers.values()],

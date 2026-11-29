@@ -1,6 +1,7 @@
 // Runtime i18n (T-708): typed keys, {placeholders}, CLDR plurals via
 // Intl.PluralRules, English fallback, live locale switching ($state).
 import { DEFAULT_LOCALE, type LocaleInfo, type MessageKey } from './locales.ts';
+import { formatDate } from './format.ts';
 
 export type Params = Record<string, string | number>;
 
@@ -96,13 +97,11 @@ export class I18n<K extends string = MessageKey> {
 
 	/** Time of day for a unix timestamp in seconds. */
 	time(ts: number): string {
-		return new Intl.DateTimeFormat(this.locale, { hour: '2-digit', minute: '2-digit' }).format(
-			ts * 1000
-		);
+		return formatDate(ts, this.locale, { hour: '2-digit', minute: '2-digit' });
 	}
 
 	/** Calendar date for a unix timestamp in seconds. */
 	date(ts: number): string {
-		return new Intl.DateTimeFormat(this.locale, { dateStyle: 'long' }).format(ts * 1000);
+		return formatDate(ts, this.locale, { dateStyle: 'long' });
 	}
 }

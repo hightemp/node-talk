@@ -1,7 +1,13 @@
 // The app's store instance. Inside Tauri it talks to the core; in a plain
 // browser (`pnpm dev:ui`) it runs on the in-memory demo backend.
 import { tauriBackend, type Backend } from '#lib/ipc/backend.ts';
-import { createMockBackend, makeMessage, makePeer, makeTransfer } from '#lib/ipc/mock.ts';
+import {
+	bulkMessages,
+	createMockBackend,
+	makeMessage,
+	makePeer,
+	makeTransfer
+} from '#lib/ipc/mock.ts';
 import { createStores, type Stores } from './index.svelte.ts';
 
 export const isTauri = (): boolean =>
@@ -20,6 +26,14 @@ const DEMO_PICTURE =
 
 const demoFlag = (name: string) =>
 	typeof location !== 'undefined' && new URLSearchParams(location.search).has(name);
+
+const demoCount = (name: string) =>
+	typeof location === 'undefined'
+		? 0
+		: Math.min(
+				1_000_000,
+				Math.max(0, Number(new URLSearchParams(location.search).get(name)) || 0)
+			);
 
 function demoBackend(): Backend {
 	const now = Math.floor(Date.now() / 1000);
@@ -131,7 +145,9 @@ function demoBackend(): Backend {
 				direction: 'incoming',
 				body: 'Привет 👋',
 				ts: now - 3600
-			})
+			}),
+			// T-1302: `?bulk=100000` gives bob a long history to scroll.
+			...bulkMessages('bob', demoCount('bulk'), now - 7200)
 		],
 		transfers: [
 			makeTransfer({

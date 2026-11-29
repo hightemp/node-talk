@@ -22,7 +22,8 @@ SANDBOX ?= $(CURDIR)/target/sandbox
 ARGS ?=
 
 .PHONY: help install dev dev-ui dev-sandbox build build-ui \
-	test test-rust test-ui test-scripts lint format check bench coverage \
+	test test-rust test-ui test-scripts test-e2e test-visual test-visual-update \
+	lint format check bench measure-startup coverage \
 	bindings icons deny version-check cli legacy clean android-dev android-apk android-unit android-smoke
 
 help: ## Show this help
@@ -79,6 +80,9 @@ format: ## Format Rust and UI code
 	$(PNPM) format
 
 check: lint test ## Everything CI checks
+
+measure-startup: ## Start time and memory of the release app on Xvfb (NFR-1, NFR-3; after tauri build)
+	./scripts/measure-startup.sh target/release/nodetalk 5
 
 bench: ## Transfer throughput benchmark (NFR-4, release build)
 	cargo test --release -p nodetalk-core --test chunks -- --ignored --nocapture

@@ -1,5 +1,6 @@
 // Peer card (T-815): detail rows and the peer's shared files.
 import { t, type MessageKey } from '#lib/i18n/index.ts';
+import { formatDate } from '#lib/i18n/format.ts';
 import type { PeerView, Transfer } from '#lib/ipc/backend.ts';
 import { iconFor } from '#lib/features/transfers/progress.ts';
 import { capLabels, isEncrypted, peerAddress, relativeTime } from './peers.ts';
@@ -19,8 +20,7 @@ const PLATFORMS: Record<string, string> = {
 	ios: 'iOS'
 };
 
-const date = (sec: number, locale: string) =>
-	new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(sec * 1000));
+const date = (sec: number, locale: string) => formatDate(sec, locale, { dateStyle: 'medium' });
 
 /** What we know about a peer, skipping unknown fields. */
 export function peerDetails(p: PeerView, nowSec: number, locale: string): DetailRow[] {

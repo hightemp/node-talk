@@ -36,6 +36,8 @@ jobs:
       # T-1301: axe audit and keyboard navigation on the demo UI.
       - run: pnpm --filter ui e2e
       - run: pnpm --filter ui build
+      # T-1302: bundle size budget.
+      - run: pnpm ui:size
       - uses: actions/upload-artifact@v4
         with:
           name: ui-build

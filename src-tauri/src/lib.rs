@@ -13,6 +13,7 @@ mod security;
 #[cfg_attr(desktop, allow(dead_code))]
 mod service;
 mod share;
+mod startup;
 mod state;
 mod updates;
 // Tray helpers are pure and tested on the host; mobile has no tray.
@@ -133,6 +134,7 @@ pub fn export_bindings(path: &std::path::Path) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     use tauri::Manager;
+    startup::mark();
     let builder = specta_builder();
     let app = tauri::Builder::default();
     #[cfg(desktop)]
@@ -181,6 +183,7 @@ pub fn run() {
                 state::legacy_candidates(),
                 Some(state::update_config()),
             ))?;
+            tracing::info!("startup: core running after {} ms", startup::elapsed_ms());
             state::spawn_event_bridge(app.handle().clone(), &state);
             #[cfg(desktop)]
             let tray_available = {

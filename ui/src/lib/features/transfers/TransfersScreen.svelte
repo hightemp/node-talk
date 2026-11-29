@@ -4,6 +4,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { onMount, untrack } from 'svelte';
 	import { i18n, t } from '#lib/i18n/index.ts';
+	import { formatDate } from '#lib/i18n/format.ts';
 	import { Icon } from '#lib/icons/index.ts';
 	import type { Transfer } from '#lib/ipc/backend.ts';
 	import type { Stores } from '#lib/stores/index.svelte.ts';
@@ -155,12 +156,7 @@
 	}
 
 	const when = (ts: number | null) =>
-		ts
-			? new Intl.DateTimeFormat(i18n.locale, {
-					dateStyle: 'medium',
-					timeStyle: 'short'
-				}).format(new Date(ts * 1000))
-			: '';
+		ts ? formatDate(ts, i18n.locale, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
 	function radioKeys<T extends string>(
 		e: KeyboardEvent,

@@ -4,6 +4,7 @@
 	// latest, message menu (FR-C13).
 	import { onMount, untrack } from 'svelte';
 	import { i18n, t } from '#lib/i18n/index.ts';
+	import { formatDate } from '#lib/i18n/format.ts';
 	import { Icon } from '#lib/icons/index.ts';
 	import type { Message, PeerView, Transfer } from '#lib/ipc/backend.ts';
 	import type { ChatStore, TransfersStore } from '#lib/stores/index.svelte.ts';
@@ -247,6 +248,7 @@
 		readSelection();
 	}
 	let loading = false;
+	let again = false;
 	// Bookkeeping of in-flight receipts, not UI state.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const reading = new Set<string>();
@@ -326,10 +328,19 @@
 	}
 
 	async function loadOlder(): Promise<void> {
-		if (loading || !chats.hasMore(peer.id)) return;
+		if (!chats.hasMore(peer.id)) return;
+		// A fast scroll can reach the top again before this load returns;
+		// the list will not ask twice, so remember it and go on (T-1302).
+		if (loading) {
+			again = true;
+			return;
+		}
 		loading = true;
 		try {
-			await chats.loadOlder(peer.id);
+			do {
+				again = false;
+				await chats.loadOlder(peer.id);
+			} while (again && chats.hasMore(peer.id));
 		} finally {
 			loading = false;
 		}
@@ -468,9 +479,7 @@
 	}
 
 	const fullDate = (ts: number) =>
-		new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'full', timeStyle: 'medium' }).format(
-			new Date(ts * 1000)
-		);
+		formatDate(ts, i18n.locale, { dateStyle: 'full', timeStyle: 'medium' });
 </script>
 
 <svelte:window onkeydown={onWindowKey} onpointerdown={onWindowPointer} />

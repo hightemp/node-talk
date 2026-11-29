@@ -997,6 +997,15 @@ T-301 is done.
   VoiceOver needs a Mac)._
 - [ ] **T-1302 Performance** _(deps: M8, M9)_ — measure NFR-1…4, profile
   timeline rendering, bundle size, memory.
+  _In progress. Desktop (Linux, release): window ready ≈ 0.95 s, app
+  process PSS ≈ 101 MB (RSS 187 MB with the shared WebKit libraries),
+  transfer 113–157 MB/s. `ui/e2e/perf.spec.ts` scrolls 100 000 messages
+  (median frame 16 ms); `pnpm ui:size` holds the bundle budget in CI;
+  `make measure-startup`. The profile found and fixed: history paging
+  stalled on a fast scroll (a day separator that stayed first pinned
+  the scroll anchor to the top, and a request during a load was
+  dropped), Intl formatters created per row, a forced layout per scroll
+  frame. Left: the Android start time on a device._
 - [x] **T-1303 Visual regression** _(deps: T-703)_ — Playwright
   snapshots of key screens in every built-in theme, light/dark, three
   densities.

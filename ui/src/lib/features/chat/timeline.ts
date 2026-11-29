@@ -1,6 +1,7 @@
 // Chat timeline logic (T-802): rows with day separators and author
 // groups, time/status formatting, link detection. Pure and tested.
 import { t } from '#lib/i18n/index.ts';
+import { dateTimeFormat as formatter } from '#lib/i18n/format.ts';
 import type { IconName } from '#lib/icons/index.ts';
 import type { Message } from '#lib/ipc/backend.ts';
 
@@ -29,7 +30,7 @@ export function dayLabel(ts: number, nowSec: number, locale: string): string {
 	if (days === 0) return t('chat.today');
 	if (days === 1) return t('chat.yesterday');
 	const sameYear = new Date(ts * 1000).getFullYear() === new Date(nowSec * 1000).getFullYear();
-	return new Intl.DateTimeFormat(locale, {
+	return formatter(locale, {
 		day: 'numeric',
 		month: 'long',
 		year: sameYear ? undefined : 'numeric'
@@ -37,9 +38,7 @@ export function dayLabel(ts: number, nowSec: number, locale: string): string {
 }
 
 export function formatTime(ts: number, locale: string): string {
-	return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(
-		new Date(ts * 1000)
-	);
+	return formatter(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(ts * 1000));
 }
 
 export function buildRows(messages: Message[], nowSec: number, locale: string): Row[] {

@@ -3,6 +3,7 @@
 	// result opens its chat scrolled to the message.
 	import { Command, Dialog } from 'bits-ui';
 	import { i18n, t } from '#lib/i18n/index.ts';
+	import { formatDate } from '#lib/i18n/format.ts';
 	import { Icon } from '#lib/icons/index.ts';
 	import type { Message } from '#lib/ipc/backend.ts';
 	import type { ChatStore, PeersStore } from '#lib/stores/index.svelte.ts';
@@ -60,9 +61,7 @@
 	};
 
 	const when = (ts: number) =>
-		new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-			new Date(ts * 1000)
-		);
+		formatDate(ts, i18n.locale, { dateStyle: 'medium', timeStyle: 'short' });
 
 	function choose(m: Message): void {
 		open = false;

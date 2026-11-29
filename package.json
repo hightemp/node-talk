@@ -23,6 +23,7 @@
 		"coverage": "cargo llvm-cov -p nodetalk-core --fail-under-lines 85 && pnpm --filter ui coverage",
 		"deny": "cargo deny check",
 		"test:scripts": "node --test \"scripts/tests/*.test.mjs\"",
+		"ui:size": "node scripts/ui-size.mjs",
 		"version:set": "node scripts/set-version.mjs",
 		"version:check": "node scripts/set-version.mjs --check",
 		"bindings": "UPDATE_BINDINGS=1 cargo test -p nodetalk-app typescript_bindings_are_up_to_date",
