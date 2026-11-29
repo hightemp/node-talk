@@ -1,6 +1,7 @@
 // Updates in the UI (T-1210, PRD §5.12 FR-UP10): what the core offers and
 // how this installation takes it. `tauriUpdatesApi` talks to Rust;
 // `createMockUpdatesApi` is for tests and the browser demo.
+import { renderMarkdown } from '#lib/features/chat/markdown.ts';
 import { call, commands } from '#lib/ipc/index.ts';
 import type {
 	InstallInfo,
@@ -18,6 +19,12 @@ export type { InstallInfo, UpdateChannel, UpdateMode };
 
 export const MODE_KEY = 'update.mode';
 export const CHANNEL_KEY = 'update.channel';
+
+/** Release notes (CHANGELOG Markdown) as safe HTML: the chat subset, with
+ *  headings shown as bold lines (the chat renderer has none). */
+export function renderNotes(notes: string): string {
+	return renderMarkdown(notes.replace(/^#{1,6}\s+(.+?)\s*#*$/gm, '**$1**'));
+}
 
 /** The channel a build follows until the user picks one, as in the core
  *  (`Channel::default_for`): pre-releases (`-alpha`, `-rc`…) on beta. */

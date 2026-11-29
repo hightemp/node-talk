@@ -3,6 +3,7 @@ import { UpdatesStore } from './store.svelte.ts';
 import {
 	createMockUpdatesApi,
 	defaultChannel,
+	renderNotes,
 	makeOffer,
 	offerAction,
 	releaseUrl
@@ -66,5 +67,15 @@ describe('defaultChannel', () => {
 		expect(defaultChannel('1.2.0-rc.1')).toBe('beta');
 		expect(defaultChannel('1.0.0')).toBe('stable');
 		expect(defaultChannel('1.0.0+build.5')).toBe('stable');
+	});
+});
+
+describe('renderNotes', () => {
+	it('renders release notes: headings as bold lines, lists, emphasis, no raw HTML', () => {
+		const html = renderNotes('### Fixed\n- **Paging** works\n- <img src=x onerror=alert(1)>');
+		expect(html).toContain('<strong>Fixed</strong>');
+		expect(html).toContain('<li><strong>Paging</strong> works</li>');
+		expect(html).not.toContain('<img');
+		expect(html).not.toContain('###');
 	});
 });

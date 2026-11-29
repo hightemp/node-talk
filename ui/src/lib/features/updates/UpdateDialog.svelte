@@ -5,6 +5,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { Banner, Button, Dialog, toasts } from '#lib/ui/index.ts';
 	import type { UpdatesStore } from './store.svelte.ts';
+	import { renderNotes } from './updates.ts';
 
 	interface Props {
 		updates: UpdatesStore;
@@ -52,7 +53,9 @@
 			<Banner kind="warning" title={t('updates.critical')} />
 		{/if}
 		{#if offer.notes}
-			<div class="notes selectable">{offer.notes}</div>
+			<!-- Safe HTML: markdown-it with html off (T-1305: was raw Markdown). -->
+			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+			<div class="notes selectable">{@html renderNotes(offer.notes)}</div>
 		{/if}
 		{#if offer.notes_url}
 			<Button
@@ -112,8 +115,14 @@
 		max-block-size: 40vh;
 		margin-block-end: var(--space-2);
 		overflow-y: auto;
-		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+	.notes :global(p),
+	.notes :global(ul) {
+		margin-block: 0 var(--space-2);
+	}
+	.notes :global(ul) {
+		padding-inline-start: var(--space-5);
 	}
 	.hint {
 		margin: var(--space-2) 0;

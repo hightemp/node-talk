@@ -116,6 +116,8 @@
 	}
 	footer {
 		display: flex;
+		/* Long labels (Russian) wrap instead of overflowing the panel. */
+		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: var(--space-2);
 		margin-block-start: var(--space-2);
