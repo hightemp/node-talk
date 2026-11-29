@@ -1,16 +1,26 @@
-# NodeTalk
+<p align="center">
+  <img src="assets/icon/app.svg" width="128" height="128" alt="NodeTalk icon">
+</p>
 
-[![CI](https://github.com/hightemp/node-talk/actions/workflows/ci.yml/badge.svg)](https://github.com/hightemp/node-talk/actions/workflows/ci.yml)
-[![Release](https://github.com/hightemp/node-talk/actions/workflows/release.yml/badge.svg)](https://github.com/hightemp/node-talk/actions/workflows/release.yml)
-[![Latest release](https://img.shields.io/github/v/release/hightemp/node-talk?sort=semver&include_prereleases)](https://github.com/hightemp/node-talk/releases)
-[![Downloads](https://img.shields.io/github/downloads/hightemp/node-talk/total?label=downloads)](https://github.com/hightemp/node-talk/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/Rust-Tauri%202-orange?logo=rust)](https://tauri.app/)
-[![Svelte 5](https://img.shields.io/badge/Svelte-5-ff3e00?logo=svelte&logoColor=white)](https://svelte.dev/)
-[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-lightgrey.svg)](#install)
+<h1 align="center">NodeTalk</h1>
+
+<p align="center">Serverless, end-to-end encrypted messenger and file sharing for local networks.</p>
+
+<p align="center">
+  <a href="https://github.com/hightemp/node-talk/actions/workflows/ci.yml"><img src="https://github.com/hightemp/node-talk/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/hightemp/node-talk/actions/workflows/release.yml"><img src="https://github.com/hightemp/node-talk/actions/workflows/release.yml/badge.svg" alt="Release"></a>
+  <a href="https://github.com/hightemp/node-talk/releases/latest"><img src="https://img.shields.io/github/v/release/hightemp/node-talk?sort=semver" alt="Latest release"></a>
+  <a href="https://github.com/hightemp/node-talk/releases"><img src="https://img.shields.io/github/downloads/hightemp/node-talk/total?label=downloads" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
+  <br>
+  <a href="https://tauri.app/"><img src="https://img.shields.io/badge/Rust-Tauri%202-orange?logo=rust" alt="Rust, Tauri 2"></a>
+  <a href="https://svelte.dev/"><img src="https://img.shields.io/badge/Svelte-5-ff3e00?logo=svelte&logoColor=white" alt="Svelte 5"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-lightgrey.svg" alt="Platforms"></a>
+</p>
+
+<p align="center"><b>English</b> | <a href="README.ru.md">Русский</a></p>
+
 ![](https://asdertasd.site/counter/node-talk)
-
-**English** | [Русский](README.ru.md)
 
 A serverless peer-to-peer messenger for local networks: peers find each
 other automatically, chat and send files end-to-end encrypted, with no
