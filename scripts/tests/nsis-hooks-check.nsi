@@ -7,6 +7,7 @@ InstallDir "$TEMP\NodeTalkHooksCheck"
 !include "../../src-tauri/windows/hooks.nsh"
 
 Section "install"
+  !insertmacro NSIS_HOOK_PREINSTALL
   !insertmacro NSIS_HOOK_POSTINSTALL
 SectionEnd
 

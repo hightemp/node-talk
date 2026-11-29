@@ -85,7 +85,10 @@
           "English",
           "Russian"
         ],
-        "installerHooks": "windows/hooks.nsh"
+        "installerHooks": "windows/hooks.nsh",
+        "sidebarImage": "windows/nsis-sidebar.bmp",
+        "headerImage": "windows/nsis-header.bmp",
+        "installerIcon": "icons/icon.ico"
       },
       "wix": {
         "language": [

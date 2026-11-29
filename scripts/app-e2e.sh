@@ -56,6 +56,15 @@ status=0
 if [ "$status" -ne 0 ]; then
 	echo "--- driver log"; tail -40 "$E2E_TMP/driver.log"
 	for f in "$E2E_TMP"/cli*.log; do [ -f "$f" ] && { echo "--- $f"; tail -20 "$f"; }; done
+	if [ "$WINDOWS" = 1 ]; then
+		# Did the app itself fail? Run it directly for a few seconds.
+		kill "$DPID" 2>/dev/null || true
+		"$NODETALK_BIN" >"$E2E_TMP/app.out" 2>&1 &
+		APID=$!
+		sleep 10
+		if kill -0 "$APID" 2>/dev/null; then echo "--- app still running after 10 s"; kill "$APID"; else wait "$APID"; echo "--- app exited with $?"; fi
+		echo "--- app output"; cat "$E2E_TMP/app.out"
+	fi
 	logs="${XDG_DATA_HOME:-$E2E_TMP}"
 	[ "$WINDOWS" = 1 ] && logs="$APPDATA/org.nodetalk.app"
 	find "$logs" -name '*.log' -path '*logs*' -exec sh -c 'echo "--- $1"; tail -40 "$1"' _ {} \; 2>/dev/null || true

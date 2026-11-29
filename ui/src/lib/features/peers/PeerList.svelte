@@ -273,9 +273,11 @@
 	}
 	.filters {
 		display: flex;
+		/* Wrap, not scroll: longer labels (Russian) in a narrow list showed
+		   a horizontal scrollbar on Windows and cut the last chip (T-1305). */
+		flex-wrap: wrap;
 		gap: var(--space-1);
 		padding: var(--space-2);
-		overflow-x: auto;
 		outline: none;
 	}
 	.filters button {

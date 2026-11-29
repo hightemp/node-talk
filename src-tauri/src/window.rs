@@ -123,8 +123,121 @@ pub fn apply_background<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, hex
     }
 }
 
+/// A window rectangle (position and size, physical pixels).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// T-1305: the default 1200×780 window did not fit a 1024×768 screen and
+/// the composer ended up under the taskbar. Shrinks the window to the
+/// monitor's work area and moves it inside; `None` when it already fits.
+pub fn fit_into(win: Rect, area: Rect) -> Option<Rect> {
+    let w = win.w.min(area.w);
+    let h = win.h.min(area.h);
+    let max_x = area.x + (area.w - w) as i32;
+    let max_y = area.y + (area.h - h) as i32;
+    let fitted = Rect {
+        x: win.x.clamp(area.x, max_x),
+        y: win.y.clamp(area.y, max_y),
+        w,
+        h,
+    };
+    (fitted != win).then_some(fitted)
+}
+
+/// Applies [`fit_into`] to a window on its current monitor.
+#[cfg(desktop)]
+#[cfg_attr(test, allow(dead_code))]
+pub fn fit_to_screen<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
+    let (Ok(Some(monitor)), Ok(pos), Ok(size)) = (
+        window.current_monitor(),
+        window.outer_position(),
+        window.outer_size(),
+    ) else {
+        return;
+    };
+    let a = monitor.work_area();
+    let area = Rect {
+        x: a.position.x,
+        y: a.position.y,
+        w: a.size.width,
+        h: a.size.height,
+    };
+    let win = Rect {
+        x: pos.x,
+        y: pos.y,
+        w: size.width,
+        h: size.height,
+    };
+    if let Some(r) = fit_into(win, area) {
+        let _ = window.set_size(tauri::PhysicalSize::new(r.w, r.h));
+        let _ = window.set_position(tauri::PhysicalPosition::new(r.x, r.y));
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_window_larger_than_the_work_area_is_shrunk_and_moved_inside() {
+        let area = Rect {
+            x: 0,
+            y: 0,
+            w: 1024,
+            h: 728,
+        };
+        let win = Rect {
+            x: -88,
+            y: -6,
+            w: 1200,
+            h: 780,
+        };
+        assert_eq!(
+            fit_into(win, area),
+            Some(Rect {
+                x: 0,
+                y: 0,
+                w: 1024,
+                h: 728
+            })
+        );
+    }
+
+    #[test]
+    fn a_window_that_fits_is_left_alone_and_one_off_screen_comes_back() {
+        let area = Rect {
+            x: 1920,
+            y: 0,
+            w: 1920,
+            h: 1040,
+        };
+        let ok = Rect {
+            x: 2000,
+            y: 100,
+            w: 1200,
+            h: 780,
+        };
+        assert_eq!(fit_into(ok, area), None);
+        let off = Rect {
+            x: 3500,
+            y: 900,
+            w: 1200,
+            h: 780,
+        };
+        assert_eq!(
+            fit_into(off, area),
+            Some(Rect {
+                x: 2640,
+                y: 260,
+                w: 1200,
+                h: 780
+            })
+        );
+    }
+
     use super::*;
     use std::collections::HashMap;
 

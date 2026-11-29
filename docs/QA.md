@@ -118,3 +118,4 @@ off, but direct connections still work, so peers can be added by IP.
 
 | Platform | Build | Date | By | Result | Notes |
 |----------|-------|------|----|--------|-------|
+| Windows 10 22H2 x64 (VM, 1024×768) | 1.0.0-alpha.1 NSIS over 0.1.7 | 2026-11-29 | Claude | partial | Install, wizard (7 steps incl. import and firewall), 0.1.7 import (peers, history, files, events), single instance, keyboard focus in the wizard: OK. Found: 1.0 installed into the 0.1.x folder and left two Apps entries (fixed: the installer removes 0.1.x first); the 1200×780 window did not fit the screen, composer under the taskbar (fixed: fit to the work area); Russian filter chips scrolled sideways (fixed: wrap); default NSIS images (fixed); the NSIS language selector did not show on a Russian system (open); the per-user choice still asks for UAC (Tauri "both" mode). |

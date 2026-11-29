@@ -287,6 +287,9 @@ fn prepare_main_window(window: &tauri::WebviewWindow, state: &AppState, start_hi
     );
     window::apply_titlebar(window, custom);
     window::apply_background(window, &bg);
+    // The default or restored size may not fit this screen (T-1305).
+    #[cfg(desktop)]
+    window::fit_to_screen(window);
     // Desktop only: the window starts hidden there; a phone always shows it.
     #[cfg(mobile)]
     let _ = start_hidden;
