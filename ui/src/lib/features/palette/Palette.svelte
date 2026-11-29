@@ -102,7 +102,7 @@
 						spellcheck={false}
 					/>
 				</div>
-				<Command.List class="cmdk-list">
+				<Command.List class="cmdk-list" aria-label={t('palette.results')}>
 					<Command.Viewport>
 						<Command.Empty class="cmdk-empty">{t('palette.empty')}</Command.Empty>
 						{#each sections as section (section.group ?? 'results')}
@@ -125,6 +125,7 @@
 													name={entry.peer.name}
 													online={entry.peer.online}
 													size="sm"
+													decorative
 												/>
 											{:else}
 												<span class="icon">

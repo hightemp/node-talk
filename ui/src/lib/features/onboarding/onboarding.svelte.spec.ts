@@ -112,7 +112,13 @@ describe('Onboarding', () => {
 		const api = createMockSettingsApi();
 		const oncomplete = vi.fn();
 		await render(Onboarding, { api, platform: 'windows', oncomplete });
-		await expect.element(page.getByRole('list', { name: 'Step 1 of 6' })).toBeVisible();
+		const progress = page.getByRole('list', { name: 'Step 1 of 6' });
+		await expect.element(progress).toBeVisible();
+		// Every dot is read as its step, never as an empty item (T-1301).
+		const dots = progress.getByRole('listitem').elements();
+		expect(dots).toHaveLength(6);
+		for (const d of dots) expect(d.textContent?.trim()).not.toBe('');
+		expect(dots[0].getAttribute('aria-current')).toBe('step');
 		for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next' }).click();
 		await expect
 			.element(page.getByRole('heading', { name: 'Allow NodeTalk on your network' }))

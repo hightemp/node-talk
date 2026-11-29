@@ -78,6 +78,7 @@
 	"palette.label": "Command palette",
 	"palette.placeholder": "Type a command or a peer name…",
 	"palette.empty": "Nothing found",
+	"palette.results": "Results",
 	"palette.group.peers": "Peers",
 	"palette.group.navigation": "Navigation",
 	"palette.group.actions": "Actions",

@@ -86,7 +86,7 @@
 						spellcheck={false}
 					/>
 				</div>
-				<Command.List class="gsearch-list">
+				<Command.List class="gsearch-list" aria-label={t('palette.results')}>
 					<Command.Viewport>
 						{#if searched && !results.length}
 							<p class="empty">{t('search.no_results')}</p>

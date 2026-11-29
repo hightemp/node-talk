@@ -53,7 +53,7 @@
 			<Icon name="expand" size="sm" />
 		</Select.Trigger>
 		<Select.Portal>
-			<Select.Content class="floating" sideOffset={4}>
+			<Select.Content class="floating" sideOffset={4} aria-labelledby="{id}-label">
 				<Select.Viewport>
 					{#each options as option (option.value)}
 						<Select.Item

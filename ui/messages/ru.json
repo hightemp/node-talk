@@ -82,6 +82,7 @@
 	"palette.label": "Палитра команд",
 	"palette.placeholder": "Введите команду или имя пира…",
 	"palette.empty": "Ничего не найдено",
+	"palette.results": "Результаты",
 	"palette.group.peers": "Пиры",
 	"palette.group.navigation": "Навигация",
 	"palette.group.actions": "Действия",

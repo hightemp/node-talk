@@ -210,7 +210,9 @@
 			aria-label={t('onboarding.progress', { current: index + 1, total: steps.length })}
 		>
 			{#each steps as s, i (s)}
-				<li class:on={i <= index} aria-current={s === step ? 'step' : undefined}></li>
+				<li class:on={i <= index} aria-current={s === step ? 'step' : undefined}>
+					<span class="sr-only">{t(TITLES[s])}</span>
+				</li>
 			{/each}
 		</ol>
 		<div class="icon"><Icon name={ICONS[step]} size="lg" /></div>

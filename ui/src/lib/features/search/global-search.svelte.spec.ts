@@ -35,6 +35,7 @@ describe('GlobalSearch', () => {
 			delay: 0
 		});
 		await expect.element(page.getByText('Type to search all chats')).toBeVisible();
+		await expect.element(page.getByRole('listbox', { name: 'Results' })).toBeInTheDocument();
 		await userEvent.keyboard('invoice');
 		const items = page.getByRole('option');
 		await expect.element(items.nth(1)).toBeVisible();

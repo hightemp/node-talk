@@ -67,6 +67,21 @@ describe('command palette', () => {
 		await vi.waitFor(() => expect(onopenchat).toHaveBeenCalledWith('p2'));
 	});
 
+	it('names the result list and reads each peer once (T-1301)', async () => {
+		const { commands } = setup();
+		await render(Palette, {
+			open: true,
+			commands,
+			peers,
+			onopenchat: vi.fn(),
+			platform: 'linux'
+		});
+		await expect.element(page.getByRole('listbox', { name: 'Results' })).toBeInTheDocument();
+		await expect
+			.element(page.getByRole('option', { name: 'Alice', exact: true }))
+			.toBeVisible();
+	});
+
 	it('shows an empty state when nothing matches', async () => {
 		const { commands } = setup();
 		await render(Palette, {

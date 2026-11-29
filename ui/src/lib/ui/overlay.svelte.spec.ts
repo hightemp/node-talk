@@ -85,6 +85,8 @@ describe('form controls', () => {
 			onchange
 		});
 		await page.getByRole('combobox', { name: 'Language' }).click();
+		// The open list is named too, not just the trigger (VoiceOver).
+		await expect.element(page.getByRole('listbox', { name: 'Language' })).toBeVisible();
 		await page.getByRole('option', { name: 'Русский' }).click();
 		expect(onchange).toHaveBeenLastCalledWith('ru');
 		await expect

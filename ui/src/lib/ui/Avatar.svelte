@@ -7,12 +7,20 @@
 		size?: 'sm' | 'md' | 'lg';
 		/** Shows an online/offline dot when set. */
 		online?: boolean;
+		/** Hidden from screen readers when the name is already next to it. */
+		decorative?: boolean;
 	}
 
-	let { id, name, size = 'md', online }: Props = $props();
+	let { id, name, size = 'md', online, decorative = false }: Props = $props();
 </script>
 
-<span class="avatar {size}" role="img" aria-label={name} style="--avatar-bg: {avatarColor(id)}">
+<span
+	class="avatar {size}"
+	role={decorative ? undefined : 'img'}
+	aria-label={decorative ? undefined : name}
+	aria-hidden={decorative ? 'true' : undefined}
+	style="--avatar-bg: {avatarColor(id)}"
+>
 	<span aria-hidden="true">{initials(name)}</span>
 	{#if online !== undefined}
 		<span class="dot" class:on={online} aria-hidden="true"></span>
