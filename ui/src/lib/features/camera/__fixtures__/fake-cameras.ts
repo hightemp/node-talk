@@ -36,6 +36,17 @@ export function fakeCameras(labels: string[], fail?: Error) {
 				clearInterval(timer);
 				stop();
 			};
+			// Like a real device: the track reports the camera it opened.
+			const video = c?.video;
+			const exact =
+				typeof video === 'object' && video.deviceId && typeof video.deviceId === 'object'
+					? (video.deviceId as ConstrainDOMStringParameters).exact
+					: undefined;
+			const settings = s.getTracks()[0].getSettings();
+			s.getTracks()[0].getSettings = () => ({
+				...settings,
+				deviceId: typeof exact === 'string' ? exact : 'cam0'
+			});
 			streams.push(s);
 			return Promise.resolve(s);
 		}

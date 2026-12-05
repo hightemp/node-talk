@@ -55,9 +55,8 @@ describe('CameraDialog (T-1402)', () => {
 		const { calls, saved } = await setup(['Front', 'Back'], { [CAMERA_KEY]: 'cam1' });
 		expect(calls[0]).toEqual({ audio: false, video: { deviceId: { exact: 'cam1' } } });
 		const picker = page.getByRole('combobox', { name: 'Camera' });
-		await expect.element(picker).toBeVisible();
-		await picker.click();
-		await page.getByRole('option', { name: 'Front' }).click();
+		await expect.element(picker).toHaveValue('cam1');
+		await picker.selectOptions('Front');
 		await vi.waitFor(() => expect(saved[CAMERA_KEY]).toBe('cam0'));
 		expect(calls.at(-1)).toEqual({ audio: false, video: { deviceId: { exact: 'cam0' } } });
 	});

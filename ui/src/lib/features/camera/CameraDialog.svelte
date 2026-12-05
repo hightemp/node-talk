@@ -6,7 +6,8 @@
 	import { appSettingsApi } from '#lib/features/settings/api.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
-	import Select from '#lib/ui/Select.svelte';
+	import Field from '#lib/ui/Field.svelte';
+	import '#lib/ui/field.css';
 	import {
 		CAMERA_KEY,
 		cameraError,
@@ -39,6 +40,7 @@
 		prefs = appSettingsApi()
 	}: Props = $props();
 
+	const uid = $props.id();
 	let video = $state<HTMLVideoElement>();
 	let stream = $state<MediaStream | null>(null);
 	let cameras = $state<CameraInfo[]>([]);
@@ -87,7 +89,7 @@
 				return;
 			}
 			stream = s;
-			current = s.getVideoTracks()[0]?.getSettings().deviceId ?? id;
+			current = s.getVideoTracks()[0]?.getSettings().deviceId || id;
 			// Labels are known once access is granted.
 			cameras = await listCameras(devices).catch(() => []);
 		} catch (e) {
@@ -152,7 +154,19 @@
 <Dialog bind:open title={t('camera.title')} onclose={() => (open = false)}>
 	<div class="camera">
 		{#if cameras.length > 1 && !shot}
-			<Select label={t('camera.choose')} {options} value={current} onchange={choose} />
+			<!-- Native select: the system picker on Android, where the custom
+			     list did not open inside the dialog. -->
+			<Field id="{uid}-camera" label={t('camera.choose')}>
+				<select
+					id="{uid}-camera"
+					class="control"
+					onchange={(e) => choose(e.currentTarget.value)}
+				>
+					{#each options as o (o.value)}
+						<option value={o.value} selected={o.value === current}>{o.label}</option>
+					{/each}
+				</select>
+			</Field>
 		{/if}
 		<div class="stage">
 			{#if error}
