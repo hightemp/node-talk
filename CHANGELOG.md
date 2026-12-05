@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.1] - 2026-12-05
 
+### Security
+- The Noise library (`snow`) is updated to 0.10.3 for RUSTSEC-2026-0626: a
+  tampered, unauthenticated handshake message could break the handshake
+  state. NodeTalk drops the connection on any handshake error and never
+  retries it, so the key-disclosure part did not apply; the update closes
+  the issue anyway. The crypto stack moves to curve25519-dalek 5.
+
 ### Fixed
 - Linux: the app no longer aborts at start on NVIDIA GPUs with
   "Could not create GBM EGL display: EGL_NOT_INITIALIZED". It turns off
