@@ -1159,6 +1159,10 @@ T-301 is done.
   - [x] Android: the sender's "Open" works for camera photos and pasted
     files: the FileProvider serves `<dataDir>/outbox` (it served only
     `files/` and the cache, so "Failed to find configured root").
+  - [x] Android: "Check for updates" crashed the app since 1.0.0 (panic
+    "Expect rustls-platform-verifier to be initialized"): the update
+    client uses `update::bundled_roots()` (webpki-root-certs) there.
+    Checked on the Tab S9.
   - [ ] Checked on the phone and the Ubuntu AppImage (docs/QA.md).
 
 ## Backlog (post-1.0)

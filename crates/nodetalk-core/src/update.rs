@@ -342,6 +342,15 @@ pub fn verify_android(ring: &KeyRing, apk: &AndroidAsset, data: &[u8]) -> Result
 
 /// Fetches manifests and artifacts. HTTPS only outside tests; the user
 /// agent carries the app version and nothing else (NFR-11).
+/// Mozilla's CA roots, bundled at build time (`webpki-root-certs`): the
+/// trust store of the update client on Android.
+pub fn bundled_roots() -> Vec<reqwest::Certificate> {
+    webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .filter_map(|der| reqwest::Certificate::from_der(der).ok())
+        .collect()
+}
+
 #[derive(Clone)]
 pub struct UpdateClient {
     http: reqwest::Client,
@@ -366,6 +375,11 @@ impl UpdateClient {
         if !https_only {
             // Test servers are local; a configured HTTP proxy would not reach them.
             builder = builder.no_proxy();
+        }
+        // reqwest's platform verifier needs JNI set-up on Android and panics
+        // without it: trust the bundled roots there.
+        if cfg!(target_os = "android") {
+            builder = builder.tls_certs_only(bundled_roots());
         }
         let http = builder
             .build()

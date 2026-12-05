@@ -1234,6 +1234,10 @@ M7/M8). T-301 выполнена.
   - [x] Android: «Open» у отправителя работает для фото с камеры и
     вставленных файлов: FileProvider отдаёт `<dataDir>/outbox` (раньше
     только `files/` и кэш — «Failed to find configured root»).
+  - [x] Android: «Проверить обновления» роняла приложение с 1.0.0
+    (panic «Expect rustls-platform-verifier to be initialized»): клиент
+    обновлений там использует `update::bundled_roots()`
+    (webpki-root-certs). Проверено на Tab S9.
   - [ ] Проверено на телефоне и AppImage под Ubuntu (docs/QA.ru.md).
 
 ## Бэклог (после 1.0)

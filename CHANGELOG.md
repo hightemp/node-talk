@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Android: "Check for updates" no longer closes the app. The update
+  client trusts Mozilla's bundled CA roots there; the default platform
+  verifier needs set-up the app did not do (since 1.0.0).
+
 ## [1.1.1-beta.1] - 2026-12-05
 
 Fixes found while testing 1.1.0 on a phone and the Linux AppImage.

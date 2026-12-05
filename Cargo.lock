@@ -3200,6 +3200,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "uuid",
+ "webpki-root-certs",
  "x25519-dalek",
  "zip",
 ]

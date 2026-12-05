@@ -34,6 +34,8 @@ if-addrs.workspace = true
 snow.workspace = true
 image.workspace = true
 reqwest.workspace = true
+# Update client roots on Android (see update::bundled_roots).
+webpki-root-certs = "1.0.12"
 semver.workspace = true
 minisign-verify.workspace = true
 zip.workspace = true

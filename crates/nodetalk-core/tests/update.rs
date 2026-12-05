@@ -699,3 +699,17 @@ fn a_tampered_artifact_in_a_package_is_refused() {
         "nothing unverified is written"
     );
 }
+
+/// Android: reqwest's default verifier (rustls-platform-verifier) needs JNI
+/// set-up the app does not do, and panicked on the first HTTPS request
+/// ("Expect rustls-platform-verifier to be initialized"). The update client
+/// there trusts Mozilla's roots bundled at build time instead.
+#[test]
+fn bundled_roots_make_a_working_tls_client() {
+    let roots = nodetalk_core::update::bundled_roots();
+    assert!(roots.len() > 100, "Mozilla's root set, got {}", roots.len());
+    reqwest::Client::builder()
+        .tls_certs_only(roots)
+        .build()
+        .expect("client with bundled roots");
+}
