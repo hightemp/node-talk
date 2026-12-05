@@ -1152,6 +1152,10 @@ T-301 is done.
   - [x] AppImage: "Open" and links start host programs with the host's
     environment (`host_env`: drop `APPDIR`-paths from `LD_LIBRARY_PATH`,
     `PATH`, Qt/GTK/Python vars). gwenview died on the image's libnghttp2.
+  - [x] Camera dialog fits a phone screen: the preview is capped at what
+    the dialog leaves, so the shutter needs no scrolling (A16, 384×750).
+  - [x] Image viewer fits portrait photos: the stage is one fixed cell, so
+    an auto row no longer grows to the picture's height.
   - [ ] Checked on the phone and the Ubuntu AppImage (docs/QA.md).
 
 ## Backlog (post-1.0)

@@ -232,6 +232,9 @@
 	.stage {
 		position: relative;
 		display: grid;
+		/* One cell the size of the stage: an auto row grows to a tall
+		   picture, and its 100% max size then means the picture's own. */
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 		flex: 1;
 		place-items: center;
 		min-block-size: 0;

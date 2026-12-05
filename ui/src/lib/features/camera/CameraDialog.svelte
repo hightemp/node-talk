@@ -218,7 +218,9 @@
 	img {
 		display: block;
 		inline-size: 100%;
-		max-block-size: 60vh;
+		/* What the dialog (86vh) leaves after its title, the camera picker and
+		   the buttons (~15rem): the shutter stays on screen (A16: 384×750). */
+		max-block-size: max(8rem, calc(86vh - 17rem));
 		object-fit: contain;
 		background: #000;
 	}

@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Camera photos are sent at the camera's full resolution, not 640×480.
 - Thumbnails of phone photos are upright (EXIF orientation is applied).
+- The camera dialog fits a phone screen; the shutter no longer needs
+  scrolling.
+- The image viewer fits portrait photos instead of showing them off the
+  bottom of the screen.
 - AppImage: "Open" on a received file and links no longer start the
   viewer or browser with the AppImage's libraries, which made some
   (gwenview) exit at once.

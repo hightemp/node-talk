@@ -101,3 +101,34 @@ describe('ImageViewer (T-909)', () => {
 		expect(onclose).toHaveBeenCalled();
 	});
 });
+
+describe('ImageViewer layout', () => {
+	it('fits a portrait photo inside the stage', async () => {
+		await page.viewport(900, 500);
+		const canvas = document.createElement('canvas');
+		canvas.width = 540;
+		canvas.height = 1168;
+		const tall = canvas.toDataURL('image/png');
+		const backend = createMockBackend({
+			transfers: [done],
+			thumbs: { p1: tall },
+			images: { p1: tall }
+		});
+		const stores = createStores(backend);
+		await render(ImageViewer, {
+			items: [done],
+			start: 0,
+			transfers: stores.transfers,
+			onclose: vi.fn()
+		});
+		const img = page.getByRole('img', { name: 'cat.jpg' });
+		await expect.element(img).toBeVisible();
+		const el = img.element() as HTMLImageElement;
+		await vi.waitFor(() => expect(el.complete && el.naturalHeight).toBe(1168));
+		const box = el.getBoundingClientRect();
+		const stage = el.parentElement!.getBoundingClientRect();
+		expect(box.top).toBeGreaterThanOrEqual(stage.top - 1);
+		expect(box.bottom).toBeLessThanOrEqual(stage.bottom + 1);
+		await page.viewport(1024, 768);
+	});
+});

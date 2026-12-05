@@ -1,12 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
+import { afterEach } from 'vitest';
+// The app's tokens: real paddings and font size for layout checks.
+import '#lib/theme/tokens.css';
 import CameraDialog from './CameraDialog.svelte';
 import { CAMERA_KEY, constraints } from './camera.ts';
 import { fakeCameras } from './__fixtures__/fake-cameras.ts';
 
-async function setup(labels: string[], stored: Record<string, string> = {}, fail?: Error) {
-	const cams = fakeCameras(labels, fail);
+async function setup(
+	labels: string[],
+	stored: Record<string, string> = {},
+	fail?: Error,
+	size?: { width: number; height: number }
+) {
+	const cams = fakeCameras(labels, fail, size);
 	const saved = { ...stored };
 	const prefs = {
 		get: (k: string) => Promise.resolve(saved[k] ?? null),
@@ -21,6 +29,20 @@ async function setup(labels: string[], stored: Record<string, string> = {}, fail
 }
 
 describe('CameraDialog (T-1402)', () => {
+	afterEach(async () => {
+		await page.viewport(1024, 768);
+	});
+
+	it('fits a phone screen with a portrait camera: no scrolling to the shutter', async () => {
+		// Galaxy A16 WebView.
+		await page.viewport(384, 750);
+		await setup(['Front', 'Back'], {}, undefined, { width: 1080, height: 2336 });
+		const dialog = page.getByRole('dialog', { name: 'Take a photo' });
+		await expect.element(dialog.getByRole('button', { name: 'Take photo' })).toBeEnabled();
+		const panel = dialog.element();
+		expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight + 1);
+	});
+
 	it('takes a photo, can retake, and hands over a JPEG', async () => {
 		const { onphoto, calls, streams } = await setup(['Front']);
 		const dialog = page.getByRole('dialog', { name: 'Take a photo' });

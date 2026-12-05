@@ -2,7 +2,7 @@
 import type { MediaDevicesLike } from '../camera.ts';
 
 /** Cameras backed by a painted canvas: a real MediaStream, no device. */
-export function fakeCameras(labels: string[], fail?: Error) {
+export function fakeCameras(labels: string[], fail?: Error, size = { width: 64, height: 48 }) {
 	const calls: MediaStreamConstraints[] = [];
 	const streams: MediaStream[] = [];
 	const devices: MediaDevicesLike = {
@@ -20,12 +20,12 @@ export function fakeCameras(labels: string[], fail?: Error) {
 			calls.push(c ?? {});
 			if (fail) return Promise.reject(fail);
 			const canvas = document.createElement('canvas');
-			canvas.width = 64;
-			canvas.height = 48;
+			canvas.width = size.width;
+			canvas.height = size.height;
 			const ctx = canvas.getContext('2d')!;
 			const paint = () => {
 				ctx.fillStyle = `hsl(${Date.now() % 360} 80% 50%)`;
-				ctx.fillRect(0, 0, 64, 48);
+				ctx.fillRect(0, 0, size.width, size.height);
 			};
 			paint();
 			const timer = setInterval(paint, 50);
