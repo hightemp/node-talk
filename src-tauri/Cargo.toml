@@ -46,6 +46,10 @@ tauri-plugin-autostart = "2.7"
 # Self-update for NSIS/MSI/.app/AppImage (T-1207); Android installs via our plugin.
 tauri-plugin-updater = "2"
 
+# The WebView wry creates on Linux: getUserMedia needs a setting (T-1402).
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
+
 [dev-dependencies]
 tauri = { version = "2.12.7", features = ["test"] }
 

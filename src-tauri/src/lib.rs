@@ -4,6 +4,7 @@
 // The macOS menu bar; its labels are tested on every host.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod app_menu;
+mod camera;
 mod commands;
 mod external;
 mod i18n;
@@ -145,7 +146,8 @@ pub fn run() {
     linux_webkit::apply();
     startup::mark();
     let builder = specta_builder();
-    let app = tauri::Builder::default();
+    // The WebView may use the camera only (T-1402).
+    let app = tauri::Builder::default().on_permission_request(|_, kind| camera::decide(&kind));
     #[cfg(desktop)]
     let app = app
         // Must be first: a second launch focuses the running window (FR-N6).
@@ -229,6 +231,8 @@ pub fn run() {
             });
             if let Some(main) = app.get_webview_window("main") {
                 prepare_main_window(&main, &state, hidden);
+                #[cfg(target_os = "linux")]
+                camera::enable_media_stream(&main);
                 // Tray, close-to-tray and minimize exist on desktop only.
                 #[cfg(desktop)]
                 {

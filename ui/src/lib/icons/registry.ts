@@ -2,6 +2,7 @@
 // never icon-set paths. Lucide is primary; Tabler fills gaps.
 import Send from '~icons/lucide/send';
 import Paperclip from '~icons/lucide/paperclip';
+import Camera from '~icons/lucide/camera';
 import Search from '~icons/lucide/search';
 import Settings from '~icons/lucide/settings';
 import MessageCircle from '~icons/lucide/message-circle';
@@ -71,6 +72,7 @@ import WindowClose from '~icons/tabler/x';
 export const ICONS = {
 	send: Send,
 	attach: Paperclip,
+	camera: Camera,
 	search: Search,
 	settings: Settings,
 	chats: MessageCircle,

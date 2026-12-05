@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One chat: header, timeline and composer (T-802..T-804).
 	import { onMount, untrack } from 'svelte';
+	import type { MediaDevicesLike } from '#lib/features/camera/camera.ts';
 	import { open as openDialog } from '@tauri-apps/plugin-dialog';
 	import { call, commands } from '#lib/ipc/index.ts';
 	import { t } from '#lib/i18n/index.ts';
@@ -48,6 +49,8 @@
 		panel?: boolean;
 		/** Shell layout: the card is a column, an overlay or a full sheet. */
 		layout?: 'wide' | 'medium' | 'narrow';
+		/** Cameras for "Take photo" (T-1402); the browser's by default. */
+		cameraDevices?: MediaDevicesLike;
 	}
 
 	let {
@@ -57,6 +60,7 @@
 		pickFiles,
 		pickFolder,
 		pickSavePath,
+		cameraDevices,
 		onback,
 		searchRequest = 0,
 		focus = null,
@@ -252,6 +256,7 @@
 			bind:editing
 			{sendKey}
 			pickFiles={picker}
+			{cameraDevices}
 			onfiles={(paths: string[]) => void stage(stores.outbox.stage(peer.id, paths))}
 			onpastefiles={(files: File[]) => void stage(stores.outbox.stagePasted(peer.id, files))}
 			{markdown}

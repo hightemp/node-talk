@@ -10,6 +10,7 @@ import {
 } from '#lib/ipc/mock.ts';
 import { createStores, type Stores } from '#lib/stores/index.svelte.ts';
 import ChatView from './ChatView.svelte';
+import { fakeCameras } from '#lib/features/camera/__fixtures__/fake-cameras.ts';
 
 const NOW = Math.floor(Date.now() / 1000);
 
@@ -205,6 +206,28 @@ describe('ChatView', () => {
 		);
 		await vi.waitFor(() => expect(stores.chats.messages('a').at(-1)?.body).toBe('the notes'));
 		expect(page.getByRole('dialog').query()).toBeNull();
+	});
+
+	it('attaches a photo from the camera (T-1402)', async () => {
+		const pickFiles = vi.fn(() => Promise.resolve(['/tmp/a.txt']));
+		await view('a', { pickFiles, cameraDevices: fakeCameras(['Front']).devices });
+		await page.getByRole('button', { name: 'Attach files' }).click();
+		await page.getByRole('menuitem', { name: 'Take photo' }).click();
+		const camera = page.getByRole('dialog', { name: 'Take a photo' });
+		await camera.getByRole('button', { name: 'Take photo' }).click();
+		await camera.getByRole('button', { name: 'Use photo' }).click();
+		const preview = page.getByRole('dialog', { name: 'Send 1 file to alice' });
+		await expect.element(preview).toBeVisible();
+		await expect.element(preview.getByText(/^photo-\d{8}-\d{6}\.jpg$/)).toBeVisible();
+		expect(backend.calls.stageFile?.[0]?.[0]).toMatch(/^photo-.*\.jpg$/);
+	});
+
+	it('keeps the plain attach button without a camera', async () => {
+		const pickFiles = vi.fn(() => Promise.resolve([]));
+		await view('a', { pickFiles, cameraDevices: fakeCameras([]).devices });
+		await page.getByRole('button', { name: 'Attach files' }).click();
+		await vi.waitFor(() => expect(pickFiles).toHaveBeenCalled());
+		expect(page.getByRole('menuitem').query()).toBeNull();
 	});
 
 	it('stages pasted files into the preview (T-806)', async () => {

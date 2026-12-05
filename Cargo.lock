@@ -3154,6 +3154,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "webkit2gtk",
 ]
 
 [[package]]

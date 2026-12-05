@@ -727,5 +727,20 @@
 	"emoji.tone_medium_light": "Medium-light",
 	"emoji.tone_medium": "Medium",
 	"emoji.tone_medium_dark": "Medium-dark",
-	"emoji.tone_dark": "Dark"
+	"emoji.tone_dark": "Dark",
+	"composer.attach_files": "Files…",
+	"composer.take_photo": "Take photo",
+	"camera.title": "Take a photo",
+	"camera.choose": "Camera",
+	"camera.unnamed": "Camera {n}",
+	"camera.preview": "Camera preview",
+	"camera.photo": "Photo you took",
+	"camera.starting": "Starting the camera…",
+	"camera.shoot": "Take photo",
+	"camera.retake": "Retake",
+	"camera.use": "Use photo",
+	"camera.error_denied": "Camera access is denied. Allow NodeTalk to use the camera in the system settings.",
+	"camera.error_missing": "No camera found.",
+	"camera.error_busy": "The camera is busy in another app.",
+	"camera.error_other": "Could not start the camera."
 }

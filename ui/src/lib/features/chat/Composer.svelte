@@ -10,16 +10,20 @@
 	import {
 		Button,
 		IconButton,
+		Menu,
 		Popover,
 		Textarea,
 		detectPlatform,
 		toasts,
+		type MenuEntry,
 		type Platform
 	} from '#lib/ui/index.ts';
 	import { composerKey, lengthState, looksLikeMarkdown, type SendKey } from './composer.ts';
 	import { supports } from '#lib/features/peers/peers.ts';
 	import { changeState } from './changes.ts';
 	import EmojiPicker from '#lib/features/emoji/EmojiPicker.svelte';
+	import CameraDialog from '#lib/features/camera/CameraDialog.svelte';
+	import { hasCamera, mediaDevices, type MediaDevicesLike } from '#lib/features/camera/camera.ts';
 
 	interface Props {
 		peer: PeerView;
@@ -40,6 +44,8 @@
 		onunblock?: () => void;
 		/** Markdown is on (T-908): warn when the peer will see the source. */
 		markdown?: boolean;
+		/** Cameras for "Take photo" (T-1402); the item hides without one. */
+		cameraDevices?: MediaDevicesLike;
 	}
 
 	let {
@@ -55,8 +61,34 @@
 		onpastefiles,
 		ontrust,
 		onunblock,
-		markdown = true
+		markdown = true,
+		cameraDevices = mediaDevices()
 	}: Props = $props();
+
+	let cameraReady = $state(false);
+	let cameraOpen = $state(false);
+	onMount(() => {
+		const check = () =>
+			void hasCamera(cameraDevices).then((ok) => (cameraReady = ok && !!onpastefiles));
+		check();
+		const md = cameraDevices as Partial<EventTarget> | undefined;
+		md?.addEventListener?.('devicechange', check);
+		return () => md?.removeEventListener?.('devicechange', check);
+	});
+	const attachItems = $derived<MenuEntry[]>([
+		{
+			id: 'files',
+			label: t('composer.attach_files'),
+			icon: 'attach',
+			onSelect: () => void attach()
+		},
+		{
+			id: 'photo',
+			label: t('composer.take_photo'),
+			icon: 'camera',
+			onSelect: () => (cameraOpen = true)
+		}
+	]);
 
 	const DRAFT_DELAY_MS = 500;
 
@@ -287,7 +319,18 @@
 			</div>
 		{/if}
 		<div class="row">
-			{#if pickFiles}
+			{#if pickFiles && cameraReady}
+				<Menu items={attachItems} label={t('composer.attach')} align="start">
+					{#snippet trigger(props)}
+						<IconButton {...props} icon="attach" label={t('composer.attach')} />
+					{/snippet}
+				</Menu>
+				<CameraDialog
+					bind:open={cameraOpen}
+					devices={cameraDevices}
+					onphoto={(file: File) => onpastefiles?.([file])}
+				/>
+			{:else if pickFiles}
 				<IconButton
 					icon="attach"
 					label={t('composer.attach')}

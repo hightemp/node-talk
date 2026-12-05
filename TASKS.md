@@ -1091,6 +1091,19 @@ T-301 is done.
   requested at use, or the system camera intent. Strings in every
   catalog; component tests with a mocked `mediaDevices`; QA on each
   platform.
+  _Implemented; device QA pending (no camera on the Linux and Windows
+  test machines). Shell: `camera.rs` grants only `Camera` through
+  `on_permission_request` (microphone, screen and location denied),
+  turns on WebKitGTK's media stream on Linux (`webkit2gtk` with
+  `v2_40`); `NSCameraUsageDescription` in `Info.plist`; Android
+  `CAMERA` permission and an optional `android.hardware.camera`
+  feature (wry asks for the runtime permission). UI: `camera.ts`
+  (devices, errors, `photo-YYYYMMDD-HHMMSS.jpg`), `CameraDialog.svelte`
+  (preview, picker for several cameras remembered in `ui.camera`, retake,
+  use; the shutter waits for the first frame; tracks stop on close); the
+  composer shows the attach menu only when a camera exists and listens to
+  `devicechange`; the photo takes the paste path (`stagePasted`). Tests
+  use canvas `captureStream()` as a camera._
 - [x] **T-1403 Full emoji picker with groups** — replaces the quick set
   of 40 (T-804) in the composer; reactions get a "more…" button that
   opens it (FR-C8). All RGI emoji of the current Unicode version, split into tabs

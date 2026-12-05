@@ -41,6 +41,10 @@ Bundle settings live in `src-tauri/tauri.conf.json` (`bundle`):
   The app starts with `WEBKIT_DISABLE_DMABUF_RENDERER=1` unless that
   variable is set (WebKitGTK aborts on NVIDIA otherwise, T-1401); set it
   to `0` to keep the DMA-BUF renderer.
+- **Camera** (photo attachments, T-1402): macOS shows
+  `NSCameraUsageDescription` from `src-tauri/Info.plist` on first use;
+  Android declares `CAMERA` (asked at first use) and an optional
+  `android.hardware.camera`; Windows follows Settings → Privacy → Camera.
 
 ```bash
 # Linux build dependencies (Ubuntu 22.04+)

@@ -9,5 +9,8 @@
 		<string>en</string>
 		<string>ru</string>
 	</array>
+	<!-- T-1402: shown by macOS when a photo attachment first opens the camera. -->
+	<key>NSCameraUsageDescription</key>
+	<string>NodeTalk uses the camera to take a photo you send in a chat.</string>
 </dict>
 </plist>

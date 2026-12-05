@@ -763,5 +763,20 @@
 	"emoji.tone_medium_light": "Светлый средний",
 	"emoji.tone_medium": "Средний",
 	"emoji.tone_medium_dark": "Тёмный средний",
-	"emoji.tone_dark": "Тёмный"
+	"emoji.tone_dark": "Тёмный",
+	"composer.attach_files": "Файлы…",
+	"composer.take_photo": "Сделать фото",
+	"camera.title": "Фото с камеры",
+	"camera.choose": "Камера",
+	"camera.unnamed": "Камера {n}",
+	"camera.preview": "Изображение с камеры",
+	"camera.photo": "Сделанный снимок",
+	"camera.starting": "Включаем камеру…",
+	"camera.shoot": "Снять",
+	"camera.retake": "Переснять",
+	"camera.use": "Использовать",
+	"camera.error_denied": "Доступ к камере запрещён. Разрешите NodeTalk пользоваться камерой в настройках системы.",
+	"camera.error_missing": "Камера не найдена.",
+	"camera.error_busy": "Камера занята другим приложением.",
+	"camera.error_other": "Не удалось включить камеру."
 }

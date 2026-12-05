@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Take a photo for an attachment: the attach button offers "Take photo"
+  when a camera is present, with a camera picker, retake and use; the
+  photo goes to the pre-send preview. The OS asks for camera access the
+  first time (macOS, Android, Windows privacy settings).
 - Full emoji picker: every emoji up to Unicode 15.1 in group tabs (recent,
   smileys, people, animals, food, travel, activities, objects, symbols,
   flags), search by name and keywords in English and Russian, a
