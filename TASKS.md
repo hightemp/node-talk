@@ -1080,7 +1080,7 @@ T-301 is done.
   (`CommandExt::exec`: same PID, arguments and `argv[0]`) with the
   variable before Tauri starts; a failed exec starts the app as before.
   Checked on the NVIDIA machine (`docs/QA.md`). PACKAGING documents it._
-- [ ] **T-1402 Attach a photo from the camera** — the attach button
+- [x] **T-1402 Attach a photo from the camera** — the attach button
   opens a menu: "Files…" and "Take photo". Photo: preview from the
   chosen camera (a camera picker when there are several, the last
   choice remembered), shutter, retake / use; the photo (JPEG) goes to
@@ -1091,8 +1091,9 @@ T-301 is done.
   requested at use, or the system camera intent. Strings in every
   catalog; component tests with a mocked `mediaDevices`; QA on each
   platform.
-  _Implemented; device QA pending (no camera on the Linux and Windows
-  test machines). Shell: `camera.rs` grants only `Camera` through
+  _Checked on Android 15 (`docs/QA.md`); desktop cameras not tried (no
+  camera on the Linux and Windows test machines). The camera list is a
+  native `<select>` (the custom one did not open on Android). Shell: `camera.rs` grants only `Camera` through
   `on_permission_request` (microphone, screen and location denied),
   turns on WebKitGTK's media stream on Linux (`webkit2gtk` with
   `v2_40`); `NSCameraUsageDescription` in `Info.plist`; Android
