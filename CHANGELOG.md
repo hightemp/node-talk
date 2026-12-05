@@ -20,9 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Reactions may be up to 64 bytes (was 32), so long emoji sequences such
-  as couples with skin tones work. 1.0.0 and 1.0.1 ignore those.
-
-## [1.0.1] - 2026-12-05
+  as couples with skin tones work. 1.0.0 ignores those.
 
 ### Security
 - The Noise library (`snow`) is updated to 0.10.3 for RUSTSEC-2026-0626: a

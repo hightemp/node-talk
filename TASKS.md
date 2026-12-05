@@ -1074,7 +1074,7 @@ T-301 is done.
   `WEBKIT_DISABLE_DMABUF_RENDERER=1` unless the user set the variable
   (any value, including `0`, wins). Unit test for the "set only if
   unset" rule; `docs/QA.md` row on the NVIDIA machine; workaround and
-  note in the CHANGELOG / known limitations. Ships as 1.0.1.
+  note in the CHANGELOG / known limitations. Ships in 1.1.0 with T-1402 and T-1403.
   _`linux_webkit.rs`: `std::env::set_var` is unsafe and the workspace
   forbids `unsafe`, so the process re-executes itself once
   (`CommandExt::exec`: same PID, arguments and `argv[0]`) with the
