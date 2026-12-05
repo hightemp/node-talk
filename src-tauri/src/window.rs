@@ -149,17 +149,32 @@ pub fn fit_into(win: Rect, area: Rect) -> Option<Rect> {
     (fitted != win).then_some(fitted)
 }
 
+/// The window size to fit: the outer size when it is plausible, else the
+/// inner one. On Linux a window that is not shown yet reports its position
+/// as its outer size (2280×172 on a second monitor), which made the fit
+/// stretch the window over the screen at 480 px high.
+pub fn frame_size(outer: (u32, u32), inner: (u32, u32)) -> (u32, u32) {
+    const MAX_FRAME: u32 = 200;
+    let plausible = outer.0 >= inner.0
+        && outer.1 >= inner.1
+        && outer.0 - inner.0 <= MAX_FRAME
+        && outer.1 - inner.1 <= MAX_FRAME;
+    if plausible { outer } else { inner }
+}
+
 /// Applies [`fit_into`] to a window on its current monitor.
 #[cfg(desktop)]
 #[cfg_attr(test, allow(dead_code))]
 pub fn fit_to_screen<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
-    let (Ok(Some(monitor)), Ok(pos), Ok(size)) = (
+    let (Ok(Some(monitor)), Ok(pos), Ok(outer), Ok(inner)) = (
         window.current_monitor(),
         window.outer_position(),
         window.outer_size(),
+        window.inner_size(),
     ) else {
         return;
     };
+    let (w, h) = frame_size((outer.width, outer.height), (inner.width, inner.height));
     let a = monitor.work_area();
     let area = Rect {
         x: a.position.x,
@@ -170,8 +185,8 @@ pub fn fit_to_screen<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     let win = Rect {
         x: pos.x,
         y: pos.y,
-        w: size.width,
-        h: size.height,
+        w,
+        h,
     };
     if let Some(r) = fit_into(win, area) {
         let _ = window.set_size(tauri::PhysicalSize::new(r.w, r.h));
@@ -246,6 +261,16 @@ mod tests {
                 h: 728
             })
         );
+    }
+
+    #[test]
+    fn a_bogus_outer_size_falls_back_to_the_inner_one() {
+        // Seen on KDE X11 with three monitors: the hidden window reported
+        // its position (2280, 172) as its outer size.
+        assert_eq!(frame_size((2280, 172), (1200, 780)), (1200, 780));
+        assert_eq!(frame_size((1200, 820), (1200, 780)), (1200, 820));
+        assert_eq!(frame_size((1200, 780), (1200, 780)), (1200, 780));
+        assert_eq!(frame_size((5000, 5000), (1200, 780)), (1200, 780));
     }
 
     #[test]

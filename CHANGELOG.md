@@ -14,8 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first time (macOS, Android, Windows privacy settings).
 - Full emoji picker: every emoji up to Unicode 15.1 in group tabs (recent,
   smileys, people, animals, food, travel, activities, objects, symbols,
-  flags), search by name and keywords in English and Russian, a
-  remembered skin tone. It replaces the 40 quick emoji in the composer and
+  flags), search by name and keywords in the UI language, the system
+  language and English (an English UI on a Russian phone finds «кот»), a
+  remembered skin tone. On touch screens it opens without the keyboard. It replaces the 40 quick emoji in the composer and
   opens below the quick reactions, so any emoji can be a reaction.
 
 ### Changed
@@ -30,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the issue anyway. The crypto stack moves to curve25519-dalek 5.
 
 ### Fixed
+- Linux: the window no longer opens stretched over the whole monitor at
+  480 px high. A hidden window on X11 reported its position as its size,
+  and the fit-to-screen step took it at its word.
 - Linux: the app no longer aborts at start on NVIDIA GPUs with
   "Could not create GBM EGL display: EGL_NOT_INITIALIZED". It turns off
   WebKitGTK's DMA-BUF renderer (`WEBKIT_DISABLE_DMABUF_RENDERER=1`)

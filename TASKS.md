@@ -1131,6 +1131,11 @@ T-301 is done.
   so no virtualization. The reaction dialog shows the quick reactions and
   the picker below them instead of a "more" button. `MAX_EMOJI_BYTES` is
   64 (the longest RGI emoji is 35 bytes; PROTOCOL.md updated)._
+  _Phone QA (2026-12-05): tones, recent and reactions fine; search found
+  only English names on an English UI with a Russian system, and the
+  search field brought up the keyboard. Fixed: search also covers the
+  system language and English (`searchLocales`), and on touch screens
+  the popover opens without focusing the field (`Popover autofocus`)._
 
 ## Backlog (post-1.0)
 

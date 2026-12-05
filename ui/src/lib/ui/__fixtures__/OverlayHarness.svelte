@@ -73,3 +73,10 @@
 	{/snippet}
 	<p>Pick a reaction</p>
 </Popover>
+
+<Popover autofocus={false}>
+	{#snippet trigger(props: Record<string, unknown>)}
+		<button {...props}>Emoji</button>
+	{/snippet}
+	<input aria-label="Search emoji" />
+</Popover>

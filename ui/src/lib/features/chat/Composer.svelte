@@ -65,6 +65,8 @@
 		cameraDevices = mediaDevices()
 	}: Props = $props();
 
+	/** Touch screens: open the emoji picker without the keyboard (T-1403). */
+	const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 	let cameraReady = $state(false);
 	let cameraOpen = $state(false);
 	onMount(() => {
@@ -351,7 +353,7 @@
 					{onpaste}
 				/>
 			</div>
-			<Popover bind:open={emojiOpen}>
+			<Popover bind:open={emojiOpen} autofocus={!touch}>
 				{#snippet trigger(props)}
 					<IconButton {...props} icon="emoji" label={t('composer.emoji')} />
 				{/snippet}

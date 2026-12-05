@@ -19,6 +19,7 @@
 		parseTone,
 		pushRecent,
 		searchEmoji,
+		searchLocales,
 		withTone,
 		type EmojiSet,
 		type TabId
@@ -32,7 +33,7 @@
 		onpick: (emoji: string) => void;
 		/** Emoji already chosen (your reactions), shown pressed. */
 		selected?: (emoji: string) => boolean;
-		load?: (locale: string) => Promise<EmojiSet>;
+		load?: (locales: string[]) => Promise<EmojiSet>;
 		prefs?: Prefs;
 	}
 
@@ -52,9 +53,12 @@
 	let grid = $state<HTMLElement>();
 
 	$effect(() => {
-		const locale = i18n.locale;
+		const locales = searchLocales(
+			i18n.locale,
+			typeof navigator === 'undefined' ? '' : navigator.language
+		);
 		failed = false;
-		load(locale).then(
+		load(locales).then(
 			(s) => (set = s),
 			() => (failed = true)
 		);

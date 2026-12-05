@@ -90,14 +90,25 @@ interface RawSet {
 
 const fold = (s: string) => s.toLocaleLowerCase().replaceAll('ё', 'е');
 
-export function parseEmojiSet(raw: RawSet, names: string[]): EmojiSet {
+/**
+ * `names` gives the labels; `more` adds names in other languages to the
+ * search (same order), so a Russian system finds «кот» with an English UI.
+ */
+export function parseEmojiSet(raw: RawSet, names: string[], more: string[][] = []): EmojiSet {
 	let i = 0;
 	const byChar = new Map<string, Emoji>();
 	const groups = raw.groups.map((g) => ({
 		id: g.id,
 		items: g.items.map(([char, tones]) => {
-			const [label = '', keywords = ''] = (names[i++] ?? '').split('|');
-			const e: Emoji = { char, tones, label, haystack: fold(`${label} ${keywords}`) };
+			const n = i++;
+			const [label = '', keywords = ''] = (names[n] ?? '').split('|');
+			const extra = more.map((m) => (m[n] ?? '').replace('|', ' ')).join(' ');
+			const e: Emoji = {
+				char,
+				tones,
+				label,
+				haystack: fold(`${label} ${keywords} ${extra}`)
+			};
 			byChar.set(char, e);
 			for (const t of tones ?? []) byChar.set(t, e);
 			return e;
@@ -149,19 +160,32 @@ const fetchJson: FetchJson = async (path) => {
 	return r.json();
 };
 
-/** Loads (once per locale) the emoji set with names in `locale`. */
+/**
+ * Languages to search in: the UI one (labels), the system one and English,
+ * each once and only where names exist.
+ */
+export function searchLocales(ui: string, system: string): string[] {
+	const base = system.toLowerCase().split(/[-_]/)[0];
+	return [...new Set([ui, base, 'en'])].filter((l) => NAME_LOCALES.includes(l));
+}
+
+/** Loads (once per language list) the set; labels from the first language. */
 export function createEmojiLoader(get: FetchJson = fetchJson) {
 	const cache = new Map<string, Promise<EmojiSet>>();
-	return (locale: string): Promise<EmojiSet> => {
-		const loc = NAME_LOCALES.includes(locale) ? locale : 'en';
-		let p = cache.get(loc);
+	return (locales: string[]): Promise<EmojiSet> => {
+		const list = locales.length ? locales : ['en'];
+		const key = list.join(',');
+		let p = cache.get(key);
 		if (!p) {
-			p = Promise.all([get('/emoji/emoji.json'), get(`/emoji/names.${loc}.json`)]).then(
-				([raw, names]) => parseEmojiSet(raw as RawSet, names as string[])
+			p = Promise.all([
+				get('/emoji/emoji.json'),
+				...list.map((l) => get(`/emoji/names.${l}.json`))
+			]).then(([raw, names, ...more]) =>
+				parseEmojiSet(raw as RawSet, names as string[], more as string[][])
 			);
 			// A failed load is retried next time.
-			p.catch(() => cache.delete(loc));
-			cache.set(loc, p);
+			p.catch(() => cache.delete(key));
+			cache.set(key, p);
 		}
 		return p;
 	};

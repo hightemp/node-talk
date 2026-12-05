@@ -159,4 +159,12 @@ describe('overlays', () => {
 		await page.getByRole('button', { name: 'Reactions' }).click();
 		await expect.element(page.getByText('Pick a reaction')).toBeVisible();
 	});
+
+	it('Popover can open without focusing a field (no keyboard on phones)', async () => {
+		await render(Harness);
+		await page.getByRole('button', { name: 'Emoji' }).click();
+		const field = page.getByRole('textbox', { name: 'Search emoji' });
+		await expect.element(field).toBeVisible();
+		expect(document.activeElement).not.toBe(field.element());
+	});
 });

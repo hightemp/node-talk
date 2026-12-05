@@ -7,6 +7,7 @@ import {
 	parseTone,
 	pushRecent,
 	searchEmoji,
+	searchLocales,
 	withTone
 } from './emoji.ts';
 
@@ -45,6 +46,21 @@ describe('emoji set', () => {
 		expect(searchEmoji(set, 'Ёжик').map((e) => e.char)).toEqual(['🦔']);
 	});
 
+	it('finds by names in other languages but labels in the first', () => {
+		const set = parseEmojiSet(raw, names, [['улыбка|радость', 'кот|котик', 'класс|да']]);
+		expect(searchEmoji(set, 'кот').map((e) => [e.char, e.label])).toEqual([
+			['😺', 'grinning cat']
+		]);
+		expect(searchEmoji(set, 'cat').map((e) => e.char)).toEqual(['😺']);
+	});
+
+	it('searches in the UI, system and English languages that have names', () => {
+		expect(searchLocales('en', 'ru-RU')).toEqual(['en', 'ru']);
+		expect(searchLocales('ru', 'ru_RU')).toEqual(['ru', 'en']);
+		expect(searchLocales('en', 'de-DE')).toEqual(['en']);
+		expect(searchLocales('ru', 'en-US')).toEqual(['ru', 'en']);
+	});
+
 	it('applies a skin tone only where the emoji has one', () => {
 		const set = parseEmojiSet(raw, names);
 		const [smile] = set.groups[0].items;
@@ -71,7 +87,7 @@ describe('preferences', () => {
 });
 
 describe('loader', () => {
-	it('fetches once per locale, falls back to English names, retries after a failure', async () => {
+	it('fetches once per language list, adds search languages, retries after a failure', async () => {
 		const get = vi.fn((path: string): Promise<unknown> => {
 			if (path === '/emoji/emoji.json') return Promise.resolve(raw);
 			if (path === '/emoji/names.ru.json')
@@ -80,11 +96,15 @@ describe('loader', () => {
 			return Promise.reject(new Error(path));
 		});
 		const load = createEmojiLoader(get);
-		const ru = await load('ru');
+		const ru = await load(['ru']);
 		expect(ru.groups[0].items[0].label).toBe('улыбка');
-		await load('ru');
+		await load(['ru']);
 		expect(get).toHaveBeenCalledTimes(2);
-		expect((await load('de')).groups[0].items[0].label).toBe('grinning face');
+		// English labels, Russian names searchable too.
+		const both = await load(['en', 'ru']);
+		expect(both.groups[0].items[0].label).toBe('grinning face');
+		expect(searchEmoji(both, 'кот').map((e) => e.char)).toEqual(['😺']);
+		expect((await load([])).groups[0].items[0].label).toBe('grinning face');
 
 		let fail = true;
 		const flaky = createEmojiLoader((path) =>
@@ -92,8 +112,8 @@ describe('loader', () => {
 				? Promise.reject(new Error('offline'))
 				: Promise.resolve(path.endsWith('emoji.json') ? raw : names)
 		);
-		await expect(flaky('en')).rejects.toThrow('offline');
+		await expect(flaky(['en'])).rejects.toThrow('offline');
 		fail = false;
-		expect((await flaky('en')).groups).toHaveLength(2);
+		expect((await flaky(['en'])).groups).toHaveLength(2);
 	});
 });
