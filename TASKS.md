@@ -1086,6 +1086,20 @@ T-301 is done.
   requested at use, or the system camera intent. Strings in every
   catalog; component tests with a mocked `mediaDevices`; QA on each
   platform.
+- [ ] **T-1403 Full emoji picker with groups** — replaces the quick set
+  of 40 (T-804) in the composer and the "more" button of reactions
+  (FR-C8). All RGI emoji of the current Unicode version, split into tabs
+  with an icon per group: Recent, Smileys & Emotion, People & Body,
+  Animals & Nature, Food & Drink, Travel & Places, Activities, Objects,
+  Symbols, Flags. Search by name and keywords in the UI language (en/ru,
+  CLDR annotations) across all groups; skin tone choice, remembered;
+  Recent keeps the last used. Data from an MIT-licensed set (e.g.
+  emojibase), loaded lazily so the start bundle does not grow; the grid
+  is virtualized. Keyboard: arrows, Enter, Esc, Tab between tabs;
+  accessible names per emoji. Check that `MAX_EMOJI_BYTES` (32) fits
+  the longest RGI sequence (couple with skin tones is ~35 bytes) and
+  raise it if not, with a test. Strings in every catalog; component
+  tests for tabs, search and Recent.
 
 ## Backlog (post-1.0)
 

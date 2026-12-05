@@ -209,6 +209,10 @@ errors.
   - Context menu: Copy (selection), Copy message text, Copy as Markdown
     (source), Copy link, Copy code; for files: Copy file name, Copy
     path.
+- FR-C16: **Emoji picker**: all emoji in group tabs (Recent, Smileys,
+  People, Animals, Food, Travel, Activities, Objects, Symbols, Flags)
+  with search in the UI language and skin tones; used by the composer
+  and reactions.
   - Code blocks have a copy button.
   - Multi-select mode (Shift+click or the context menu item "Select"):
     selected messages can be copied as a transcript.
