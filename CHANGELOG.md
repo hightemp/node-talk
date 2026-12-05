@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-05
+
 ### Fixed
 - Linux: the app no longer aborts at start on NVIDIA GPUs with
   "Could not create GBM EGL display: EGL_NOT_INITIALIZED". It turns off
