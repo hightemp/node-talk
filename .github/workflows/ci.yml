@@ -29,6 +29,7 @@ jobs:
       - run: pnpm version:check
       - run: pnpm i18n:check
       - run: pnpm css:check
+      - run: pnpm emoji:check
       - run: pnpm --filter ui lint
       - run: pnpm --filter ui check
       - run: pnpm --filter ui exec playwright install --with-deps chromium

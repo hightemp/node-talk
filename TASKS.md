@@ -1091,7 +1091,7 @@ T-301 is done.
   requested at use, or the system camera intent. Strings in every
   catalog; component tests with a mocked `mediaDevices`; QA on each
   platform.
-- [ ] **T-1403 Full emoji picker with groups** — replaces the quick set
+- [x] **T-1403 Full emoji picker with groups** — replaces the quick set
   of 40 (T-804) in the composer; reactions get a "more…" button that
   opens it (FR-C8). All RGI emoji of the current Unicode version, split into tabs
   with an icon per group: Recent, Smileys & Emotion, People & Body,
@@ -1105,6 +1105,18 @@ T-301 is done.
   the longest RGI sequence (couple with skin tones is ~35 bytes) and
   raise it if not, with a test. Strings in every catalog; component
   tests for tabs, search and Recent.
+  _`scripts/emoji-data.mjs` (`pnpm emoji:data`, checked in CI with
+  `emoji:check`) turns emojibase-data 18 into `ui/static/emoji/`: 1 898
+  emoji up to 15.1 (newer ones are tofu in Noto and Android 15 fonts),
+  single-tone variants, names and keywords per locale (~85 KB gzip,
+  fetched on first open as data, outside the JS budget; CSP `connect-src`
+  gains `'self'` for it). `EmojiPicker.svelte`: tabs with arrow keys,
+  search over all groups (every word, ё = е, name prefixes first, Enter
+  picks the first), tone radio group, recent in `ui.emoji_recent`, tone
+  in `ui.emoji_tone`. Only the open tab is rendered (at most 385 cells),
+  so no virtualization. The reaction dialog shows the quick reactions and
+  the picker below them instead of a "more" button. `MAX_EMOJI_BYTES` is
+  64 (the longest RGI emoji is 35 bytes; PROTOCOL.md updated)._
 
 ## Backlog (post-1.0)
 

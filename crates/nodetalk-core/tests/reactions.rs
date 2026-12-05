@@ -87,8 +87,17 @@ async fn reactions_are_validated_and_need_v2() {
         Err(ChatError::BadEmoji)
     ));
     assert!(matches!(
-        b.chat.react(&msg.id, &"x".repeat(33), true).await,
+        b.chat.react(&msg.id, &"x".repeat(65), true).await,
         Err(ChatError::BadEmoji)
+    ));
+    // The longest RGI emoji (35 bytes, T-1403) passes validation; only
+    // the plain session refuses it.
+    let kiss =
+        "\u{1F469}\u{1F3FB}\u{200D}\u{2764}\u{FE0F}\u{200D}\u{1F48B}\u{200D}\u{1F468}\u{1F3FB}";
+    assert_eq!(kiss.len(), 35);
+    assert!(matches!(
+        b.chat.react(&msg.id, kiss, true).await,
+        Err(ChatError::Unsupported { .. })
     ));
     // A reaction over a plain v1 session is ignored.
     let to_b = a.peers.sender("b").await.unwrap().unwrap();

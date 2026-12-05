@@ -26,7 +26,7 @@
 	import { idRange, selectedParts } from './selection.ts';
 	import { changeState, isOwnText } from './changes.ts';
 	import { QUICK_REACTIONS, chips, reactState } from './reactions.ts';
-	import { QUICK_EMOJI } from './emoji.ts';
+	import EmojiPicker from '#lib/features/emoji/EmojiPicker.svelte';
 	import MessageBubble from './MessageBubble.svelte';
 	import { FILE_ACTION_UI, type RunFileAction } from '#lib/features/transfers/actions.ts';
 	import { fileActions, type FileAction } from '#lib/features/transfers/progress.ts';
@@ -102,10 +102,6 @@
 	const touchOnly =
 		typeof matchMedia === 'function' &&
 		matchMedia('(hover: none) and (pointer: coarse)').matches;
-	const pickerEmoji = [
-		...QUICK_REACTIONS,
-		...QUICK_EMOJI.filter((e) => !QUICK_REACTIONS.includes(e))
-	];
 
 	function react(m: Message, emoji: string, add: boolean): void {
 		void chats.react(m.id, emoji, add).catch(fail);
@@ -600,12 +596,11 @@
 </Dialog>
 
 <Dialog open={reacting !== null} title={t('chat.react_title')} onclose={() => (reacting = null)}>
-	<div class="picker" role="group" aria-label={t('chat.react_title')}>
-		{#each pickerEmoji as e (e)}
+	<div class="picker" role="group" aria-label={t('chat.react_quick')}>
+		{#each QUICK_REACTIONS as e (e)}
 			<button
 				type="button"
 				class="pick"
-				class:quick={QUICK_REACTIONS.includes(e)}
 				aria-label={t(
 					mine(reacting, e) ? 'chat.reaction_toggle_off' : 'chat.reaction_toggle_on',
 					{
@@ -619,6 +614,7 @@
 			</button>
 		{/each}
 	</div>
+	<EmojiPicker onpick={pickReaction} selected={(e: string) => mine(reacting, e)} />
 </Dialog>
 
 <Dialog open={deleting !== null} title={t('chat.delete_title')} onclose={() => (deleting = null)}>
@@ -759,9 +755,6 @@
 	}
 	.pick:hover,
 	.pick:focus-visible {
-		background: var(--surface-2);
-	}
-	.pick.quick {
 		background: var(--surface-2);
 	}
 	.dialog-hint {

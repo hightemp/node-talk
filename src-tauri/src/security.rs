@@ -54,7 +54,8 @@ mod tests {
         let conf = read("tauri.conf.json");
         let csp = &conf["app"]["security"]["csp"];
         assert_eq!(csp["default-src"], "'self'");
-        assert_eq!(csp["connect-src"], "ipc: http://ipc.localhost");
+        // 'self': the bundled emoji data (T-1403), fetched as data, not code.
+        assert_eq!(csp["connect-src"], "'self' ipc: http://ipc.localhost");
         let all = csp
             .as_object()
             .unwrap()

@@ -56,7 +56,7 @@ pub enum ChatError {
 }
 
 /// Largest reaction emoji (bytes, docs/PROTOCOL.md §14.4).
-pub const MAX_EMOJI_BYTES: usize = 32;
+pub const MAX_EMOJI_BYTES: usize = 64;
 /// Different reactions one author may put on one message.
 const MAX_REACTIONS_PER_AUTHOR: usize = 20;
 /// `author` of your own reactions.

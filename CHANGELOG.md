@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Full emoji picker: every emoji up to Unicode 15.1 in group tabs (recent,
+  smileys, people, animals, food, travel, activities, objects, symbols,
+  flags), search by name and keywords in English and Russian, a
+  remembered skin tone. It replaces the 40 quick emoji in the composer and
+  opens below the quick reactions, so any emoji can be a reaction.
+
+### Changed
+- Reactions may be up to 64 bytes (was 32), so long emoji sequences such
+  as couples with skin tones work. 1.0.0 and 1.0.1 ignore those.
+
 ## [1.0.1] - 2026-12-05
 
 ### Security

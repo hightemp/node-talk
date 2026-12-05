@@ -497,7 +497,8 @@ removed locally instead. Receivers ignore both on plain v1 sessions.
 `op` is `add` or `remove`. A peer may have several different reactions
 (at most 20) on one message, its own or the other side's; adding an
 existing one or removing a missing one does nothing. `emoji` is at most
-32 bytes, not blank, no control characters. Like edits, reactions are
+64 bytes (the longest RGI emoji is 35; 1.0.0 and 1.0.1 accepted 32 and
+ignore longer ones), not blank, no control characters. Like edits, reactions are
 sent only over a live session and ignored on plain v1 sessions.
 
 ### 14.5 `read_upto`
@@ -546,4 +547,4 @@ user still wins (PRD FR-I8).
 | text body | 16 000 characters |
 | caption | 1 024 characters |
 | thumbnail | 32 KiB decoded |
-| emoji | 32 bytes |
+| emoji | 64 bytes |

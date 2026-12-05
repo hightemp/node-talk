@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Composer (T-804): auto-grow, configurable send key, length counter,
-	// drafts, reply chip, attach, quick emoji, locked without trust and an
+	// drafts, reply chip, attach, emoji picker, locked without trust and an
 	// offline-queue hint.
 	import { onMount, untrack } from 'svelte';
 	import { t } from '#lib/i18n/index.ts';
@@ -19,7 +19,7 @@
 	import { composerKey, lengthState, looksLikeMarkdown, type SendKey } from './composer.ts';
 	import { supports } from '#lib/features/peers/peers.ts';
 	import { changeState } from './changes.ts';
-	import { QUICK_EMOJI } from './emoji.ts';
+	import EmojiPicker from '#lib/features/emoji/EmojiPicker.svelte';
 
 	interface Props {
 		peer: PeerView;
@@ -312,11 +312,7 @@
 				{#snippet trigger(props)}
 					<IconButton {...props} icon="emoji" label={t('composer.emoji')} />
 				{/snippet}
-				<div class="emoji" role="group" aria-label={t('composer.emoji')}>
-					{#each QUICK_EMOJI as e (e)}
-						<button type="button" onclick={() => addEmoji(e)}>{e}</button>
-					{/each}
-				</div>
+				<EmojiPicker onpick={addEmoji} />
 			</Popover>
 			<IconButton
 				icon="send"
@@ -405,22 +401,5 @@
 	}
 	.reply-text strong {
 		color: var(--text);
-	}
-	.emoji {
-		display: grid;
-		grid-template-columns: repeat(8, 2.25rem);
-		gap: 2px;
-	}
-	.emoji button {
-		block-size: 2.25rem;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		font-size: 1.25rem;
-		cursor: pointer;
-	}
-	.emoji button:hover,
-	.emoji button:focus-visible {
-		background: var(--surface-2);
 	}
 </style>

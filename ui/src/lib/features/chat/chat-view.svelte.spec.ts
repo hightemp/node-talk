@@ -179,7 +179,9 @@ describe('ChatView', () => {
 		const pickFiles = vi.fn(() => Promise.resolve(['/tmp/a.txt', '/tmp/b.png']));
 		await view('a', { pickFiles });
 		await page.getByRole('button', { name: 'Emoji' }).click();
-		await page.getByRole('button', { name: '👍' }).click();
+		// T-1403: the full set, searched by name (fetched from static/emoji).
+		await page.getByRole('searchbox', { name: 'Search emoji' }).fill('thumbs up');
+		await page.getByRole('button', { name: 'thumbs up', exact: true }).click();
 		await expect
 			.element(page.getByRole('textbox', { name: 'Message to alice' }))
 			.toHaveValue('👍');
@@ -402,9 +404,13 @@ describe('ChatView', () => {
 		await page.getByRole('menuitem', { name: 'React…' }).click();
 		const again = page.getByRole('button', { name: 'Remove 👍' });
 		await expect.element(again).toHaveAttribute('aria-pressed', 'true');
-		await userEvent.keyboard('{Escape}');
+		// Any emoji from the full picker (T-1403).
+		await page.getByRole('searchbox', { name: 'Search emoji' }).fill('rocket');
+		await page.getByRole('button', { name: 'rocket', exact: true }).click();
+		expect(backend.calls.react?.[1]).toEqual(['m1', '🚀', true]);
+		await expect.element(page.getByRole('button', { name: /🚀 1: You/ })).toBeVisible();
 		await chip.click();
-		expect(backend.calls.react?.[1]).toEqual(['m1', '👍', false]);
+		expect(backend.calls.react?.[2]).toEqual(['m1', '👍', false]);
 		await expect.element(chip).not.toBeInTheDocument();
 	});
 

@@ -20,7 +20,7 @@
 		{/snippet}
 	</Popover.Trigger>
 	<Popover.Portal>
-		<Popover.Content class="floating" {side} sideOffset={6}>
+		<Popover.Content class="floating" {side} sideOffset={6} collisionPadding={8}>
 			{@render children()}
 		</Popover.Content>
 	</Popover.Portal>
