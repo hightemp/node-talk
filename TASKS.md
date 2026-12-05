@@ -1136,6 +1136,11 @@ T-301 is done.
   search field brought up the keyboard. Fixed: search also covers the
   system language and English (`searchLocales`), and on touch screens
   the popover opens without focusing the field (`Popover autofocus`)._
+- [ ] **T-1404 Flaky `paused_download_resumes_after_receiver_restart`**
+  — failed once on macOS CI (2026-12-05, release commit of 1.1.0):
+  "expected event within 3 s" after the receiver restart; the suite
+  normally takes 0.2 s there and passed on rerun. Find which wait hangs
+  (reconnect after restart?) and fix the cause rather than the timeout.
 
 ## Backlog (post-1.0)
 
