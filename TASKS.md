@@ -1087,8 +1087,8 @@ T-301 is done.
   catalog; component tests with a mocked `mediaDevices`; QA on each
   platform.
 - [ ] **T-1403 Full emoji picker with groups** — replaces the quick set
-  of 40 (T-804) in the composer and the "more" button of reactions
-  (FR-C8). All RGI emoji of the current Unicode version, split into tabs
+  of 40 (T-804) in the composer; reactions get a "more…" button that
+  opens it (FR-C8). All RGI emoji of the current Unicode version, split into tabs
   with an icon per group: Recent, Smileys & Emotion, People & Body,
   Animals & Nature, Food & Drink, Travel & Places, Activities, Objects,
   Symbols, Flags. Search by name and keywords in the UI language (en/ru,
