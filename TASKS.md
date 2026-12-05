@@ -1156,6 +1156,9 @@ T-301 is done.
     the dialog leaves, so the shutter needs no scrolling (A16, 384×750).
   - [x] Image viewer fits portrait photos: the stage is one fixed cell, so
     an auto row no longer grows to the picture's height.
+  - [x] Android: the sender's "Open" works for camera photos and pasted
+    files: the FileProvider serves `<dataDir>/outbox` (it served only
+    `files/` and the cache, so "Failed to find configured root").
   - [ ] Checked on the phone and the Ubuntu AppImage (docs/QA.md).
 
 ## Backlog (post-1.0)

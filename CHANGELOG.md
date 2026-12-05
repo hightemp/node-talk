@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1-beta.1] - 2026-12-05
+
+Fixes found while testing 1.1.0 on a phone and the Linux AppImage.
+
 ### Fixed
-- Camera photos are sent at the camera's full resolution, not 640×480.
+- Camera photos are taken at the largest size the camera offers to the
+  app, not 640×480.
 - Thumbnails of phone photos are upright (EXIF orientation is applied).
 - The camera dialog fits a phone screen; the shutter no longer needs
   scrolling.
@@ -17,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AppImage: "Open" on a received file and links no longer start the
   viewer or browser with the AppImage's libraries, which made some
   (gwenview) exit at once.
+- Android: the sender can open a sent camera photo or pasted file again
+  ("Open" failed for files kept in the app's outbox).
 
 ## [1.1.0] - 2026-12-05
 

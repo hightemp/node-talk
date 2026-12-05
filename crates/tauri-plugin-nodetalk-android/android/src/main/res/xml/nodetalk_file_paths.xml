@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Files NodeTalk may hand to other apps (T-1104): downloads in shared
-     storage, the app's data dir and imported/staged files in the cache. -->
+     storage, the app's data dir and imported/staged files in the cache.
+     Photos and pasted files wait in <dataDir>/outbox, next to files/ (not
+     in it): FileProvider resolves "../outbox" to that folder only. -->
 <paths>
     <external-path name="shared" path="." />
     <files-path name="files" path="." />
+    <files-path name="outbox" path="../outbox/" />
     <cache-path name="cache" path="." />
     <external-files-path name="external_files" path="." />
 </paths>
