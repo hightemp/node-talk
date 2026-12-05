@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-05
+
+Photo attachments from the camera, a full emoji picker, a security update
+of the encryption library and two Linux window fixes.
+
 ### Added
 - Take a photo for an attachment: the attach button offers "Take photo"
   when a camera is present, with a camera picker, retake and use; the
