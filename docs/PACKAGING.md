@@ -38,6 +38,9 @@ Bundle settings live in `src-tauri/tauri.conf.json` (`bundle`):
   blocked again.
 - **Linux**: AppImage, deb (`libwebkit2gtk-4.1-0`, `libgtk-3-0`) and rpm
   (`webkit2gtk4.1`, `gtk3`). The tray needs `libayatana-appindicator3`.
+  The app starts with `WEBKIT_DISABLE_DMABUF_RENDERER=1` unless that
+  variable is set (WebKitGTK aborts on NVIDIA otherwise, T-1401); set it
+  to `0` to keep the DMA-BUF renderer.
 
 ```bash
 # Linux build dependencies (Ubuntu 22.04+)

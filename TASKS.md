@@ -1067,7 +1067,7 @@ T-301 is done.
 
 ## M14 — 1.0.x fixes and 1.1
 
-- [ ] **T-1401 Linux: WebKitGTK DMA-BUF crash on NVIDIA** — on X11 with
+- [x] **T-1401 Linux: WebKitGTK DMA-BUF crash on NVIDIA** — on X11 with
   an NVIDIA GPU (RTX 40, proprietary driver) the AppImage aborts at
   start: `Could not create GBM EGL display: EGL_NOT_INITIALIZED`. Before
   the WebView starts, the Linux build sets
@@ -1075,6 +1075,11 @@ T-301 is done.
   (any value, including `0`, wins). Unit test for the "set only if
   unset" rule; `docs/QA.md` row on the NVIDIA machine; workaround and
   note in the CHANGELOG / known limitations. Ships as 1.0.1.
+  _`linux_webkit.rs`: `std::env::set_var` is unsafe and the workspace
+  forbids `unsafe`, so the process re-executes itself once
+  (`CommandExt::exec`: same PID, arguments and `argv[0]`) with the
+  variable before Tauri starts; a failed exec starts the app as before.
+  Checked on the NVIDIA machine (`docs/QA.md`). PACKAGING documents it._
 - [ ] **T-1402 Attach a photo from the camera** — the attach button
   opens a menu: "Files…" and "Take photo". Photo: preview from the
   chosen camera (a camera picker when there are several, the last

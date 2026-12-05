@@ -7,6 +7,9 @@ mod app_menu;
 mod commands;
 mod external;
 mod i18n;
+// The DMA-BUF workaround runs on Linux; its rule is tested on every host.
+#[cfg_attr(any(not(target_os = "linux"), test), allow(dead_code))]
+mod linux_webkit;
 #[cfg_attr(desktop, allow(dead_code))]
 mod mobile;
 mod notify;
@@ -137,6 +140,9 @@ pub fn export_bindings(path: &std::path::Path) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     use tauri::Manager;
+    // First: may re-exec the process before anything else starts (T-1401).
+    #[cfg(target_os = "linux")]
+    linux_webkit::apply();
     startup::mark();
     let builder = specta_builder();
     let app = tauri::Builder::default();

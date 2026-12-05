@@ -39,6 +39,9 @@ T-1204). В релизе всё это делает CI по тегу ([RELEASE.r
   приложением, повторно не блокируются.
 - **Linux**: AppImage, deb (`libwebkit2gtk-4.1-0`, `libgtk-3-0`) и rpm
   (`webkit2gtk4.1`, `gtk3`). Для трея нужен `libayatana-appindicator3`.
+  Приложение запускается с `WEBKIT_DISABLE_DMABUF_RENDERER=1`, если эта
+  переменная не задана (иначе WebKitGTK падает на NVIDIA, T-1401);
+  значение `0` оставляет DMA-BUF-рендерер.
 
 ```bash
 # Зависимости сборки на Linux (Ubuntu 22.04+)

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Linux: the app no longer aborts at start on NVIDIA GPUs with
+  "Could not create GBM EGL display: EGL_NOT_INITIALIZED". It turns off
+  WebKitGTK's DMA-BUF renderer (`WEBKIT_DISABLE_DMABUF_RENDERER=1`)
+  unless you set that variable yourself; on 1.0.0, start it as
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1 ./NodeTalk_1.0.0_amd64.AppImage`.
+
 ## [1.0.0] - 2026-11-29
 
 NodeTalk 1.0: the LAN messenger rewritten on Rust, Tauri 2 and Svelte 5,
