@@ -1065,6 +1065,28 @@ T-301 is done.
   files both ways with pause and resume against a v1 node; dialing a v1
   node. Runs in every Rust job, no Qt needed._
 
+## M14 — 1.0.x fixes and 1.1
+
+- [ ] **T-1401 Linux: WebKitGTK DMA-BUF crash on NVIDIA** — on X11 with
+  an NVIDIA GPU (RTX 40, proprietary driver) the AppImage aborts at
+  start: `Could not create GBM EGL display: EGL_NOT_INITIALIZED`. Before
+  the WebView starts, the Linux build sets
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1` unless the user set the variable
+  (any value, including `0`, wins). Unit test for the "set only if
+  unset" rule; `docs/QA.md` row on the NVIDIA machine; workaround and
+  note in the CHANGELOG / known limitations. Ships as 1.0.1.
+- [ ] **T-1402 Attach a photo from the camera** — the attach button
+  opens a menu: "Files…" and "Take photo". Photo: preview from the
+  chosen camera (a camera picker when there are several, the last
+  choice remembered), shutter, retake / use; the photo (JPEG) goes to
+  the pre-send preview like any picked file (FR-F3, FR-F13). Desktop:
+  `getUserMedia` in the WebView (WebKitGTK, WKWebView, WebView2) with
+  the OS permission prompt; the item hides when no camera is found or
+  access is denied (with a hint). Android: the `CAMERA` permission
+  requested at use, or the system camera intent. Strings in every
+  catalog; component tests with a mocked `mediaDevices`; QA on each
+  platform.
+
 ## Backlog (post-1.0)
 
 - [ ] **T-B01 LAN update distribution** — a node with an update shares

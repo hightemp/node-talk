@@ -244,6 +244,9 @@ errors.
   saved to `Download/NodeTalk` via MediaStore or to a SAF-picked folder.
 - FR-F12: Files sent to an offline peer are queued as pending offers
   and sent when the peer appears.
+- FR-F13: **Camera photo**: the attach menu can take a photo from a
+  chosen camera (desktop and Android) and puts it into the pre-send
+  preview.
 
 ### 5.5 UI and UX
 - FR-U1: **"Rail + bubbles" layout.**
