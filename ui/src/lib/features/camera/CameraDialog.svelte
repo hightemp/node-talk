@@ -11,11 +11,11 @@
 	import {
 		CAMERA_KEY,
 		cameraError,
+		capture,
 		constraints,
 		listCameras,
 		mediaDevices,
 		photoName,
-		snapshot,
 		stopStream,
 		type CameraError,
 		type CameraInfo,
@@ -128,7 +128,7 @@
 		if (!video) return;
 		busy = true;
 		try {
-			shot = await snapshot(video);
+			shot = await capture(video, stream?.getVideoTracks()[0]);
 			shotUrl = URL.createObjectURL(shot);
 		} catch {
 			error = 'other';
@@ -145,7 +145,7 @@
 
 	function use(): void {
 		if (!shot) return;
-		const file = new File([shot], photoName(new Date()), { type: 'image/jpeg' });
+		const file = new File([shot], photoName(new Date()), { type: shot.type || 'image/jpeg' });
 		open = false;
 		onphoto(file);
 	}

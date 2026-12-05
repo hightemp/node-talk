@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	cameraError,
+	capture,
 	constraints,
 	hasCamera,
 	listCameras,
@@ -53,11 +54,52 @@ describe('camera (T-1402)', () => {
 	});
 
 	it('asks for the chosen camera or any, never the microphone', () => {
+		const size = { width: { ideal: 4096 }, height: { ideal: 3072 } };
 		expect(constraints('cam1')).toEqual({
 			audio: false,
-			video: { deviceId: { exact: 'cam1' } }
+			video: { deviceId: { exact: 'cam1' }, ...size }
 		});
-		expect(constraints('')).toEqual({ audio: false, video: true });
+		expect(constraints('')).toEqual({ audio: false, video: size });
+	});
+
+	describe('capture', () => {
+		const track = {} as MediaStreamTrack;
+		const video = {} as HTMLVideoElement;
+		const fallback = () => Promise.resolve(new Blob(['frame'], { type: 'image/jpeg' }));
+
+		it('takes a still at the full sensor width', async () => {
+			const settings: (PhotoSettings | undefined)[] = [];
+			const photo = new Blob(['photo'], { type: 'image/jpeg' });
+			const blob = await capture(video, track, {
+				make: () => ({
+					getPhotoCapabilities: () =>
+						Promise.resolve({
+							imageWidth: { min: 320, max: 4000, step: 1 }
+						} as PhotoCapabilities),
+					takePhoto: (s?: PhotoSettings) => {
+						settings.push(s);
+						return Promise.resolve(photo);
+					}
+				}),
+				fallback
+			});
+			expect(blob).toBe(photo);
+			expect(settings).toEqual([{ imageWidth: 4000 }]);
+		});
+
+		it('falls back to the preview frame without ImageCapture or when it fails', async () => {
+			expect(await (await capture(video, track, { make: undefined, fallback })).text()).toBe(
+				'frame'
+			);
+			const blob = await capture(video, track, {
+				make: () => ({
+					getPhotoCapabilities: () => Promise.reject(new Error('no')),
+					takePhoto: () => Promise.reject(new Error('busy'))
+				}),
+				fallback
+			});
+			expect(await blob.text()).toBe('frame');
+		});
 	});
 
 	it('names photos by local time', () => {

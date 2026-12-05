@@ -2,7 +2,7 @@
 //! JPEG, at most 320 px on the long side and 32 KiB.
 
 use image::codecs::jpeg::JpegEncoder;
-use image::{DynamicImage, ImageReader, imageops::FilterType};
+use image::{DynamicImage, ImageDecoder, ImageReader, imageops::FilterType};
 use std::io::Cursor;
 use std::path::Path;
 
@@ -50,7 +50,13 @@ pub fn make(path: &Path) -> Option<Thumb> {
     }
     let mut reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
     reader.limits(limits());
-    let img = reader.decode().ok()?;
+    let mut decoder = reader.into_decoder().ok()?;
+    // Phones store the sensor's pixels and the turn in EXIF: show it upright.
+    let orientation = decoder.orientation().ok();
+    let mut img = DynamicImage::from_decoder(decoder).ok()?;
+    if let Some(o) = orientation {
+        img.apply_orientation(o);
+    }
     let (width, height) = (img.width(), img.height());
     let small = if width.max(height) > MAX_SIDE {
         img.resize(MAX_SIDE, MAX_SIDE, FilterType::Triangle)
@@ -146,6 +152,33 @@ mod tests {
         let doc = dir.join("report.pdf");
         std::fs::write(&doc, b"%PDF").unwrap();
         assert_eq!(make(&doc), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn phone_photos_are_turned_upright() {
+        use image::ImageEncoder;
+        // A phone keeps the sensor's landscape pixels and says "turn 90°
+        // clockwise" in EXIF (Orientation = 6).
+        let exif = [
+            b'I', b'I', 42, 0, 8, 0, 0, 0, // TIFF header, IFD at 8
+            1, 0, // one entry
+            0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, // Orientation = 6
+            0, 0, 0, 0, // no next IFD
+        ];
+        let dir = tmp("exif");
+        let path = dir.join("photo.jpg");
+        let img = RgbImage::from_fn(600, 200, |x, _| image::Rgb([(x % 256) as u8, 0, 0]));
+        let mut out = Vec::new();
+        let mut enc = JpegEncoder::new_with_quality(&mut out, 80);
+        enc.set_exif_metadata(exif.to_vec()).unwrap();
+        enc.write_image(img.as_raw(), 600, 200, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        std::fs::write(&path, out).unwrap();
+
+        let t = make(&path).unwrap();
+        assert_eq!((t.width, t.height), (200, 600), "size as seen");
+        assert_eq!(check(&t.jpeg), Some((107, 320)));
         let _ = std::fs::remove_dir_all(dir);
     }
 

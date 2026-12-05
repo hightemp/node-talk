@@ -3134,6 +3134,7 @@ name = "nodetalk-app"
 version = "1.0.0-alpha.0"
 dependencies = [
  "nodetalk-core",
+ "open",
  "serde",
  "serde_json",
  "specta",

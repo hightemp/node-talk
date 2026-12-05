@@ -63,9 +63,43 @@ export function photoName(d: Date): string {
 	return `photo-${day}-${time}.jpg`;
 }
 
-/** Video constraints for `id` (any camera when empty). */
+/** Video constraints for `id` (any camera when empty). Without a size the
+ *  browser opens 640×480; ask for the largest mode the camera has. */
 export function constraints(id: string): MediaStreamConstraints {
-	return { audio: false, video: id ? { deviceId: { exact: id } } : true };
+	const size = { width: { ideal: 4096 }, height: { ideal: 3072 } };
+	return { audio: false, video: id ? { deviceId: { exact: id }, ...size } : size };
+}
+
+export type StillCamera = Pick<ImageCapture, 'getPhotoCapabilities' | 'takePhoto'>;
+
+export interface CaptureOptions {
+	/** ImageCapture where the WebView has it (Android); none in WebKitGTK. */
+	make?: (track: MediaStreamTrack) => StillCamera;
+	fallback?: (video: HTMLVideoElement) => Promise<Blob>;
+}
+
+const imageCapture =
+	typeof ImageCapture === 'undefined' ? undefined : (t: MediaStreamTrack) => new ImageCapture(t);
+
+/** A photo at the camera's full resolution (a still from the sensor, like the
+ *  camera app), else the current preview frame. */
+export async function capture(
+	video: HTMLVideoElement,
+	track: MediaStreamTrack | undefined,
+	{ make = imageCapture, fallback = snapshot }: CaptureOptions = {}
+): Promise<Blob> {
+	if (track && make) {
+		try {
+			const still = make(track);
+			const caps = await still.getPhotoCapabilities().catch(() => null);
+			const width = caps?.imageWidth?.max;
+			const photo = await still.takePhoto(width ? { imageWidth: width } : undefined);
+			if (photo.size > 0) return photo;
+		} catch {
+			// The preview frame below.
+		}
+	}
+	return fallback(video);
 }
 
 /** The current frame of `video` as a JPEG. */

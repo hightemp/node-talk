@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import CameraDialog from './CameraDialog.svelte';
-import { CAMERA_KEY } from './camera.ts';
+import { CAMERA_KEY, constraints } from './camera.ts';
 import { fakeCameras } from './__fixtures__/fake-cameras.ts';
 
 async function setup(labels: string[], stored: Record<string, string> = {}, fail?: Error) {
@@ -25,7 +25,7 @@ describe('CameraDialog (T-1402)', () => {
 		const { onphoto, calls, streams } = await setup(['Front']);
 		const dialog = page.getByRole('dialog', { name: 'Take a photo' });
 		await expect.element(dialog).toBeVisible();
-		expect(calls[0]).toEqual({ audio: false, video: true });
+		expect(calls[0]).toEqual(constraints(''));
 		// One camera: no picker.
 		expect(page.getByRole('combobox').query()).toBeNull();
 
@@ -53,12 +53,12 @@ describe('CameraDialog (T-1402)', () => {
 
 	it('picks among several cameras and remembers the choice', async () => {
 		const { calls, saved } = await setup(['Front', 'Back'], { [CAMERA_KEY]: 'cam1' });
-		expect(calls[0]).toEqual({ audio: false, video: { deviceId: { exact: 'cam1' } } });
+		expect(calls[0]).toEqual(constraints('cam1'));
 		const picker = page.getByRole('combobox', { name: 'Camera' });
 		await expect.element(picker).toHaveValue('cam1');
 		await picker.selectOptions('Front');
 		await vi.waitFor(() => expect(saved[CAMERA_KEY]).toBe('cam0'));
-		expect(calls.at(-1)).toEqual({ audio: false, video: { deviceId: { exact: 'cam0' } } });
+		expect(calls.at(-1)).toEqual(constraints('cam0'));
 	});
 
 	it('explains a denied camera', async () => {

@@ -1142,6 +1142,18 @@ T-301 is done.
   normally takes 0.2 s there and passed on rerun. Find which wait hangs
   (reconnect after restart?) and fix the cause rather than the timeout.
 
+- [ ] **T-1405 Fixes after 1.1.0 phone testing** (1.1.1)
+  - [x] Camera photos at full resolution: the preview asks for the
+    largest mode (4096×3072 ideal) instead of the default 640×480, and the
+    shutter takes a still with ImageCapture at the sensor's widest size
+    where the WebView has it (Android), else the preview frame.
+  - [x] Thumbnails upright: phone photos keep landscape pixels and the turn
+    in EXIF Orientation; `thumbs::make` applies it (size reported as seen).
+  - [x] AppImage: "Open" and links start host programs with the host's
+    environment (`host_env`: drop `APPDIR`-paths from `LD_LIBRARY_PATH`,
+    `PATH`, Qt/GTK/Python vars). gwenview died on the image's libnghttp2.
+  - [ ] Checked on the phone and the Ubuntu AppImage (docs/QA.md).
+
 ## Backlog (post-1.0)
 
 - [ ] **T-B01 LAN update distribution** — a node with an update shares

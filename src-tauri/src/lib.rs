@@ -10,6 +10,8 @@ mod external;
 mod i18n;
 // The DMA-BUF workaround runs on Linux; its rule is tested on every host.
 #[cfg_attr(any(not(target_os = "linux"), test), allow(dead_code))]
+mod host_env;
+#[cfg_attr(any(not(target_os = "linux"), test), allow(dead_code))]
 mod linux_webkit;
 #[cfg_attr(desktop, allow(dead_code))]
 mod mobile;
