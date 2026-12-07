@@ -569,6 +569,29 @@ mod tests {
     }
 
     #[test]
+    fn shares_arrive_through_the_trampoline_not_the_main_activity() {
+        // Telegram's share sheet starts the receiver with NEW_DOCUMENT |
+        // MULTIPLE_TASK: a second MainActivity in its task, in our running
+        // process, gets no WebView and stays white. A no-UI activity takes
+        // the share and hands it to the one MainActivity.
+        let plugin = include_str!("../android/src/main/AndroidManifest.xml");
+        let app = include_str!("../../../src-tauri/gen/android/app/src/main/AndroidManifest.xml");
+        let share = plugin
+            .split("<activity")
+            .find(|a| a.contains("org.nodetalk.android.ShareActivity"))
+            .expect("ShareActivity declared");
+        for action in [
+            "android.intent.action.SEND\"",
+            "android.intent.action.SEND_MULTIPLE\"",
+        ] {
+            assert!(share.contains(action), "ShareActivity takes {action}");
+            assert!(!app.contains(action), "MainActivity must not take {action}");
+        }
+        assert!(share.contains("Theme.NoDisplay"));
+        assert!(share.contains(r#"android:excludeFromRecents="true""#));
+    }
+
+    #[test]
     fn notice_actions_use_the_kotlin_shape() {
         assert_eq!(
             from_json::<NoticeAction>(r#"{"action":"reply","peerId":"p","text":"ok","msgId":"m"}"#),

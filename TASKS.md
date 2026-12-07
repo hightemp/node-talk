@@ -1142,7 +1142,7 @@ T-301 is done.
   normally takes 0.2 s there and passed on rerun. Find which wait hangs
   (reconnect after restart?) and fix the cause rather than the timeout.
 
-- [ ] **T-1405 Fixes after 1.1.0 phone testing** (1.1.1)
+- [x] **T-1405 Fixes after 1.1.0 phone testing** (1.1.1)
   - [x] Camera photos at full resolution: the preview asks for the
     largest mode (4096×3072 ideal) instead of the default 640×480, and the
     shutter takes a still with ImageCapture at the sensor's widest size
@@ -1163,7 +1163,12 @@ T-301 is done.
     "Expect rustls-platform-verifier to be initialized"): the update
     client uses `update::bundled_roots()` (webpki-root-certs) there.
     Checked on the Tab S9.
-  - [ ] Checked on the phone and the Ubuntu AppImage (docs/QA.md).
+  - [x] Android: sharing from Telegram showed a white screen: its share
+    sheet starts the receiver with NEW_DOCUMENT | MULTIPLE_TASK, a second
+    MainActivity without a WebView. `ShareActivity` (no UI) takes
+    SEND / SEND_MULTIPLE and hands them, with the read grant, to the one
+    MainActivity.
+  - [x] Checked on the phone and the Ubuntu AppImage (docs/QA.md).
 
 ## Backlog (post-1.0)
 

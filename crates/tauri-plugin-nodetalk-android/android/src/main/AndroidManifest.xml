@@ -33,6 +33,26 @@
             android:name="org.nodetalk.android.NodeTalkService"
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
+        <!-- "Share to NodeTalk" (T-1105): a no-UI hand-over to MainActivity,
+             whatever task flags the share sheet uses (T-1405). -->
+        <activity
+            android:name="org.nodetalk.android.ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
         <!-- "Reply" / "Mark read" in notifications (T-1107). -->
         <receiver android:name="org.nodetalk.android.NoticeReceiver" android:exported="false" />
         <receiver android:name="org.nodetalk.android.InstallReceiver" android:exported="false" />
