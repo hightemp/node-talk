@@ -7,10 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-07
+
+Fixes found while testing 1.1.0 on phones, a tablet and the Linux
+AppImage.
+
 ### Fixed
+- Camera photos are taken at the largest size the camera offers to the
+  app, not 640×480.
+- Thumbnails of phone photos are upright (EXIF orientation is applied).
+- The camera dialog fits a phone screen; the shutter no longer needs
+  scrolling.
+- The image viewer fits portrait photos instead of showing them off the
+  bottom of the screen.
+- AppImage: "Open" on a received file and links no longer start the
+  viewer or browser with the AppImage's libraries, which made some
+  (gwenview) exit at once.
+- Android: the sender can open a sent camera photo or pasted file again
+  ("Open" failed for files kept in the app's outbox).
 - Android: "Check for updates" no longer closes the app. The update
   client trusts Mozilla's bundled CA roots there; the default platform
   verifier needs set-up the app did not do (since 1.0.0).
+- Android: sharing a picture from Telegram (and other apps whose share
+  sheet asks for a new window) opened a white screen. The share now goes
+  to the open NodeTalk window.
 
 ## [1.1.1-beta.1] - 2026-12-05
 
