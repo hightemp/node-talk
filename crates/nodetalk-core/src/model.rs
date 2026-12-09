@@ -162,6 +162,15 @@ pub struct Transfer {
     pub height: Option<u32>,
     /// Chunk size negotiated in the offer (needed to resume).
     pub chunk_size: Option<u32>,
+    /// The shared folder this file goes to or comes from (M15); `None`
+    /// for chat files, which have a chat item instead.
+    pub share_id: Option<String>,
+    /// Its path inside that share.
+    pub share_path: Option<String>,
+    /// The share is ours (a peer downloads from or uploads to it).
+    pub share_mine: bool,
+    /// An existing file at the target is replaced, not kept beside.
+    pub share_replace: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]

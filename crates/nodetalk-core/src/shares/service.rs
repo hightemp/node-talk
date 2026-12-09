@@ -5,15 +5,19 @@
 //! shares, so turning sharing off or removing a peer takes effect at once
 //! (FR-SH9).
 
-use super::ops::{self, Activity, ShareOp};
+use super::ops::{self, Activity, ShareOp, Start};
 use crate::clock::SharedClock;
 use crate::events::{EventKind, EventLog};
 use crate::model::EventLevel;
+use crate::model::Transfer;
 use crate::peers::{Inbound, InboundEvent, SessionRegistry};
 use crate::proto::v1::Message;
 use crate::proto::v2::caps;
-use crate::proto::v2::share::{ShareEntry, ShareErrorCode, ShareInfo, ShareResult};
+use crate::proto::v2::share::{
+    Conflict, EntryKind, ShareEntry, ShareErrorCode, ShareInfo, ShareResult,
+};
 use crate::store::{Store, repo, settings};
+use crate::transfers::{ShareLink, TransferService, unique_save_path};
 use crate::{Core, CoreEvent};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -29,6 +33,13 @@ const PARALLEL_REQUESTS: usize = 8;
 /// Moves a path to the system trash (injected so tests never touch the
 /// user's real trash).
 pub type TrashFn = Arc<dyn Fn(&Path) -> std::io::Result<()> + Send + Sync>;
+
+/// How our shares are served.
+pub struct Serving {
+    /// NodeTalk's data folder, never served.
+    pub protected: Vec<PathBuf>,
+    pub trash: TrashFn,
+}
 
 /// The platform trash; Android has none and deletes for good.
 pub fn system_trash() -> TrashFn {
@@ -61,6 +72,20 @@ pub enum ShareError {
     Disconnected,
     #[error("share service stopped")]
     Stopped,
+    /// The local target exists and the conflict policy is `fail`.
+    #[error("{} already exists", .0.display())]
+    Exists(PathBuf),
+    /// A local file or folder could not be read or created.
+    #[error("{0}")]
+    Local(String),
+    #[error("transfer: {0}")]
+    Transfer(String),
+}
+
+impl From<crate::transfers::TransferError> for ShareError {
+    fn from(e: crate::transfers::TransferError) -> Self {
+        ShareError::Transfer(e.to_string())
+    }
 }
 
 type Answer = Result<ShareResult, ShareError>;
@@ -84,19 +109,20 @@ pub struct ShareService {
     cmd: mpsc::Sender<Cmd>,
     store: Store,
     sessions: SessionRegistry,
+    transfers: TransferService,
 }
 
 impl ShareService {
-    /// `protected` is NodeTalk's data folder, never served.
     pub fn start(
         core: Core,
         store: Store,
         sessions: SessionRegistry,
         clock: SharedClock,
-        protected: Vec<PathBuf>,
-        trash: TrashFn,
+        serve: Serving,
+        transfers: TransferService,
         inbound: mpsc::Receiver<Inbound>,
     ) -> Self {
+        let Serving { protected, trash } = serve;
         let (cmd, cmd_rx) = mpsc::channel(64);
         let server = Arc::new(Server {
             events: EventLog::new(core.clone(), store.clone(), clock),
@@ -105,6 +131,7 @@ impl ShareService {
             sessions: sessions.clone(),
             protected,
             trash,
+            transfers: transfers.clone(),
             slots: Semaphore::new(PARALLEL_REQUESTS),
         });
         let actor = Actor {
@@ -117,7 +144,194 @@ impl ShareService {
             cmd,
             store,
             sessions,
+            transfers,
         }
+    }
+
+    /// Downloads one file of a peer's share to `dest` (a file path; its
+    /// folder is created). An existing `dest` follows `conflict`.
+    pub async fn download(
+        &self,
+        peer_id: &str,
+        share: &str,
+        path: &str,
+        dest: &Path,
+        conflict: Conflict,
+    ) -> Result<Transfer, ShareError> {
+        let parent = dest
+            .parent()
+            .ok_or_else(|| ShareError::Local(format!("{} has no folder", dest.display())))?;
+        std::fs::create_dir_all(parent).map_err(|e| ShareError::Local(e.to_string()))?;
+        let (dest, replace) = match (dest.symlink_metadata().is_ok(), conflict) {
+            (false, _) => (dest.to_path_buf(), false),
+            (true, Conflict::Fail) => return Err(ShareError::Exists(dest.to_path_buf())),
+            (true, Conflict::Replace) => (dest.to_path_buf(), true),
+            (true, Conflict::KeepBoth) => {
+                let name = dest
+                    .file_name()
+                    .map_or_else(|| "file".to_owned(), |n| n.to_string_lossy().into_owned());
+                (unique_save_path(parent, &name), false)
+            }
+        };
+        if !self.usable(peer_id).await {
+            return Err(ShareError::Unsupported(peer_id.to_owned()));
+        }
+        let xfer_id = uuid::Uuid::new_v4().to_string();
+        let link = ShareLink {
+            share_id: share.to_owned(),
+            path: path.trim_matches('/').to_owned(),
+            mine: false,
+            replace,
+        };
+        // Expected before asking: the owner's offer may come right away.
+        let t = self
+            .transfers
+            .expect_share(peer_id, &xfer_id, &dest, None, link)
+            .await?;
+        let asked = self
+            .ask(peer_id, |req_id| Message::ShareGet {
+                req_id,
+                share: share.to_owned(),
+                path: path.to_owned(),
+                xfer_id: xfer_id.clone(),
+            })
+            .await;
+        if let Err(e) = asked {
+            let _ = self.transfers.drop_expected(&xfer_id).await;
+            return Err(e);
+        }
+        Ok(t)
+    }
+
+    /// Uploads a local file to `path` in a peer's share. The transfer
+    /// carries the path the owner chose (`keep_both` renames).
+    pub async fn upload(
+        &self,
+        peer_id: &str,
+        share: &str,
+        path: &str,
+        src: &Path,
+        conflict: Conflict,
+    ) -> Result<Transfer, ShareError> {
+        let meta = std::fs::metadata(src).map_err(|e| ShareError::Local(e.to_string()))?;
+        if !meta.is_file() {
+            return Err(ShareError::Local(format!(
+                "{} is not a file",
+                src.display()
+            )));
+        }
+        let xfer_id = uuid::Uuid::new_v4().to_string();
+        let r = self
+            .ask(peer_id, |req_id| Message::SharePut {
+                req_id,
+                share: share.to_owned(),
+                path: path.to_owned(),
+                xfer_id: xfer_id.clone(),
+                size: meta.len(),
+                conflict,
+            })
+            .await?;
+        let link = ShareLink {
+            share_id: share.to_owned(),
+            path: r.path.unwrap_or_else(|| path.trim_matches('/').to_owned()),
+            mine: false,
+            replace: false,
+        };
+        Ok(self
+            .transfers
+            .send_share(peer_id, src, &xfer_id, link)
+            .await?)
+    }
+
+    /// Downloads a folder of a peer's share into `dest_dir`, as
+    /// `dest_dir/<folder name>/…`. Every file follows `conflict`.
+    pub async fn download_dir(
+        &self,
+        peer_id: &str,
+        share: &str,
+        path: &str,
+        dest_dir: &Path,
+        conflict: Conflict,
+    ) -> Result<Vec<Transfer>, ShareError> {
+        let name = path
+            .trim_matches('/')
+            .rsplit('/')
+            .next()
+            .filter(|n| !n.is_empty())
+            .unwrap_or("shared")
+            .to_owned();
+        let mut todo = vec![(path.trim_matches('/').to_owned(), dest_dir.join(name))];
+        let mut started = Vec::new();
+        while let Some((remote, local)) = todo.pop() {
+            std::fs::create_dir_all(&local).map_err(|e| ShareError::Local(e.to_string()))?;
+            let mut offset = 0;
+            loop {
+                let (entries, more) = self.ls(peer_id, share, &remote, offset).await?;
+                offset += entries.len() as u64;
+                for e in entries {
+                    let child = join(&remote, &e.name);
+                    let target = local.join(&e.name);
+                    match e.kind {
+                        EntryKind::Dir => todo.push((child, target)),
+                        EntryKind::File => started.push(
+                            self.download(peer_id, share, &child, &target, conflict)
+                                .await?,
+                        ),
+                        EntryKind::Other => {}
+                    }
+                }
+                if !more {
+                    break;
+                }
+            }
+        }
+        Ok(started)
+    }
+
+    /// Uploads a local folder into `path` of a peer's share, as
+    /// `path/<folder name>/…`; existing folders are reused, files follow
+    /// `conflict`.
+    pub async fn upload_dir(
+        &self,
+        peer_id: &str,
+        share: &str,
+        path: &str,
+        src_dir: &Path,
+        conflict: Conflict,
+    ) -> Result<Vec<Transfer>, ShareError> {
+        let name = src_dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or_else(|| ShareError::Local(format!("{} has no name", src_dir.display())))?;
+        let mut todo = vec![(src_dir.to_path_buf(), join(path.trim_matches('/'), &name))];
+        let mut started = Vec::new();
+        while let Some((local, remote)) = todo.pop() {
+            match self.mkdir(peer_id, share, &remote).await {
+                Ok(()) | Err(ShareError::Remote(ShareErrorCode::Exists)) => {}
+                Err(e) => return Err(e),
+            }
+            let mut entries: Vec<_> = std::fs::read_dir(&local)
+                .map_err(|e| ShareError::Local(e.to_string()))?
+                .filter_map(Result::ok)
+                .collect();
+            entries.sort_by_key(std::fs::DirEntry::file_name);
+            for e in entries {
+                let Ok(name) = e.file_name().into_string() else {
+                    continue;
+                };
+                let (child, remote_child) = (e.path(), join(&remote, &name));
+                // Follows symlinks like a file manager copy.
+                match std::fs::metadata(&child) {
+                    Ok(m) if m.is_dir() => todo.push((child, remote_child)),
+                    Ok(m) if m.is_file() => started.push(
+                        self.upload(peer_id, share, &remote_child, &child, conflict)
+                            .await?,
+                    ),
+                    _ => {}
+                }
+            }
+        }
+        Ok(started)
     }
 
     /// The shares `peer_id` lets us open.
@@ -333,6 +547,15 @@ impl Actor {
     }
 }
 
+/// `dir/name` in a share (`name` alone at the root).
+fn join(dir: &str, name: &str) -> String {
+    if dir.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
 /// The owner's side, shared by the request tasks.
 struct Server {
     core: Core,
@@ -341,6 +564,7 @@ struct Server {
     events: EventLog,
     protected: Vec<PathBuf>,
     trash: TrashFn,
+    transfers: TransferService,
     slots: Semaphore,
 }
 
@@ -370,9 +594,18 @@ impl Server {
             ops::handle(&shares, &peer, &protected, &*trash, &request)
         })
         .await;
-        let Ok(outcome) = outcome else {
+        let Ok(mut outcome) = outcome else {
             return;
         };
+        // The transfer is set up before the answer: the asker's offer
+        // (upload) may follow it at once.
+        if let Some(start) = outcome.start.take()
+            && let Err(e) = self.start(&peer_id, start).await
+        {
+            tracing::warn!(error = %e, "share transfer could not start");
+            outcome.result = ShareResult::error(outcome.result.req_id, ShareErrorCode::Io);
+            outcome.activity = None;
+        }
         // Logged before answering, so the log is complete when the peer
         // sees the result.
         if let Some(a) = &outcome.activity {
@@ -381,6 +614,46 @@ impl Server {
         if !outcome.result.req_id.is_empty() {
             let _ = session.send(Message::ShareResult(outcome.result)).await;
         }
+    }
+
+    async fn start(&self, peer_id: &str, start: Start) -> Result<(), ShareError> {
+        match start {
+            Start::Send {
+                share_id,
+                xfer_id,
+                path,
+                share_path,
+            } => {
+                let link = ShareLink {
+                    share_id,
+                    path: share_path,
+                    mine: true,
+                    replace: false,
+                };
+                self.transfers
+                    .send_share(peer_id, &path, &xfer_id, link)
+                    .await?;
+            }
+            Start::Receive {
+                share_id,
+                xfer_id,
+                dest,
+                size,
+                share_path,
+                replace,
+            } => {
+                let link = ShareLink {
+                    share_id,
+                    path: share_path,
+                    mine: true,
+                    replace,
+                };
+                self.transfers
+                    .expect_share(peer_id, &xfer_id, &dest, Some(size), link)
+                    .await?;
+            }
+        }
+        Ok(())
     }
 
     async fn record(&self, peer_id: &str, a: &Activity) {
@@ -392,6 +665,8 @@ impl Server {
                 ShareOp::Mkdir => EventKind::ShareMkdir,
                 ShareOp::Rename => EventKind::ShareRename,
                 ShareOp::Delete => EventKind::ShareDelete,
+                ShareOp::Download => EventKind::ShareDownload,
+                ShareOp::Upload => EventKind::ShareUpload,
             };
             (EventLevel::Info, kind)
         };

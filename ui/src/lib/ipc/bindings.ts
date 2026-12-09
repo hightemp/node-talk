@@ -674,7 +674,7 @@ export type Reaction = {
 };
 
 /**  What a peer did in a share, for the event log and notifications. */
-export type ShareOp = "browse" | "mkdir" | "rename" | "delete";
+export type ShareOp = "browse" | "mkdir" | "rename" | "delete" | "download" | "upload";
 
 /**  Something was shared with the app; call `take_share`. */
 export type ShareReceived = null;
@@ -721,6 +721,17 @@ export type Transfer_Deserialize = {
 	height?: number | null,
 	/**  Chunk size negotiated in the offer (needed to resume). */
 	chunk_size?: number | null,
+	/**
+	 *  The shared folder this file goes to or comes from (M15); `None`
+	 *  for chat files, which have a chat item instead.
+	 */
+	share_id?: string | null,
+	/**  Its path inside that share. */
+	share_path?: string | null,
+	/**  The share is ours (a peer downloads from or uploads to it). */
+	share_mine: boolean,
+	/**  An existing file at the target is replaced, not kept beside. */
+	share_replace: boolean,
 };
 
 export type Transfer_Serialize = {
@@ -747,6 +758,17 @@ export type Transfer_Serialize = {
 	height: number | null,
 	/**  Chunk size negotiated in the offer (needed to resume). */
 	chunk_size: number | null,
+	/**
+	 *  The shared folder this file goes to or comes from (M15); `None`
+	 *  for chat files, which have a chat item instead.
+	 */
+	share_id: string | null,
+	/**  Its path inside that share. */
+	share_path: string | null,
+	/**  The share is ours (a peer downloads from or uploads to it). */
+	share_mine: boolean,
+	/**  An existing file at the target is replaced, not kept beside. */
+	share_replace: boolean,
 };
 
 /**  Local trust decision about a peer. */

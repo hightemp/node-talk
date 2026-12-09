@@ -19,7 +19,7 @@ use crate::net::SessionConfig;
 use crate::peers::{PeerError, PeerManager, PeerManagerConfig, PeerView, route_inbound};
 use crate::proto::v1::{Announce, Hello, PROTO_VERSION};
 use crate::proto::v2::StaticKeys;
-use crate::shares::service::{ShareService, system_trash};
+use crate::shares::service::{Serving, ShareService, system_trash};
 use crate::store::{Store, StoreError, repo, settings};
 use crate::transfers::{TransferError, TransferService};
 use crate::{Core, CoreConfig, CoreError, CoreEvent, CorePaths, VERSION};
@@ -476,15 +476,6 @@ impl NodeTalk {
         };
 
         let routed = route_inbound(inbound_rx);
-        let shares = ShareService::start(
-            core.clone(),
-            store.clone(),
-            peers.registry(),
-            clock.clone(),
-            vec![paths.data_dir().to_path_buf()],
-            system_trash(),
-            routed.shares,
-        );
         let chat = ChatService::start(
             core.clone(),
             store.clone(),
@@ -502,6 +493,18 @@ impl NodeTalk {
             routed.transfers,
         )
         .await?;
+        let shares = ShareService::start(
+            core.clone(),
+            store.clone(),
+            peers.registry(),
+            clock.clone(),
+            Serving {
+                protected: vec![paths.data_dir().to_path_buf()],
+                trash: system_trash(),
+            },
+            transfers.clone(),
+            routed.shares,
+        );
         let identity = IdentityInfo {
             peer_id: identity.peer_id().to_owned(),
             fingerprint: identity.fingerprint().to_owned(),
@@ -642,6 +645,10 @@ impl NodeTalk {
         self.store
             .call(move |c| settings::set_raw(c, &k, &v))
             .await?;
+        if key == settings::SHARING_ENABLED.name {
+            // Off stops what peers are fetching or sending now (FR-SH9).
+            self.enforce_share_access().await?;
+        }
         if key == settings::COMPAT_V1_ENABLED.name {
             // Applies at once: live v1 sessions end, dialling changes.
             self.peers.set_v1_enabled(value == "1").await?;

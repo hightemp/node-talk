@@ -148,8 +148,46 @@ fn file_item_body(name: &str, size: u64) -> String {
 
 type Reply<T> = oneshot::Sender<Result<T, TransferError>>;
 
+/// Ties a transfer to a shared folder (M15) instead of a chat item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShareLink {
+    pub share_id: String,
+    /// The path inside the share.
+    pub path: String,
+    /// The share is ours.
+    pub mine: bool,
+    /// Replace an existing file at the end instead of keeping both.
+    pub replace: bool,
+}
+
+impl ShareLink {
+    fn apply(&self, t: &mut Transfer) {
+        t.share_id = Some(self.share_id.clone());
+        t.share_path = Some(self.path.clone());
+        t.share_mine = self.mine;
+        t.share_replace = self.replace;
+    }
+}
+
 enum Cmd {
     SendFile(String, PathBuf, Reply<Transfer>),
+    SendShare {
+        peer_id: String,
+        path: PathBuf,
+        xfer_id: String,
+        link: ShareLink,
+        reply: Reply<Transfer>,
+    },
+    ExpectShare {
+        peer_id: String,
+        xfer_id: String,
+        dest: PathBuf,
+        size: Option<u64>,
+        link: ShareLink,
+        reply: Reply<Transfer>,
+    },
+    DropExpected(String, Reply<()>),
+    CancelShares(Vec<(String, String)>, Reply<usize>),
     Accept(String, Option<PathBuf>, Reply<Transfer>),
     Reject(String, Reply<()>),
     Pause(String, Reply<()>),
@@ -223,6 +261,58 @@ impl TransferService {
     pub async fn send_file(&self, peer_id: &str, path: &Path) -> Result<Transfer, TransferError> {
         self.ask(|r| Cmd::SendFile(peer_id.to_owned(), path.to_path_buf(), r))
             .await
+    }
+
+    /// Queues a file of a share transfer under a given id (the one named
+    /// in `share_get` / `share_put`): no chat item.
+    pub async fn send_share(
+        &self,
+        peer_id: &str,
+        path: &Path,
+        xfer_id: &str,
+        link: ShareLink,
+    ) -> Result<Transfer, TransferError> {
+        self.ask(|reply| Cmd::SendShare {
+            peer_id: peer_id.to_owned(),
+            path: path.to_path_buf(),
+            xfer_id: xfer_id.to_owned(),
+            link,
+            reply,
+        })
+        .await
+    }
+
+    /// Waits for the peer's `file_offer` with `xfer_id` and accepts it
+    /// into exactly `dest` (its folder must exist). `size`, when known,
+    /// must match the offer.
+    pub async fn expect_share(
+        &self,
+        peer_id: &str,
+        xfer_id: &str,
+        dest: &Path,
+        size: Option<u64>,
+        link: ShareLink,
+    ) -> Result<Transfer, TransferError> {
+        self.ask(|reply| Cmd::ExpectShare {
+            peer_id: peer_id.to_owned(),
+            xfer_id: xfer_id.to_owned(),
+            dest: dest.to_path_buf(),
+            size,
+            link,
+            reply,
+        })
+        .await
+    }
+
+    /// Forgets an expected share transfer whose request failed.
+    pub async fn drop_expected(&self, xfer_id: &str) -> Result<(), TransferError> {
+        self.ask(|r| Cmd::DropExpected(xfer_id.to_owned(), r)).await
+    }
+
+    /// Cancels unfinished transfers of our shares except those whose
+    /// (share id, peer id) is in `keep` (access taken away, FR-SH9).
+    pub async fn cancel_shares(&self, keep: Vec<(String, String)>) -> Result<usize, TransferError> {
+        self.ask(|r| Cmd::CancelShares(keep, r)).await
     }
 
     /// Accepts an offer into `dir` (default downloads folder if `None`).
@@ -583,7 +673,59 @@ impl Actor {
     async fn command(&mut self, cmd: Cmd) {
         match cmd {
             Cmd::SendFile(peer, path, r) => {
-                let _ = r.send(self.send_file(peer, path).await);
+                let _ = r.send(self.send_file(peer, path, None).await);
+            }
+            Cmd::SendShare {
+                peer_id,
+                path,
+                xfer_id,
+                link,
+                reply,
+            } => {
+                let _ = reply.send(self.send_file(peer_id, path, Some((xfer_id, link))).await);
+            }
+            Cmd::ExpectShare {
+                peer_id,
+                xfer_id,
+                dest,
+                size,
+                link,
+                reply,
+            } => {
+                let _ = reply.send(self.expect_share(peer_id, xfer_id, dest, size, link).await);
+            }
+            Cmd::DropExpected(id, r) => {
+                let gone = self
+                    .incoming
+                    .get(&id)
+                    .is_some_and(|i| i.t.share_id.is_some() && !i.accepted);
+                if gone {
+                    self.incoming.remove(&id);
+                    let row = id.clone();
+                    let _ = self
+                        .store
+                        .call(move |c| repo::transfers::delete(c, &row))
+                        .await;
+                }
+                let _ = r.send(Ok(()));
+            }
+            Cmd::CancelShares(keep, r) => {
+                let ids: Vec<String> = self
+                    .outgoing
+                    .values()
+                    .map(|o| &o.t)
+                    .chain(self.incoming.values().map(|i| &i.t))
+                    .filter(|t| t.share_mine && !is_terminal(t.state))
+                    .filter(|t| {
+                        let key = (t.share_id.clone().unwrap_or_default(), t.peer_id.clone());
+                        !keep.contains(&key)
+                    })
+                    .map(|t| t.id.clone())
+                    .collect();
+                for id in &ids {
+                    let _ = self.cancel_transfer(id).await;
+                }
+                let _ = r.send(Ok(ids.len()));
             }
             Cmd::Accept(id, dir, r) => {
                 let _ = r.send(self.accept(&id, dir).await);
@@ -685,10 +827,13 @@ impl Actor {
         }
     }
 
+    /// Queues a file: a chat file (with a chat item), or with `share` a
+    /// share transfer under the given id.
     async fn send_file(
         &mut self,
         peer_id: String,
         path: PathBuf,
+        share: Option<(String, ShareLink)>,
     ) -> Result<Transfer, TransferError> {
         let pid = peer_id.clone();
         let peer = self.store.call(move |c| repo::peers::get(c, &pid)).await?;
@@ -725,7 +870,7 @@ impl Actor {
             .await?
             .clamp(MIN_CHUNK, MAX_FRAME_PAYLOAD as u32);
         let now = self.clock.now_secs();
-        let message = Message {
+        let message = share.is_none().then(|| Message {
             id: uuid::Uuid::new_v4().hyphenated().to_string(),
             peer_id: peer_id.clone(),
             direction: Direction::Outgoing,
@@ -734,10 +879,19 @@ impl Actor {
             status: MessageStatus::Sending,
             kind: MessageKind::File,
             ..Message::default()
+        });
+        let id = match &share {
+            Some((id, _)) => {
+                if self.transfer(id).is_some() {
+                    return Err(TransferError::InvalidState(id.clone()));
+                }
+                id.clone()
+            }
+            None => uuid::Uuid::new_v4().hyphenated().to_string(),
         };
-        let t = Transfer {
-            id: uuid::Uuid::new_v4().hyphenated().to_string(),
-            message_id: Some(message.id.clone()),
+        let mut t = Transfer {
+            id,
+            message_id: message.as_ref().map(|m| m.id.clone()),
             peer_id,
             direction: Direction::Outgoing,
             mime: Some(guess_mime(&name).to_owned()),
@@ -749,14 +903,21 @@ impl Actor {
             chunk_size: Some(chunk),
             ..Transfer::default()
         };
+        if let Some((_, link)) = &share {
+            link.apply(&mut t);
+        }
         let (row_m, row_t) = (message.clone(), t.clone());
         self.store
             .call(move |c| {
-                repo::messages::insert(c, &row_m)?;
+                if let Some(m) = &row_m {
+                    repo::messages::insert(c, m)?;
+                }
                 repo::transfers::upsert(c, &row_t)
             })
             .await?;
-        self.core.emit(CoreEvent::MessageUpserted { message });
+        if let Some(message) = message {
+            self.core.emit(CoreEvent::MessageUpserted { message });
+        }
         let seq = self.seq();
         self.outgoing.insert(
             t.id.clone(),
@@ -774,6 +935,112 @@ impl Actor {
         self.emit(&t.id);
         self.spawn_hash(t.id.clone(), abs);
         Ok(t)
+    }
+
+    async fn expect_share(
+        &mut self,
+        peer_id: String,
+        xfer_id: String,
+        dest: PathBuf,
+        size: Option<u64>,
+        link: ShareLink,
+    ) -> Result<Transfer, TransferError> {
+        if self.transfer(&xfer_id).is_some() {
+            return Err(TransferError::InvalidState(xfer_id));
+        }
+        let name = dest
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "file".into());
+        let mut t = Transfer {
+            id: xfer_id.clone(),
+            peer_id,
+            direction: Direction::Incoming,
+            mime: Some(guess_mime(&name).to_owned()),
+            file_name: name,
+            file_size: size.unwrap_or(0),
+            local_path: dest.to_string_lossy().into_owned(),
+            state: TransferState::Pending,
+            started_at: Some(self.clock.now_secs()),
+            ..Transfer::default()
+        };
+        link.apply(&mut t);
+        let row = t.clone();
+        self.store
+            .call(move |c| repo::transfers::upsert(c, &row))
+            .await?;
+        self.incoming.insert(
+            xfer_id.clone(),
+            In {
+                t: t.clone(),
+                chunk: V1_CHUNK,
+                total: 0,
+                next: 0,
+                accepted: false,
+                user_paused: false,
+                verifying: false,
+                file: None,
+                throttle: Throttle::default(),
+            },
+        );
+        self.emit(&xfer_id);
+        Ok(t)
+    }
+
+    /// The offer of an expected share transfer: accepted into its target
+    /// at once, unless it does not match what was asked for.
+    async fn share_offered(&mut self, peer_id: &str, offer: FileOffer) {
+        let id = offer.xfer_id.clone();
+        let Some(i) = self.incoming.get_mut(&id) else {
+            return;
+        };
+        let size_ok = i.t.file_size == 0 || i.t.file_size == offer.size;
+        let chunk_ok = offer.chunk_size != 0 && offer.chunk_size as usize <= MAX_FRAME_PAYLOAD;
+        if !size_ok || !chunk_ok {
+            i.t.state = TransferState::Failed;
+            i.t.finished_at = Some(self.clock.now_secs());
+            self.send(
+                peer_id,
+                Wire::FileReject {
+                    xfer_id: id.clone(),
+                    reason: "unexpected offer".into(),
+                },
+            )
+            .await;
+            self.changed(&id).await;
+            return;
+        }
+        i.t.file_size = offer.size;
+        i.t.sha256 = Some(offer.sha256).filter(|s| !s.is_empty());
+        if !offer.mime.is_empty() {
+            i.t.mime = Some(offer.mime);
+        }
+        i.t.chunk_size = Some(offer.chunk_size);
+        i.chunk = offer.chunk_size;
+        i.total = chunk_count(offer.size, offer.chunk_size);
+        let target = PathBuf::from(&i.t.local_path);
+        if let Err(e) = self.receive_into(&id, target).await {
+            if let Some(i) = self.incoming.get_mut(&id) {
+                i.t.state = TransferState::Failed;
+                i.t.finished_at = Some(self.clock.now_secs());
+            }
+            self.send(
+                peer_id,
+                Wire::FileReject {
+                    xfer_id: id.clone(),
+                    reason: "cannot write".into(),
+                },
+            )
+            .await;
+            self.log(
+                EventLevel::Error,
+                EventKind::FileFailed,
+                peer_id,
+                e.to_string(),
+            )
+            .await;
+            self.changed(&id).await;
+        }
     }
 
     /// The downloads folder from the settings (read on use, so a change
@@ -805,6 +1072,19 @@ impl Actor {
         };
         std::fs::create_dir_all(&dir).map_err(|e| dest_err(&dir, e))?;
         let target = unique_save_path(&dir, &input.t.file_name);
+        self.receive_into(id, target).await
+    }
+
+    /// Starts receiving an offer into `target` (`<target>.part` first).
+    async fn receive_into(&mut self, id: &str, target: PathBuf) -> Result<Transfer, TransferError> {
+        let input = self
+            .incoming
+            .get_mut(id)
+            .ok_or_else(|| TransferError::NotFound(id.to_owned()))?;
+        let dest_err = |path: &Path, e: std::io::Error| TransferError::Destination {
+            path: path.to_path_buf(),
+            reason: e.to_string(),
+        };
         let part = part_path(&target);
         let file = std::fs::File::create(&part).map_err(|e| dest_err(&part, e))?;
         input.t.local_path = target.to_string_lossy().into_owned();
@@ -1291,7 +1571,7 @@ impl Actor {
         let target = PathBuf::from(&i.t.local_path);
         let part = part_path(&target);
         let ok = ok && {
-            let final_path = if target.exists() {
+            let final_path = if target.exists() && !i.t.share_replace {
                 unique_save_path(target.parent().unwrap_or(Path::new(".")), &i.t.file_name)
             } else {
                 target.clone()
@@ -1494,8 +1774,11 @@ impl Actor {
     }
 
     async fn offered(&mut self, peer_id: &str, offer: FileOffer) {
-        if self.incoming.contains_key(&offer.xfer_id) {
-            return; // duplicate offer after a reconnect
+        if let Some(i) = self.incoming.get(&offer.xfer_id) {
+            if i.t.peer_id == peer_id && i.t.share_id.is_some() && !i.accepted {
+                self.share_offered(peer_id, offer).await;
+            }
+            return; // otherwise a duplicate offer after a reconnect
         }
         let exists = {
             let id = offer.xfer_id.clone();

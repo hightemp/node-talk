@@ -25,7 +25,9 @@ const KIND_LABELS = {
 	share_mkdir: 'events.kind_share_mkdir',
 	share_rename: 'events.kind_share_rename',
 	share_delete: 'events.kind_share_delete',
-	share_denied: 'events.kind_share_denied'
+	share_denied: 'events.kind_share_denied',
+	share_download: 'events.kind_share_download',
+	share_upload: 'events.kind_share_upload'
 } as const satisfies Record<string, MessageKey>;
 
 export type EventKind = keyof typeof KIND_LABELS;

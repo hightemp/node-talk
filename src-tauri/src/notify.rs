@@ -164,6 +164,9 @@ pub fn notice_for(
                 msg_id: Some(message.id.clone()),
             }
         }
+        // Share transfers (FR-SH5) live in Transfers; writes to our shares
+        // notify through ShareActivity.
+        CoreEvent::TransferUpdated { transfer } if transfer.share_id.is_some() => return None,
         CoreEvent::TransferUpdated { transfer } if transfer.direction == Direction::Incoming => {
             match transfer.state {
                 TransferState::Pending => Notice {
@@ -217,6 +220,7 @@ pub fn notice_for(
             let mut params = vec![("share", share.clone()), ("path", path.clone())];
             let key = match op {
                 ShareOp::Mkdir => "notify.share_mkdir",
+                ShareOp::Upload => "notify.share_upload",
                 ShareOp::Rename => {
                     params.push(("to", to.clone().unwrap_or_default()));
                     "notify.share_rename"
@@ -663,6 +667,29 @@ mod tests {
     }
 
     #[test]
+    fn share_transfers_do_not_notify_like_chat_files() {
+        for state in [
+            TransferState::Pending,
+            TransferState::Done,
+            TransferState::Failed,
+        ] {
+            for direction in [Direction::Incoming, Direction::Outgoing] {
+                let e = CoreEvent::TransferUpdated {
+                    transfer: Transfer {
+                        peer_id: "p".into(),
+                        direction,
+                        state,
+                        file_name: "a.txt".into(),
+                        share_id: Some("s".into()),
+                        ..Transfer::default()
+                    },
+                };
+                assert!(notice(&e, &on()).is_none(), "{direction:?} {state:?}");
+            }
+        }
+    }
+
+    #[test]
     fn writes_in_our_shares_notify_with_peer_and_path() {
         let act = |op, peer: &str, to: Option<&str>| CoreEvent::ShareActivity {
             peer_id: peer.into(),
@@ -682,6 +709,12 @@ mod tests {
         assert_eq!(n.body, "Renamed a/b.txt to c.txt in Docs");
         let n = notice(&act(ShareOp::Mkdir, "p", None), &on()).unwrap();
         assert_eq!(n.body, "Created folder a/b.txt in Docs");
+        let n = notice(&act(ShareOp::Upload, "p", None), &on()).unwrap();
+        assert_eq!(n.body, "Uploaded a/b.txt to Docs");
+        assert!(
+            notice(&act(ShareOp::Download, "p", None), &on()).is_none(),
+            "downloads are only logged"
+        );
         assert!(
             notice(&act(ShareOp::Browse, "p", None), &on()).is_none(),
             "browsing is only logged"

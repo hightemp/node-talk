@@ -11,7 +11,7 @@ use super::Share;
 use super::path::{Located, PathError, Resolver};
 use crate::proto::v1::Message;
 use crate::proto::v2::share::{
-    EntryKind, MAX_LS_PAGE, Right, ShareEntry, ShareErrorCode, ShareInfo, ShareResult,
+    Conflict, EntryKind, MAX_LS_PAGE, Right, ShareEntry, ShareErrorCode, ShareInfo, ShareResult,
 };
 use std::io;
 use std::path::{Path, PathBuf};
@@ -25,6 +25,8 @@ pub enum ShareOp {
     Mkdir,
     Rename,
     Delete,
+    Download,
+    Upload,
 }
 
 impl ShareOp {
@@ -34,12 +36,14 @@ impl ShareOp {
             ShareOp::Mkdir => "mkdir",
             ShareOp::Rename => "rename",
             ShareOp::Delete => "delete",
+            ShareOp::Download => "download",
+            ShareOp::Upload => "upload",
         }
     }
 
     /// Changes files (notified, FR-SH8).
     pub fn writes(self) -> bool {
-        !matches!(self, ShareOp::Browse)
+        !matches!(self, ShareOp::Browse | ShareOp::Download)
     }
 }
 
@@ -55,10 +59,33 @@ pub struct Activity {
     pub allowed: bool,
 }
 
+/// File transfer work an answer starts (the service hands it to the
+/// transfer service before answering).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Start {
+    /// `share_get`: offer this file under `xfer_id`.
+    Send {
+        share_id: String,
+        xfer_id: String,
+        path: PathBuf,
+        share_path: String,
+    },
+    /// `share_put`: accept the offer `xfer_id` into `dest`.
+    Receive {
+        share_id: String,
+        xfer_id: String,
+        dest: PathBuf,
+        size: u64,
+        share_path: String,
+        replace: bool,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
     pub result: ShareResult,
     pub activity: Option<Activity>,
+    pub start: Option<Start>,
 }
 
 /// Moves a file or folder to the system trash.
@@ -77,18 +104,21 @@ pub fn handle(
         return Outcome {
             result: ShareResult::error("", ShareErrorCode::Invalid),
             activity: None,
+            start: None,
         };
     };
     if let Request::List { req_id } = req {
         return Outcome {
             result: list(shares, peer_id, req_id),
             activity: None,
+            start: None,
         };
     }
     let (req_id, share_id) = req.ids();
     let fail = |code| Outcome {
         result: ShareResult::error(req_id, code),
         activity: None,
+        start: None,
     };
     let Some((share, rights)) = shares
         .iter()
@@ -99,7 +129,6 @@ pub fn handle(
         return fail(ShareErrorCode::NotFound);
     };
     let Some((op, path, to)) = req.op() else {
-        // T-1503: downloads and uploads.
         return fail(ShareErrorCode::Invalid);
     };
     let activity = |allowed| Activity {
@@ -114,6 +143,7 @@ pub fn handle(
         return Outcome {
             result: ShareResult::error(req_id, ShareErrorCode::Denied),
             activity: Some(activity(false)),
+            start: None,
         };
     }
     let ctx = Ctx {
@@ -122,17 +152,23 @@ pub fn handle(
         trash,
         overwrite_right: rights.has(Right::Overwrite),
     };
-    let mut result = match ctx.run(&req) {
+    let (mut result, start) = match ctx.run(&req) {
         Ok(r) => r,
-        Err(code) => ShareResult::error(req_id, code),
+        Err(code) => (ShareResult::error(req_id, code), None),
     };
     result.req_id = req_id.to_owned();
     // Failures other than a denial change nothing worth logging; browsing
     // is logged once per folder opened (not per page or `stat`).
     let logged = (result.ok && !req.quiet()) || result.error == Some(ShareErrorCode::Denied);
+    // An upload is logged under the path it gets.
+    let mut activity = logged.then(|| activity(result.ok));
+    if let (Some(a), Some(p)) = (activity.as_mut(), result.path.as_ref()) {
+        a.path.clone_from(p);
+    }
     Outcome {
-        activity: logged.then(|| activity(result.ok)),
+        activity,
         result,
+        start,
     }
 }
 
@@ -189,9 +225,19 @@ enum Request<'a> {
         share: &'a str,
         path: &'a str,
     },
-    Transfer {
+    Get {
         req_id: &'a str,
         share: &'a str,
+        path: &'a str,
+        xfer_id: &'a str,
+    },
+    Put {
+        req_id: &'a str,
+        share: &'a str,
+        path: &'a str,
+        xfer_id: &'a str,
+        size: u64,
+        conflict: Conflict,
     },
 }
 
@@ -252,9 +298,32 @@ impl<'a> Request<'a> {
                 share,
                 path,
             },
-            Message::ShareGet { req_id, share, .. } | Message::SharePut { req_id, share, .. } => {
-                Request::Transfer { req_id, share }
-            }
+            Message::ShareGet {
+                req_id,
+                share,
+                path,
+                xfer_id,
+            } => Request::Get {
+                req_id,
+                share,
+                path,
+                xfer_id,
+            },
+            Message::SharePut {
+                req_id,
+                share,
+                path,
+                xfer_id,
+                size,
+                conflict,
+            } => Request::Put {
+                req_id,
+                share,
+                path,
+                xfer_id,
+                size: *size,
+                conflict: *conflict,
+            },
             _ => return None,
         })
     }
@@ -267,7 +336,8 @@ impl<'a> Request<'a> {
             | Request::Mkdir { req_id, share, .. }
             | Request::Rename { req_id, share, .. }
             | Request::Delete { req_id, share, .. }
-            | Request::Transfer { req_id, share } => (req_id, share),
+            | Request::Get { req_id, share, .. }
+            | Request::Put { req_id, share, .. } => (req_id, share),
         }
     }
 
@@ -278,7 +348,9 @@ impl<'a> Request<'a> {
             Request::Mkdir { path, .. } => (ShareOp::Mkdir, path, None),
             Request::Rename { path, to, .. } => (ShareOp::Rename, path, Some(to)),
             Request::Delete { path, .. } => (ShareOp::Delete, path, None),
-            Request::List { .. } | Request::Transfer { .. } => return None,
+            Request::Get { path, .. } => (ShareOp::Download, path, None),
+            Request::Put { path, .. } => (ShareOp::Upload, path, None),
+            Request::List { .. } => return None,
         })
     }
 
@@ -299,7 +371,9 @@ impl<'a> Request<'a> {
             Request::Mkdir { .. } => vec![Right::Upload],
             Request::Rename { .. } => vec![Right::Rename],
             Request::Delete { .. } => vec![Right::Delete],
-            Request::List { .. } | Request::Transfer { .. } => Vec::new(),
+            Request::Get { .. } => vec![Right::Download],
+            Request::Put { .. } => vec![Right::Upload],
+            Request::List { .. } => Vec::new(),
         }
     }
 }
@@ -312,6 +386,7 @@ struct Ctx<'a> {
 }
 
 type Answer = Result<ShareResult, ShareErrorCode>;
+type Started = Result<(ShareResult, Option<Start>), ShareErrorCode>;
 
 impl From<PathError> for ShareErrorCode {
     fn from(e: PathError) -> Self {
@@ -332,7 +407,88 @@ fn io_code(e: &io::Error) -> ShareErrorCode {
 }
 
 impl Ctx<'_> {
-    fn run(&self, req: &Request<'_>) -> Answer {
+    fn run(&self, req: &Request<'_>) -> Started {
+        match *req {
+            Request::Get { path, xfer_id, .. } => {
+                let Located::Path(file) = self.resolver.existing(path)? else {
+                    return Err(ShareErrorCode::Invalid);
+                };
+                if !file.is_file() {
+                    return Err(ShareErrorCode::Invalid);
+                }
+                let start = Start::Send {
+                    share_id: self.share.id.clone(),
+                    xfer_id: xfer_id.to_owned(),
+                    path: file,
+                    share_path: path.trim_matches('/').to_owned(),
+                };
+                Ok((ShareResult::ok(""), Some(start)))
+            }
+            Request::Put {
+                path,
+                xfer_id,
+                size,
+                conflict,
+                ..
+            } => {
+                let (dest, share_path, replace) = self.upload_target(path, conflict)?;
+                let start = Start::Receive {
+                    share_id: self.share.id.clone(),
+                    xfer_id: xfer_id.to_owned(),
+                    dest,
+                    size,
+                    share_path: share_path.clone(),
+                    replace,
+                };
+                let result = ShareResult {
+                    path: Some(share_path),
+                    ..ShareResult::ok("")
+                };
+                Ok((result, Some(start)))
+            }
+            _ => self.simple(req).map(|r| (r, None)),
+        }
+    }
+
+    /// Where an upload goes: (file, its path in the share, replace?).
+    fn upload_target(
+        &self,
+        path: &str,
+        conflict: Conflict,
+    ) -> Result<(PathBuf, String, bool), ShareErrorCode> {
+        let parts = super::path::split(path)?;
+        let target = self.resolver.target(path)?;
+        let Ok(meta) = target.symlink_metadata() else {
+            return Ok((target, parts.join("/"), false));
+        };
+        match conflict {
+            Conflict::Fail => Err(ShareErrorCode::Exists),
+            Conflict::Replace => {
+                if !self.overwrite_right || self.guarded(&target) {
+                    Err(ShareErrorCode::Denied)
+                } else if meta.is_dir() {
+                    Err(ShareErrorCode::Exists)
+                } else {
+                    Ok((target, parts.join("/"), true))
+                }
+            }
+            Conflict::KeepBoth => {
+                let (name, parent) = parts.split_last().ok_or(ShareErrorCode::Invalid)?;
+                let dir = target.parent().ok_or(ShareErrorCode::Invalid)?;
+                let free = crate::transfers::unique_save_path(dir, name);
+                let new_name = free
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .ok_or(ShareErrorCode::Io)?
+                    .to_owned();
+                let mut rel: Vec<&str> = parent.to_vec();
+                rel.push(&new_name);
+                Ok((free.clone(), rel.join("/"), false))
+            }
+        }
+    }
+
+    fn simple(&self, req: &Request<'_>) -> Answer {
         let ok = ShareResult::ok("");
         match *req {
             Request::Ls {
@@ -366,7 +522,9 @@ impl Ctx<'_> {
                 self.delete(path)?;
                 Ok(ok)
             }
-            Request::List { .. } | Request::Transfer { .. } => Err(ShareErrorCode::Invalid),
+            Request::List { .. } | Request::Get { .. } | Request::Put { .. } => {
+                Err(ShareErrorCode::Invalid)
+            }
         }
     }
 

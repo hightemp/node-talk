@@ -80,6 +80,17 @@ describe('fileActions and statusKey', () => {
 
 	const t = (o: Parameters<typeof makeTransfer>[0]) => makeTransfer(o);
 
+	it('share transfers are accepted by themselves: only cancel while waiting', () => {
+		const share = { share_id: 's', share_path: 'docs/a.txt' };
+		const incoming = t({ id: 's1', direction: 'incoming', state: 'pending', ...share });
+		expect(fileActions(incoming)).toEqual(['cancel']);
+		expect(fileActions(incoming, true)).toEqual(['cancel']);
+		expect(statusKey(incoming)).toBe('files.waiting_peer');
+		expect(
+			fileActions(t({ id: 's2', direction: 'outgoing', state: 'pending', ...share }))
+		).toEqual(['cancel']);
+	});
+
 	it('offers the right buttons per state and direction', () => {
 		expect(fileActions(t({ id: '1', direction: 'incoming', state: 'pending' }))).toEqual([
 			'accept',

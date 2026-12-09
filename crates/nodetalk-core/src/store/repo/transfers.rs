@@ -4,7 +4,8 @@ use crate::store::StoreError;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 const COLUMNS: &str = "id, msg_id, peer_id, direction, file_name, file_size, mime, sha256, local_path, \
-    bytes_done, state, started_at, finished_at, caption, thumb, width, height, chunk_size";
+    bytes_done, state, started_at, finished_at, caption, thumb, width, height, chunk_size, \
+    share_id, share_path, share_mine, share_replace";
 
 fn from_row(r: &Row<'_>) -> rusqlite::Result<Transfer> {
     Ok(Transfer {
@@ -26,27 +27,40 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Transfer> {
         width: r.get(15)?,
         height: r.get(16)?,
         chunk_size: r.get(17)?,
+        share_id: non_empty(r.get(18)?),
+        share_path: r.get(19)?,
+        share_mine: r.get(20)?,
+        share_replace: r.get(21)?,
     })
 }
 
 pub fn upsert(c: &Connection, t: &Transfer) -> Result<(), StoreError> {
     c.execute(
         &format!(
-            "INSERT INTO transfers ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
+            "INSERT INTO transfers ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)
              ON CONFLICT(id) DO UPDATE SET msg_id=excluded.msg_id, peer_id=excluded.peer_id,
                direction=excluded.direction, file_name=excluded.file_name, file_size=excluded.file_size,
                mime=excluded.mime, sha256=excluded.sha256, local_path=excluded.local_path,
                bytes_done=excluded.bytes_done, state=excluded.state, started_at=excluded.started_at,
                finished_at=excluded.finished_at, caption=excluded.caption, thumb=excluded.thumb,
-               width=excluded.width, height=excluded.height, chunk_size=excluded.chunk_size"
+               width=excluded.width, height=excluded.height, chunk_size=excluded.chunk_size,
+               share_id=excluded.share_id, share_path=excluded.share_path,
+               share_mine=excluded.share_mine, share_replace=excluded.share_replace"
         ),
         params![
             t.id, t.message_id, t.peer_id, t.direction, t.file_name, to_i64(t.file_size)?, t.mime, t.sha256,
             t.local_path, to_i64(t.bytes_done)?, t.state, t.started_at, t.finished_at, t.caption, t.thumb,
-            t.width, t.height, t.chunk_size
+            t.width, t.height, t.chunk_size, t.share_id, t.share_path, t.share_mine,
+            t.share_replace
         ],
     )?;
     Ok(())
+}
+
+/// Removes a transfer row (an expected share transfer that never
+/// started).
+pub fn delete(c: &Connection, id: &str) -> Result<bool, StoreError> {
+    Ok(c.execute("DELETE FROM transfers WHERE id=?1", [id])? > 0)
 }
 
 pub fn get(c: &Connection, id: &str) -> Result<Option<Transfer>, StoreError> {

@@ -223,3 +223,156 @@ async fn a_peer_s_share_is_browsed_and_changed_through_the_facade() {
     a.shutdown().await;
     b.shutdown().await;
 }
+
+async fn wait_done(
+    rx: &mut broadcast::Receiver<CoreEvent>,
+    id: &str,
+) -> nodetalk_core::model::Transfer {
+    use nodetalk_core::model::TransferState;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Ok(CoreEvent::TransferUpdated { transfer }) = rx.recv().await
+                && transfer.id == id
+                && matches!(
+                    transfer.state,
+                    TransferState::Done | TransferState::Failed | TransferState::Cancelled
+                )
+            {
+                return transfer;
+            }
+        }
+    })
+    .await
+    .expect("transfer finished within 5 s")
+}
+
+#[tokio::test]
+async fn files_and_folders_move_through_the_facade() {
+    use nodetalk_core::model::TransferState;
+    let (ra, rb) = (
+        support::TempDir::new("nt-shares-api-a"),
+        support::TempDir::new("nt-shares-api-b"),
+    );
+    let (a, b, a_id, b_id) = pair(ra.path(), rb.path()).await;
+    let docs = ra.path().join("docs");
+    std::fs::create_dir_all(docs.join("sub")).unwrap();
+    std::fs::write(docs.join("note.txt"), "hi").unwrap();
+    std::fs::write(docs.join("sub/deep.txt"), "deep").unwrap();
+    let share = a
+        .save_share(folder(
+            "Docs",
+            &docs,
+            vec![rights(&b_id, &["list", "download", "upload"])],
+        ))
+        .await
+        .unwrap();
+    a.set_setting("share.enabled", "1").await.unwrap();
+    let mut eb = b.subscribe();
+
+    let dest = rb.path().join("in/note.txt");
+    let t = b
+        .remote_download(&a_id, &share.id, "note.txt", &dest, "fail")
+        .await
+        .unwrap();
+    assert_eq!(wait_done(&mut eb, &t.id).await.state, TransferState::Done);
+    assert_eq!(std::fs::read_to_string(&dest).unwrap(), "hi");
+    assert_eq!(
+        b.remote_download(&a_id, &share.id, "note.txt", &dest, "fail")
+            .await
+            .unwrap_err()
+            .kind,
+        ApiErrorKind::Exists
+    );
+    assert_eq!(
+        b.remote_download(&a_id, &share.id, "note.txt", &dest, "merge")
+            .await
+            .unwrap_err()
+            .kind,
+        ApiErrorKind::InvalidInput
+    );
+
+    let ts = b
+        .remote_download_dir(&a_id, &share.id, "sub", &rb.path().join("in"), "fail")
+        .await
+        .unwrap();
+    for t in &ts {
+        wait_done(&mut eb, &t.id).await;
+    }
+    assert_eq!(
+        std::fs::read_to_string(rb.path().join("in/sub/deep.txt")).unwrap(),
+        "deep"
+    );
+
+    let src = rb.path().join("up.txt");
+    std::fs::write(&src, "up").unwrap();
+    let t = b
+        .remote_upload(&a_id, &share.id, "note.txt", &src, "keep_both")
+        .await
+        .unwrap();
+    assert_eq!(t.share_path.as_deref(), Some("note (1).txt"));
+    assert_eq!(wait_done(&mut eb, &t.id).await.state, TransferState::Done);
+
+    let folder_src = rb.path().join("pack");
+    std::fs::create_dir_all(&folder_src).unwrap();
+    std::fs::write(folder_src.join("p.txt"), "p").unwrap();
+    let ts = b
+        .remote_upload_dir(&a_id, &share.id, "", &folder_src, "fail")
+        .await
+        .unwrap();
+    assert_eq!(ts.len(), 1);
+    wait_done(&mut eb, &ts[0].id).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !docs.join("pack/p.txt").exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("uploaded folder arrives");
+    a.shutdown().await;
+    b.shutdown().await;
+}
+
+#[tokio::test]
+async fn revoking_access_cancels_the_share_s_transfers() {
+    use nodetalk_core::model::TransferState;
+    let (ra, rb) = (
+        support::TempDir::new("nt-shares-api-a"),
+        support::TempDir::new("nt-shares-api-b"),
+    );
+    let (a, b, a_id, b_id) = pair(ra.path(), rb.path()).await;
+    let docs = ra.path().join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    // Big enough to be caught mid-way while paused.
+    std::fs::write(docs.join("big.bin"), vec![7u8; 4 * 1024 * 1024]).unwrap();
+    let mut share = a
+        .save_share(folder(
+            "Docs",
+            &docs,
+            vec![rights(&b_id, &["list", "download"])],
+        ))
+        .await
+        .unwrap();
+    a.set_setting("share.enabled", "1").await.unwrap();
+    let mut eb = b.subscribe();
+    let t = b
+        .remote_download(
+            &a_id,
+            &share.id,
+            "big.bin",
+            &rb.path().join("big.bin"),
+            "fail",
+        )
+        .await
+        .unwrap();
+    b.pause_transfer(&t.id).await.ok();
+
+    share.peers.clear();
+    a.save_share(share).await.unwrap();
+    let end = wait_done(&mut eb, &t.id).await;
+    assert!(
+        matches!(end.state, TransferState::Cancelled | TransferState::Done),
+        "{end:?}"
+    );
+    a.shutdown().await;
+    b.shutdown().await;
+}

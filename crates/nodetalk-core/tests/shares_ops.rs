@@ -4,10 +4,11 @@
 mod support;
 
 use nodetalk_core::proto::v1::Message;
+use nodetalk_core::proto::v2::share::Conflict;
 use nodetalk_core::proto::v2::share::{
     EntryKind, MAX_LS_PAGE, Right, Rights, ShareErrorCode, ShareInfo, ShareResult,
 };
-use nodetalk_core::shares::ops::{self, Activity, ShareOp};
+use nodetalk_core::shares::ops::{self, Activity, ShareOp, Start};
 use nodetalk_core::shares::{Share, ShareKind, SharePeer};
 use std::cell::RefCell;
 use std::fs;
@@ -383,15 +384,128 @@ fn deleting_a_link_keeps_what_it_points_to() {
     assert!(f.root.join("docs/a.txt").exists());
 }
 
-#[test]
-fn transfers_are_not_served_yet() {
-    // T-1503 adds downloads and uploads.
-    let f = fx(Rights::all());
-    let get = Message::ShareGet {
+fn get(path: &str) -> Message {
+    Message::ShareGet {
         req_id: "r".into(),
         share: "s".into(),
-        path: "docs/a.txt".into(),
+        path: path.into(),
         xfer_id: "x".into(),
-    };
-    assert_eq!(err(&f.result(P, get)), Some(ShareErrorCode::Invalid));
+    }
+}
+
+fn put(path: &str, conflict: Conflict) -> Message {
+    Message::SharePut {
+        req_id: "r".into(),
+        share: "s".into(),
+        path: path.into(),
+        xfer_id: "x".into(),
+        size: 3,
+        conflict,
+    }
+}
+
+impl Fx {
+    fn start(&self, peer: &str, msg: Message) -> (ShareResult, Option<Start>) {
+        let out = ops::handle(
+            &self.shares,
+            peer,
+            std::slice::from_ref(&self.data),
+            &|_| Ok(()),
+            &msg,
+        );
+        (out.result, out.start)
+    }
+}
+
+#[test]
+fn downloads_start_for_files_with_the_right() {
+    let f = fx(Rights::from([Right::List]));
+    assert_eq!(
+        err(&f.result(P, get("docs/a.txt"))),
+        Some(ShareErrorCode::Denied)
+    );
+
+    let f = fx(Rights::from([Right::Download]));
+    let (r, start) = f.start(P, get("docs/a.txt"));
+    assert_eq!(err(&r), None);
+    assert_eq!(
+        start,
+        Some(Start::Send {
+            share_id: "s".into(),
+            xfer_id: "x".into(),
+            path: fs::canonicalize(f.root.join("docs/a.txt")).unwrap(),
+            share_path: "docs/a.txt".into(),
+        })
+    );
+    let (r, a) = f.ask(P, get("docs/a.txt"));
+    assert_eq!(err(&r), None);
+    assert_eq!(a.unwrap().op, ShareOp::Download);
+    let (r, start) = f.start(P, get("docs"));
+    assert_eq!(
+        (err(&r), start),
+        (Some(ShareErrorCode::Invalid), None),
+        "folders are listed"
+    );
+    assert_eq!(
+        err(&f.result(P, get("home/nodetalk/identity.key"))),
+        Some(ShareErrorCode::NotFound)
+    );
+}
+
+#[test]
+fn uploads_resolve_the_target_and_the_conflict() {
+    let f = fx(Rights::from([Right::List]));
+    assert_eq!(
+        err(&f.result(P, put("docs/n.txt", Conflict::Fail))),
+        Some(ShareErrorCode::Denied)
+    );
+
+    let f = fx(Rights::from([Right::Upload]));
+    let docs = fs::canonicalize(f.root.join("docs")).unwrap();
+    let (r, start) = f.start(P, put("docs/n.txt", Conflict::Fail));
+    assert_eq!((err(&r), r.path.as_deref()), (None, Some("docs/n.txt")));
+    assert_eq!(
+        start,
+        Some(Start::Receive {
+            share_id: "s".into(),
+            xfer_id: "x".into(),
+            dest: docs.join("n.txt"),
+            size: 3,
+            share_path: "docs/n.txt".into(),
+            replace: false,
+        })
+    );
+    let (r, _) = f.start(P, put("docs/a.txt", Conflict::Fail));
+    assert_eq!(err(&r), Some(ShareErrorCode::Exists));
+    let (r, start) = f.start(P, put("docs/a.txt", Conflict::KeepBoth));
+    assert_eq!(r.path.as_deref(), Some("docs/a (1).txt"));
+    assert!(
+        matches!(start, Some(Start::Receive { ref dest, replace: false, .. }) if *dest == docs.join("a (1).txt"))
+    );
+    let (r, _) = f.start(P, put("docs/a.txt", Conflict::Replace));
+    assert_eq!(
+        err(&r),
+        Some(ShareErrorCode::Denied),
+        "replacing needs overwrite"
+    );
+    let (r, _) = f.start(P, put("docs", Conflict::Replace));
+    assert_eq!(err(&r), Some(ShareErrorCode::Denied));
+    let (r, _) = f.start(P, put("nope/x.txt", Conflict::Fail));
+    assert_eq!(err(&r), Some(ShareErrorCode::NotFound));
+
+    let f = fx(Rights::from([Right::Upload, Right::Overwrite]));
+    let (r, start) = f.start(P, put("docs/a.txt", Conflict::Replace));
+    assert_eq!(err(&r), None);
+    assert!(matches!(start, Some(Start::Receive { replace: true, .. })));
+    let (r, _) = f.start(P, put("docs/sub", Conflict::Replace));
+    assert_eq!(err(&r), None, "{r:?}");
+    fs::create_dir_all(f.root.join("docs/dir")).unwrap();
+    let (r, _) = f.start(P, put("docs/dir", Conflict::Replace));
+    assert_eq!(
+        err(&r),
+        Some(ShareErrorCode::Exists),
+        "a folder is not replaced by a file"
+    );
+    let (r, _) = f.start(P, put("home", Conflict::Replace));
+    assert_ne!(err(&r), None, "never over NodeTalk's data");
 }

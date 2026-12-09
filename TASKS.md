@@ -1207,10 +1207,24 @@ everything is v2 messages behind the `share` cap.
   `share_browse/mkdir/rename/delete/denied` with labels; write
   notifications in the shell. The `share` cap is announced now; downloads
   and uploads answer `invalid` until T-1503._
-- [ ] **T-1503 Download and upload** — `share_get` / `share_put` on the
+- [x] **T-1503 Download and upload** — `share_get` / `share_put` on the
   file chunk loop with resume and SHA-256; folders recursively; jobs in
   Transfers with pause, resume, cancel; name conflicts "replace / keep
   both / skip" with "apply to all" (FR-SH7).
+  _Done: the asker registers the `xfer_id` it names (`expect_share`)
+  and the owner's `file_offer` is accepted at once into the exact
+  target; uploads are expected on the owner after `share_put`, which
+  resolves the conflict (`keep_both` picks `name (1).ext`, `replace`
+  needs `overwrite`, never over a folder or NodeTalk's data). Share
+  transfers have no chat item and remember their share in `transfers`
+  (`share_id/share_path/share_mine/share_replace`, schema v4), so they
+  resume like chat files; `NodeTalk::remote_download/_dir`,
+  `remote_upload/_dir` with `fail/replace/keep_both`; revoking access
+  (share saved or removed, sharing off) cancels our share transfers
+  (FR-SH9). They do not raise chat-file notifications, and waiting ones
+  offer only "cancel" in the UI. Events `share_download/share_upload`;
+  uploads notify. Not covered by a test yet: a restart in the middle of
+  a share transfer (it uses the chat file resume path)._
 - [ ] **T-1504 Share to share** — a copy between two peers' shares
   streams through this device without a full local copy (bounded
   buffer), with one Transfers entry and resume (FR-SH6).

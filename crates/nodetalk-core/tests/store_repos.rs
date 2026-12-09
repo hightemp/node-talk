@@ -630,3 +630,24 @@ fn sharing_is_off_by_default() {
     let c = db(&dir);
     assert!(!settings::get(&c, &settings::SHARING_ENABLED).unwrap());
 }
+
+#[test]
+fn share_transfers_keep_their_share() {
+    let dir = support::TempDir::new("nt-repo");
+    let c = db(&dir);
+    repo::peers::upsert(&c, &peer("p")).unwrap();
+    let mut t = xfer("s1", TransferState::Pending);
+    t.share_id = Some("share".into());
+    t.share_path = Some("docs/a.txt".into());
+    t.share_mine = true;
+    t.share_replace = true;
+    repo::transfers::upsert(&c, &t).unwrap();
+    assert_eq!(repo::transfers::get(&c, "s1").unwrap(), Some(t));
+    // Chat files have none.
+    repo::transfers::upsert(&c, &xfer("c1", TransferState::Pending)).unwrap();
+    let plain = repo::transfers::get(&c, "c1").unwrap().unwrap();
+    assert_eq!(
+        (plain.share_id, plain.share_mine, plain.share_replace),
+        (None, false, false)
+    );
+}

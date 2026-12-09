@@ -3,8 +3,10 @@
 //! kinds so the bindings stay simple.
 
 use super::{ApiError, ApiErrorKind, NodeTalk};
-use crate::model::Trust;
-use crate::proto::v2::share::{EntryKind, Right, Rights, ShareEntry, ShareErrorCode, ShareInfo};
+use crate::model::{Transfer, Trust};
+use crate::proto::v2::share::{
+    Conflict, EntryKind, Right, Rights, ShareEntry, ShareErrorCode, ShareInfo,
+};
 use crate::shares::service::ShareError;
 use crate::shares::{Share, ShareKind, SharePeer};
 use crate::store::repo;
@@ -78,6 +80,9 @@ impl From<ShareError> for ApiError {
                 ShareErrorCode::Invalid => ApiErrorKind::InvalidInput,
                 ShareErrorCode::Io | ShareErrorCode::Other => ApiErrorKind::Io,
             },
+            ShareError::Exists(_) => ApiErrorKind::Exists,
+            ShareError::Local(_) => ApiErrorKind::Io,
+            ShareError::Transfer(_) => ApiErrorKind::InvalidState,
             ShareError::Timeout | ShareError::Disconnected => ApiErrorKind::Network,
             ShareError::Stopped => ApiErrorKind::Stopped,
         };
@@ -138,6 +143,16 @@ fn remote_entry(e: ShareEntry) -> RemoteEntry {
         name: e.name,
         size: e.size,
         mtime: e.mtime,
+    }
+}
+
+/// `fail`, `replace` or `keep_both` (FR-SH7).
+fn conflict(policy: &str) -> Result<Conflict, ApiError> {
+    match policy {
+        "fail" => Ok(Conflict::Fail),
+        "replace" => Ok(Conflict::Replace),
+        "keep_both" => Ok(Conflict::KeepBoth),
+        other => Err(invalid(format!("unknown conflict policy {other}"))),
     }
 }
 
@@ -218,7 +233,33 @@ impl NodeTalk {
         self.store
             .call(move |c| repo::shares::save(c, &row))
             .await?;
+        self.enforce_share_access().await?;
         Ok(to_config(share))
+    }
+
+    /// Stops transfers of our shares that a peer may no longer make:
+    /// sharing off, share removed, or the peer taken off its list
+    /// (FR-SH9).
+    pub(super) async fn enforce_share_access(&self) -> Result<(), ApiError> {
+        let keep = self
+            .store
+            .call(|c| {
+                if !crate::store::settings::get(c, &crate::store::settings::SHARING_ENABLED)? {
+                    return Ok(Vec::new());
+                }
+                Ok(repo::shares::list(c)?
+                    .into_iter()
+                    .flat_map(|s| {
+                        s.peers
+                            .into_iter()
+                            .filter(|p| !p.rights.is_empty())
+                            .map(move |p| (s.id.clone(), p.peer_id))
+                    })
+                    .collect())
+            })
+            .await?;
+        self.transfers.cancel_shares(keep).await?;
+        Ok(())
     }
 
     pub async fn delete_share(&self, id: &str) -> Result<(), ApiError> {
@@ -228,7 +269,7 @@ impl NodeTalk {
             .call(move |c| repo::shares::delete(c, &id))
             .await?;
         if removed {
-            Ok(())
+            self.enforce_share_access().await
         } else {
             Err(ApiError::new(ApiErrorKind::NotFound, "no such share"))
         }
@@ -294,5 +335,64 @@ impl NodeTalk {
         path: &str,
     ) -> Result<(), ApiError> {
         Ok(self.shares.delete(peer_id, share, path).await?)
+    }
+
+    /// Downloads a file of a peer's share to `dest` (a file path);
+    /// `conflict_policy` says what to do when it exists.
+    pub async fn remote_download(
+        &self,
+        peer_id: &str,
+        share: &str,
+        path: &str,
+        dest: &Path,
+        conflict_policy: &str,
+    ) -> Result<Transfer, ApiError> {
+        let c = conflict(conflict_policy)?;
+        Ok(self.shares.download(peer_id, share, path, dest, c).await?)
+    }
+
+    /// Downloads a folder into `dest_dir/<folder>/…`.
+    pub async fn remote_download_dir(
+        &self,
+        peer_id: &str,
+        share: &str,
+        path: &str,
+        dest_dir: &Path,
+        conflict_policy: &str,
+    ) -> Result<Vec<Transfer>, ApiError> {
+        let c = conflict(conflict_policy)?;
+        Ok(self
+            .shares
+            .download_dir(peer_id, share, path, dest_dir, c)
+            .await?)
+    }
+
+    /// Uploads a local file to `path` in a peer's share.
+    pub async fn remote_upload(
+        &self,
+        peer_id: &str,
+        share: &str,
+        path: &str,
+        src: &Path,
+        conflict_policy: &str,
+    ) -> Result<Transfer, ApiError> {
+        let c = conflict(conflict_policy)?;
+        Ok(self.shares.upload(peer_id, share, path, src, c).await?)
+    }
+
+    /// Uploads a local folder into `path/<folder>/…` of a peer's share.
+    pub async fn remote_upload_dir(
+        &self,
+        peer_id: &str,
+        share: &str,
+        path: &str,
+        src_dir: &Path,
+        conflict_policy: &str,
+    ) -> Result<Vec<Transfer>, ApiError> {
+        let c = conflict(conflict_policy)?;
+        Ok(self
+            .shares
+            .upload_dir(peer_id, share, path, src_dir, c)
+            .await?)
     }
 }

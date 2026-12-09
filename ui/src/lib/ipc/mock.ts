@@ -114,6 +114,10 @@ export function makeTransfer(t: Partial<Transfer> & { id: string }): Transfer {
 		width: null,
 		height: null,
 		chunk_size: 65536,
+		share_id: null,
+		share_path: null,
+		share_mine: false,
+		share_replace: false,
 		...t
 	};
 }

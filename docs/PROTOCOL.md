@@ -590,7 +590,9 @@ seconds.
 **Downloads** reuse the file chunk loop (§5): the asker picks an
 `xfer_id` and sends `share_get`; after an `ok` result the owner sends a
 `file_offer` with that `xfer_id`, which the asker accepts (with a
-`resume_offset` when it has part of the file). Folders are downloaded
+`resume_offset` when it has part of the file). Share transfers create
+no chat item on either side; an offer with an `xfer_id` nobody asked
+for is an ordinary chat file. Folders are downloaded
 file by file after listing them.
 
 ```json v2-frame
@@ -602,7 +604,8 @@ and what to do when the name exists (`conflict`: `fail`, `replace`,
 `keep_both`; an unknown value means `fail`). The `ok` result gives the
 path the file will have (`keep_both` stores `name (1).ext`); the asker
 then sends a `file_offer` with the `xfer_id`, and the owner accepts it
-into that path. Asking the user "replace / keep both / skip" is the
+into that path. The owner refuses (`file_reject`) an offer whose `size`
+differs from the one in `share_put`. Asking the user "replace / keep both / skip" is the
 asker's job: it sends `fail` first and asks on `exists`.
 
 ```json v2-frame

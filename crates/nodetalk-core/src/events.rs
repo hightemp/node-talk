@@ -51,6 +51,8 @@ kinds! {
     ShareRename = "share_rename",
     ShareDelete = "share_delete",
     ShareDenied = "share_denied",
+    ShareDownload = "share_download",
+    ShareUpload = "share_upload",
 }
 
 /// Clonable logger shared by the services.

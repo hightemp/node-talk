@@ -120,7 +120,8 @@ export function fileActions(t: Transfer, android = detectPlatform() === 'android
 	const reveal: FileAction[] = android && out ? [] : ['reveal'];
 	switch (t.state) {
 		case 'pending':
-			return out
+			// Share transfers (T-1503) start by themselves.
+			return out || t.share_id
 				? ['cancel']
 				: android
 					? ['accept', 'reject']
@@ -142,7 +143,7 @@ export function statusKey(t: Transfer): MessageKey | null {
 	const out = t.direction === 'outgoing';
 	switch (t.state) {
 		case 'pending':
-			return out ? 'files.waiting_peer' : 'files.waiting_accept';
+			return out || t.share_id ? 'files.waiting_peer' : 'files.waiting_accept';
 		case 'active':
 			return null;
 		case 'paused':

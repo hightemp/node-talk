@@ -697,6 +697,10 @@ CREATE TABLE share_peers(
                                         -- overwrite, rename, delete
   PRIMARY KEY (share_id, peer_id)
 );
+ALTER TABLE transfers ADD COLUMN share_id TEXT;      -- share transfers
+ALTER TABLE transfers ADD COLUMN share_path TEXT;
+ALTER TABLE transfers ADD COLUMN share_mine INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE transfers ADD COLUMN share_replace INTEGER NOT NULL DEFAULT 0;
 ```
 
 0.1.x settings keys (`peer_id`, `fingerprint`, `display_name`, `net.*`,

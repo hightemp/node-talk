@@ -84,6 +84,7 @@ CREATE INDEX idx_transfers_started ON transfers(started_at);
 
 /// T-1501: shared folders (PRD §5.4.1). `kind` 0 = folder, 1 = whole
 /// computer; `rights` is a bit set (`proto::v2::share::Rights`).
+/// T-1503: transfers to and from shares remember their share.
 const V4: &str = "
 CREATE TABLE shares (
   id         TEXT PRIMARY KEY,
@@ -100,6 +101,10 @@ CREATE TABLE share_peers (
   PRIMARY KEY (share_id, peer_id)
 );
 CREATE INDEX idx_share_peers_peer ON share_peers(peer_id);
+ALTER TABLE transfers ADD COLUMN share_id TEXT;
+ALTER TABLE transfers ADD COLUMN share_path TEXT;
+ALTER TABLE transfers ADD COLUMN share_mine INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE transfers ADD COLUMN share_replace INTEGER NOT NULL DEFAULT 0;
 ";
 
 const STEPS: [&str; CURRENT_SCHEMA as usize] = [V1, V2, V3, V4];
