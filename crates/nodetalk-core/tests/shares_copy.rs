@@ -26,16 +26,28 @@ fn keys(seed: u8) -> Arc<StaticKeys> {
 /// `b` in the middle: trusted by `a` (source) and `c` (target), which do
 /// not know each other.
 async fn trio() -> (TestNode, TestNode, TestNode) {
-    let mut a = node::start_v2("a", &["b"], keys(1)).await;
-    let mut b = node::start_v2("b", &["a", "c"], keys(2)).await;
-    let mut c = node::start_v2("c", &["b"], keys(3)).await;
+    let a = node::start_v2("a", &["b"], keys(1)).await;
+    let b = node::start_v2("b", &["a", "c"], keys(2)).await;
+    let c = node::start_v2("c", &["b"], keys(3)).await;
     a.discovery.send(b.announce()).await.unwrap();
     b.discovery.send(c.announce()).await.unwrap();
-    b.wait_peer("a", |p| p.connected && p.encrypted).await;
-    b.wait_peer("c", |p| p.connected && p.encrypted).await;
-    a.wait_peer("b", |p| p.connected && p.encrypted).await;
-    c.wait_peer("b", |p| p.connected && p.encrypted).await;
+    // Polled: waiting for one peer's event could drop the other's.
+    for (n, peer) in [(&b, "a"), (&b, "c"), (&a, "b"), (&c, "b")] {
+        encrypted(n, peer).await;
+    }
     (a, b, c)
+}
+
+async fn encrypted(n: &TestNode, peer: &str) {
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !n.peers.get(peer).await.unwrap().is_some_and(|p| {
+            p.connected && p.encrypted && p.shared_caps.iter().any(|c| c == "share")
+        }) {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{} never had an encrypted session with {peer}", n.id));
 }
 
 async fn share(owner: &TestNode, root: &Path, rights: Rights) {
