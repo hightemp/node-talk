@@ -1170,6 +1170,45 @@ T-301 is done.
     MainActivity.
   - [x] Checked on the phone and the Ubuntu AppImage (docs/QA.md).
 
+## M15 — Shared folders (1.2, optional)
+
+Off by default (PRD §5.4.1, FR-SH1–FR-SH9). Protocol v1 is unchanged:
+everything is v2 messages behind the `share` cap.
+
+- [ ] **T-1501 Protocol and core: shares** — `share` cap; `share_*`
+  messages with `req_id` and `share_result` (PRD §7.4) and golden
+  fixtures for them; share config in SQLite (name, root, peers, rights
+  per peer); path resolution inside the root (no `..`, no symlinks out,
+  the identity key and the database never served); "not found" for
+  peers off the list; Windows virtual root of drives for "whole
+  computer". Property tests for path resolution.
+- [ ] **T-1502 Remote operations** — list (paged for big folders), stat,
+  mkdir, rename/move, delete (recursive, permanent), each checked
+  against the share's rights; every operation to the Event log and
+  write operations to a notification (FR-SH8).
+- [ ] **T-1503 Download and upload** — `share_get` / `share_put` on the
+  file chunk loop with resume and SHA-256; folders recursively; jobs in
+  Transfers with pause, resume, cancel; name conflicts "replace / keep
+  both / skip" with "apply to all" (FR-SH7).
+- [ ] **T-1504 Share to share** — a copy between two peers' shares
+  streams through this device without a full local copy (bounded
+  buffer), with one Transfers entry and resume (FR-SH6).
+- [ ] **T-1505 Settings → Sharing** — master switch (off by default),
+  list of shares, add (folder picker or "Whole computer" with a
+  warning), peers and rights per share, remove; turning off or removing
+  closes sessions at once (FR-SH9).
+- [ ] **T-1506 Files section: two-pane manager** — rail entry, panes
+  with "This device" / a peer's share, breadcrumbs, sortable list, icons
+  and thumbnails, copy/move (buttons, F5/F6, drag and drop), new folder,
+  rename, delete per rights; keyboard and screen-reader access; strings
+  in every catalog.
+- [ ] **T-1507 Android** — browse, download and upload to peers' shares;
+  share folders picked with SAF (persisted URI permission); no "whole
+  device"; one-pane layout on phones with a pane switch.
+- [ ] **T-1508 Docs and QA** — user docs, `docs/PROTOCOL.md`, security
+  notes (what a share exposes); QA on Linux, Windows, macOS and Android,
+  including "whole computer" and share to share.
+
 ## Backlog (post-1.0)
 
 - [ ] **T-B01 LAN update distribution** — a node with an update shares

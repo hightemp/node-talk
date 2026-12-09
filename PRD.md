@@ -252,6 +252,43 @@ errors.
   chosen camera (desktop and Android) and puts it into the pre-send
   preview.
 
+### 5.4.1 Shared Folders (1.2, optional)
+Off by default; turned on in Settings → Sharing. Works only over a v2
+session with `share` in both sides' `caps`; 0.1.x and 1.1 peers never
+see it.
+- FR-SH1: A **share** is a folder of this device with a name, a list of
+  trusted peers allowed to open it, and rights. "Whole computer" is a
+  share of `/` (Linux, macOS) or of every drive (Windows, shown as a
+  virtual root of drive letters), configured like any other share.
+  Android shares folders picked with the system folder picker (SAF);
+  it offers no "whole device".
+- FR-SH2: **Rights** per share and per peer: list, download, upload
+  (create files and folders), overwrite, rename/move, delete. All are
+  available; the owner chooses which a share grants. Deletes are
+  permanent.
+- FR-SH3: Only trusted peers on the share's list see it; others get
+  "not found", never "denied". Paths are resolved inside the share's
+  root (no `..`, symlinks leaving the root are not followed). The
+  identity key and the database are never served, whatever is shared.
+- FR-SH4: **Files** section in the rail: a two-pane file manager. Each
+  pane shows "This device" or a share of an online peer: breadcrumbs,
+  list with name, size, date, sort, file icons and image thumbnails.
+  Copy and move between panes with buttons, keys (F5/F6) and drag and
+  drop; new folder, rename, delete where rights allow.
+- FR-SH5: Downloads and uploads run in Transfers with progress, pause,
+  resume and cancel, reusing the chunk loop, resume and SHA-256 check
+  (FR-F1, FR-F6, FR-F7). Folders are copied recursively.
+- FR-SH6: **Share to share**: copying between two peers' shares streams
+  through this device (download from A, upload to B); A and B need not
+  know each other. Nothing is kept on this device afterwards.
+- FR-SH7: **Name conflicts** on upload or copy: ask "replace / keep both
+  / skip" with "apply to all"; "keep both" names the file `name (1).ext`.
+- FR-SH8: **Audit**: every remote list, download, upload, rename and
+  delete in my shares goes to the Event log (peer, share, path). Uploads,
+  renames and deletes also show a notification.
+- FR-SH9: Turning sharing off, removing a share or a peer from its list
+  closes open browsing at once and fails running transfers from it.
+
 ### 5.5 UI and UX
 - FR-U1: **"Rail + bubbles" layout.**
   - Rail (narrow vertical bar): Chats, Transfers, Event log, Settings,
@@ -591,6 +628,11 @@ T-901 against the 0.1.9 code: `fingerprint`, discovery bye as
 - `read_upto { ts }`: batched read receipt (in addition to `text_ack`)
 - `file_offer { …v1 fields…, caption?, thumb?: base64, width?, height? }`
 - `profile { nick, avatar_hint? }`: nick change without reconnecting
+- `share_*` (cap `share`, FR-SH): `share_list`, `share_ls { share, path }`,
+  `share_stat`, `share_get` (a download on the file chunk loop),
+  `share_put` (an upload, receiver-driven like `file_offer`),
+  `share_mkdir`, `share_rename`, `share_delete`; each request has a
+  `req_id` and gets `share_result { req_id, ok | error }`.
 - Unknown message types are ignored (forward compatibility). A feature
   is used only when it is in both sides' `caps`.
 
@@ -738,6 +780,7 @@ Details in [TASKS.md](TASKS.md) / [TASKS.ru.md](TASKS.ru.md).
 | M11 | Android |
 | M12 | Packaging, update system, release CI |
 | M13 | Polish, accessibility, performance → 1.0.0 |
+| M15 | Shared folders and the whole computer (1.2, optional) |
 
 ## 14. Developer Notes
 
