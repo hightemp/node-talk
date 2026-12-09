@@ -616,6 +616,15 @@ asker's job: it sends `fail` first and asks on `exists`.
 {"ok":true,"path":"inbox/report (1).pdf","req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","type":"share_result"}
 ```
 
+**Copying between two peers' shares** needs nothing new on the wire.
+The node in the middle sends `share_put` to the target and `share_get`
+to the source, offers the target a `file_offer` with the source's size,
+`chunk_size` and `sha256`, and relays chunks: for each `file_chunk_req`
+from the target it asks the source for the same index and forwards the
+`file_chunk_meta` and bytes. The target checks the SHA-256 as usual; its
+`file_complete` is passed back to the source. The two owners never
+connect to each other.
+
 A failed request answers `ok:false` with `error`:
 
 ```json v2-frame

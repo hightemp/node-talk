@@ -118,6 +118,8 @@ export type FileAction =
 export function fileActions(t: Transfer, android = detectPlatform() === 'android'): FileAction[] {
 	const out = t.direction === 'outgoing';
 	const reveal: FileAction[] = android && out ? [] : ['reveal'];
+	// A copy between two peers' shares (T-1504) passes through: no file here.
+	const local = t.local_path !== '';
 	switch (t.state) {
 		case 'pending':
 			// Share transfers (T-1503) start by themselves.
@@ -131,10 +133,11 @@ export function fileActions(t: Transfer, android = detectPlatform() === 'android
 		case 'paused':
 			return ['resume', 'cancel'];
 		case 'done':
+			if (!local) return [];
 			return out ? ['open', ...reveal] : ['open', ...reveal, 'save_as'];
 		default:
 			// An outgoing file is still on disk after a failure or cancel.
-			return out && t.state === 'cancelled' ? ['open', ...reveal] : [];
+			return out && local && t.state === 'cancelled' ? ['open', ...reveal] : [];
 	}
 }
 

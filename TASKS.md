@@ -1225,9 +1225,19 @@ everything is v2 messages behind the `share` cap.
   offer only "cancel" in the UI. Events `share_download/share_upload`;
   uploads notify. Not covered by a test yet: a restart in the middle of
   a share transfer (it uses the chat file resume path)._
-- [ ] **T-1504 Share to share** — a copy between two peers' shares
+- [x] **T-1504 Share to share** — a copy between two peers' shares
   streams through this device without a full local copy (bounded
   buffer), with one Transfers entry and resume (FR-SH6).
+  _Done: a relay in the transfer service — the target's
+  `file_chunk_req i` becomes the same request to the source, whose chunk
+  goes straight on (one chunk in memory, nothing on disk); the source's
+  size, chunk size and SHA-256 are offered to the target, which verifies
+  as usual. Pause, cancel and reconnects of either end are handled (a
+  lost chunk is asked again); a restart of the middle node fails the
+  copy (the row has no local file). `ShareService::copy/copy_dir`,
+  `NodeTalk::remote_copy/_dir`; the UI offers no "open" for such a
+  transfer. Tests with three nodes, including the source dropping out
+  mid-copy._
 - [ ] **T-1505 Settings → Sharing** — master switch (off by default),
   list of shares, add (folder picker or "Whole computer" with a
   warning), peers and rights per share, "delete to trash" (on by

@@ -395,4 +395,27 @@ impl NodeTalk {
             .upload_dir(peer_id, share, path, src_dir, c)
             .await?)
     }
+
+    /// Copies a file from one peer's share to another's through this
+    /// device: `from` and `to` are (peer, share, path).
+    pub async fn remote_copy(
+        &self,
+        from: (&str, &str, &str),
+        to: (&str, &str, &str),
+        conflict_policy: &str,
+    ) -> Result<Transfer, ApiError> {
+        let c = conflict(conflict_policy)?;
+        Ok(self.shares.copy(from, to, c).await?)
+    }
+
+    /// Copies a folder between two peers' shares into `to/<folder>/…`.
+    pub async fn remote_copy_dir(
+        &self,
+        from: (&str, &str, &str),
+        to: (&str, &str, &str),
+        conflict_policy: &str,
+    ) -> Result<Vec<Transfer>, ApiError> {
+        let c = conflict(conflict_policy)?;
+        Ok(self.shares.copy_dir(from, to, c).await?)
+    }
 }

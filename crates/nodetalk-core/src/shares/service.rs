@@ -288,6 +288,114 @@ impl ShareService {
         Ok(started)
     }
 
+    /// Copies a file from one peer's share to another's through this
+    /// device (FR-SH6): `from`/`to` are (peer, share, path); `to`'s path
+    /// is the file in the target share. The two owners need not know each
+    /// other; nothing is kept here.
+    pub async fn copy(
+        &self,
+        from: (&str, &str, &str),
+        to: (&str, &str, &str),
+        conflict: Conflict,
+    ) -> Result<Transfer, ShareError> {
+        let (src_peer, src_share, src_path) = from;
+        let (dst_peer, dst_share, dst_path) = to;
+        let entry = self.stat(src_peer, src_share, src_path).await?;
+        if entry.kind != EntryKind::File {
+            return Err(ShareError::Remote(ShareErrorCode::Invalid));
+        }
+        if !self.usable(dst_peer).await {
+            return Err(ShareError::Unsupported(dst_peer.to_owned()));
+        }
+        let to_id = uuid::Uuid::new_v4().to_string();
+        let put = self
+            .ask(dst_peer, |req_id| Message::SharePut {
+                req_id,
+                share: dst_share.to_owned(),
+                path: dst_path.to_owned(),
+                xfer_id: to_id.clone(),
+                size: entry.size,
+                conflict,
+            })
+            .await?;
+        let link = ShareLink {
+            share_id: dst_share.to_owned(),
+            path: put
+                .path
+                .unwrap_or_else(|| dst_path.trim_matches('/').to_owned()),
+            mine: false,
+            replace: false,
+        };
+        let from_id = uuid::Uuid::new_v4().to_string();
+        let t = self
+            .transfers
+            .expect_relay((src_peer, &from_id), (dst_peer, &to_id), entry.size, link)
+            .await?;
+        let asked = self
+            .ask(src_peer, |req_id| Message::ShareGet {
+                req_id,
+                share: src_share.to_owned(),
+                path: src_path.to_owned(),
+                xfer_id: from_id.clone(),
+            })
+            .await;
+        if let Err(e) = asked {
+            let _ = self.transfers.drop_relay(&to_id).await;
+            return Err(e);
+        }
+        Ok(t)
+    }
+
+    /// Copies a folder between two peers' shares, as
+    /// `to path/<folder name>/…`; existing folders are reused.
+    pub async fn copy_dir(
+        &self,
+        from: (&str, &str, &str),
+        to: (&str, &str, &str),
+        conflict: Conflict,
+    ) -> Result<Vec<Transfer>, ShareError> {
+        let (src_peer, src_share, src_path) = from;
+        let (dst_peer, dst_share, dst_path) = to;
+        let src_root = src_path.trim_matches('/');
+        let name = src_root
+            .rsplit('/')
+            .next()
+            .filter(|n| !n.is_empty())
+            .unwrap_or("shared");
+        let mut todo = vec![(src_root.to_owned(), join(dst_path.trim_matches('/'), name))];
+        let mut started = Vec::new();
+        while let Some((src, dst)) = todo.pop() {
+            match self.mkdir(dst_peer, dst_share, &dst).await {
+                Ok(()) | Err(ShareError::Remote(ShareErrorCode::Exists)) => {}
+                Err(e) => return Err(e),
+            }
+            let mut offset = 0;
+            loop {
+                let (entries, more) = self.ls(src_peer, src_share, &src, offset).await?;
+                offset += entries.len() as u64;
+                for e in entries {
+                    let (s_child, d_child) = (join(&src, &e.name), join(&dst, &e.name));
+                    match e.kind {
+                        EntryKind::Dir => todo.push((s_child, d_child)),
+                        EntryKind::File => started.push(
+                            self.copy(
+                                (src_peer, src_share, &s_child),
+                                (dst_peer, dst_share, &d_child),
+                                conflict,
+                            )
+                            .await?,
+                        ),
+                        EntryKind::Other => {}
+                    }
+                }
+                if !more {
+                    break;
+                }
+            }
+        }
+        Ok(started)
+    }
+
     /// Uploads a local folder into `path` of a peer's share, as
     /// `path/<folder name>/…`; existing folders are reused, files follow
     /// `conflict`.

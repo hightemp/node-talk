@@ -187,6 +187,16 @@ enum Cmd {
         reply: Reply<Transfer>,
     },
     DropExpected(String, Reply<()>),
+    ExpectRelay {
+        from_peer: String,
+        from_id: String,
+        to_peer: String,
+        to_id: String,
+        size: u64,
+        link: ShareLink,
+        reply: Reply<Transfer>,
+    },
+    DropRelay(String, Reply<()>),
     CancelShares(Vec<(String, String)>, Reply<usize>),
     Accept(String, Option<PathBuf>, Reply<Transfer>),
     Reject(String, Reply<()>),
@@ -239,6 +249,8 @@ impl TransferService {
             internal,
             outgoing: HashMap::new(),
             incoming: HashMap::new(),
+            relays: HashMap::new(),
+            relay_src: HashMap::new(),
             expected: HashMap::new(),
             next_seq: 0,
         };
@@ -307,6 +319,34 @@ impl TransferService {
     /// Forgets an expected share transfer whose request failed.
     pub async fn drop_expected(&self, xfer_id: &str) -> Result<(), TransferError> {
         self.ask(|r| Cmd::DropExpected(xfer_id.to_owned(), r)).await
+    }
+
+    /// Relays a file from `from_peer` (its offer `from_id`) to `to_peer`
+    /// (offered as `to_id`) chunk by chunk, keeping nothing here (FR-SH6).
+    /// Only the outgoing side is shown, as one transfer.
+    pub async fn expect_relay(
+        &self,
+        from: (&str, &str),
+        to: (&str, &str),
+        size: u64,
+        link: ShareLink,
+    ) -> Result<Transfer, TransferError> {
+        self.ask(|reply| Cmd::ExpectRelay {
+            from_peer: from.0.to_owned(),
+            from_id: from.1.to_owned(),
+            to_peer: to.0.to_owned(),
+            to_id: to.1.to_owned(),
+            size,
+            link,
+            reply,
+        })
+        .await
+    }
+
+    /// Forgets a relay whose source refused; the target's expected
+    /// transfer is cancelled.
+    pub async fn drop_relay(&self, to_id: &str) -> Result<(), TransferError> {
+        self.ask(|r| Cmd::DropRelay(to_id.to_owned(), r)).await
     }
 
     /// Cancels unfinished transfers of our shares except those whose
@@ -400,6 +440,25 @@ struct In {
     throttle: Throttle,
 }
 
+/// A copy between two peers' shares passing through (T-1504): the
+/// target (`t.peer_id`) asks for chunk `i` of `t.id`, we ask the source
+/// for chunk `i` of `from_id` and forward it. At most one chunk is held.
+struct Relay {
+    t: Transfer,
+    from_peer: String,
+    from_id: String,
+    /// The offer made to the target once the source's offer arrived.
+    offer: Option<FileOffer>,
+    /// The target accepted it.
+    accepted: bool,
+    user_paused: bool,
+    /// Chunk asked from the source, not yet forwarded.
+    pending: Option<u64>,
+    /// Chunk the target asked for while paused.
+    held: Option<u64>,
+    throttle: Throttle,
+}
+
 #[derive(Default)]
 struct Throttle {
     emitted: Option<Instant>,
@@ -433,6 +492,10 @@ struct Actor {
     internal: mpsc::Sender<Internal>,
     outgoing: HashMap<String, Out>,
     incoming: HashMap<String, In>,
+    /// Copies passing through, by the target's transfer id.
+    relays: HashMap<String, Relay>,
+    /// Source transfer id → target transfer id of a relay.
+    relay_src: HashMap<String, String>,
     /// Binary frame expected next from a peer: (transfer, index, size).
     expected: HashMap<String, (String, u64, u32)>,
     next_seq: u64,
@@ -474,6 +537,15 @@ impl Actor {
                 .unwrap_or(65_536)
                 .clamp(MIN_CHUNK, MAX_FRAME_PAYLOAD as u32);
             match t.direction {
+                Direction::Outgoing if t.local_path.is_empty() => {
+                    // A relayed copy cannot continue after a restart.
+                    t.state = TransferState::Failed;
+                    t.finished_at = Some(self.clock.now_secs());
+                    let row = t.clone();
+                    self.store
+                        .call(move |c| repo::transfers::upsert(c, &row))
+                        .await?;
+                }
                 Direction::Outgoing => {
                     let offered = t.state != TransferState::Pending;
                     let user_paused = t.state == TransferState::Paused;
@@ -558,6 +630,16 @@ impl Actor {
             .get(id)
             .map(|o| &o.t)
             .or_else(|| self.incoming.get(id).map(|i| &i.t))
+            .or_else(|| self.relays.get(id).map(|r| &r.t))
+    }
+
+    /// Every transfer held in memory.
+    fn live(&self) -> impl Iterator<Item = &Transfer> {
+        self.outgoing
+            .values()
+            .map(|o| &o.t)
+            .chain(self.incoming.values().map(|i| &i.t))
+            .chain(self.relays.values().map(|r| &r.t))
     }
 
     fn emit(&self, id: &str) {
@@ -601,6 +683,9 @@ impl Actor {
         if self.transfer(id).is_some_and(|t| is_terminal(t.state)) {
             self.outgoing.remove(id);
             self.incoming.remove(id);
+            if let Some(r) = self.relays.remove(id) {
+                self.relay_src.remove(&r.from_id);
+            }
         }
     }
 
@@ -615,7 +700,13 @@ impl Actor {
                 Throttle::due(&mut i.throttle.persisted, PROGRESS_PERSIST_INTERVAL),
                 Throttle::due(&mut i.throttle.emitted, PROGRESS_EVENT_INTERVAL),
             ),
-            _ => return,
+            _ => match self.relays.get_mut(id) {
+                Some(r) => (
+                    Throttle::due(&mut r.throttle.persisted, PROGRESS_PERSIST_INTERVAL),
+                    Throttle::due(&mut r.throttle.emitted, PROGRESS_EVENT_INTERVAL),
+                ),
+                None => return,
+            },
         };
         if persist {
             self.persist(id).await;
@@ -709,6 +800,40 @@ impl Actor {
                 }
                 let _ = r.send(Ok(()));
             }
+            Cmd::ExpectRelay {
+                from_peer,
+                from_id,
+                to_peer,
+                to_id,
+                size,
+                link,
+                reply,
+            } => {
+                let _ = reply.send(
+                    self.expect_relay(from_peer, from_id, to_peer, to_id, size, link)
+                        .await,
+                );
+            }
+            Cmd::DropRelay(id, r) => {
+                if let Some(rel) = self.relays.remove(&id) {
+                    self.relay_src.remove(&rel.from_id);
+                    let peer = rel.t.peer_id.clone();
+                    self.send(
+                        &peer,
+                        Wire::FileReject {
+                            xfer_id: id.clone(),
+                            reason: "cancelled".into(),
+                        },
+                    )
+                    .await;
+                    let row = id.clone();
+                    let _ = self
+                        .store
+                        .call(move |c| repo::transfers::delete(c, &row))
+                        .await;
+                }
+                let _ = r.send(Ok(()));
+            }
             Cmd::CancelShares(keep, r) => {
                 let ids: Vec<String> = self
                     .outgoing
@@ -755,12 +880,7 @@ impl Actor {
                 let _ = r.send(result);
             }
             Cmd::Active(r) => {
-                let mut all: Vec<Transfer> = self
-                    .outgoing
-                    .values()
-                    .map(|o| o.t.clone())
-                    .chain(self.incoming.values().map(|i| i.t.clone()))
-                    .collect();
+                let mut all: Vec<Transfer> = self.live().cloned().collect();
                 all.sort_by(|a, b| (a.started_at, &a.id).cmp(&(b.started_at, &b.id)));
                 let _ = r.send(Ok(all));
             }
@@ -778,10 +898,7 @@ impl Actor {
                         }
                         // Unfinished work always shows, even past the limit.
                         let mut extra = self
-                            .outgoing
-                            .values()
-                            .map(|o| &o.t)
-                            .chain(self.incoming.values().map(|i| &i.t))
+                            .live()
                             .filter(|t| {
                                 matches!(
                                     t.state,
@@ -812,10 +929,7 @@ impl Actor {
                             }
                         }
                         let live = self
-                            .outgoing
-                            .values()
-                            .map(|o| &o.t)
-                            .chain(self.incoming.values().map(|i| &i.t))
+                            .live()
                             .filter(|t| t.peer_id == peer_id && !rows.iter().any(|x| x.id == t.id))
                             .cloned()
                             .collect::<Vec<_>>();
@@ -1043,6 +1157,324 @@ impl Actor {
         }
     }
 
+    async fn expect_relay(
+        &mut self,
+        from_peer: String,
+        from_id: String,
+        to_peer: String,
+        to_id: String,
+        size: u64,
+        link: ShareLink,
+    ) -> Result<Transfer, TransferError> {
+        if self.transfer(&to_id).is_some() || self.relay_src.contains_key(&from_id) {
+            return Err(TransferError::InvalidState(to_id));
+        }
+        let name = link
+            .path
+            .rsplit('/')
+            .next()
+            .filter(|n| !n.is_empty())
+            .unwrap_or("file")
+            .to_owned();
+        let mut t = Transfer {
+            id: to_id.clone(),
+            peer_id: to_peer,
+            direction: Direction::Outgoing,
+            mime: Some(guess_mime(&name).to_owned()),
+            file_name: name,
+            file_size: size,
+            // No local file: the bytes only pass through.
+            local_path: String::new(),
+            state: TransferState::Pending,
+            started_at: Some(self.clock.now_secs()),
+            ..Transfer::default()
+        };
+        link.apply(&mut t);
+        let row = t.clone();
+        self.store
+            .call(move |c| repo::transfers::upsert(c, &row))
+            .await?;
+        self.relay_src.insert(from_id.clone(), to_id.clone());
+        self.relays.insert(
+            to_id.clone(),
+            Relay {
+                t: t.clone(),
+                from_peer,
+                from_id,
+                offer: None,
+                accepted: false,
+                user_paused: false,
+                pending: None,
+                held: None,
+                throttle: Throttle::default(),
+            },
+        );
+        self.emit(&to_id);
+        Ok(t)
+    }
+
+    /// The source offered the relayed file: accept it there and offer it
+    /// to the target with the same chunks and checksum.
+    async fn relay_offered(&mut self, to_id: String, offer: FileOffer) {
+        let Some(r) = self.relays.get_mut(&to_id) else {
+            return;
+        };
+        let fits = offer.chunk_size != 0
+            && offer.chunk_size as usize <= MAX_FRAME_PAYLOAD
+            && (r.t.file_size == 0 || r.t.file_size == offer.size);
+        if !fits {
+            let (from, from_id) = (r.from_peer.clone(), r.from_id.clone());
+            self.send(
+                &from,
+                Wire::FileReject {
+                    xfer_id: from_id,
+                    reason: "unexpected offer".into(),
+                },
+            )
+            .await;
+            self.fail_relay(&to_id, "source offer does not match").await;
+            return;
+        }
+        r.t.file_size = offer.size;
+        r.t.sha256 = Some(offer.sha256.clone()).filter(|s| !s.is_empty());
+        r.t.chunk_size = Some(offer.chunk_size);
+        let to_offer = FileOffer {
+            xfer_id: to_id.clone(),
+            name: r.t.file_name.clone(),
+            size: offer.size,
+            mime: offer.mime.clone(),
+            sha256: offer.sha256.clone(),
+            chunk_size: offer.chunk_size,
+            chunks: offer.chunks,
+            thumb: None,
+            width: None,
+            height: None,
+            caption: None,
+        };
+        r.offer = Some(to_offer.clone());
+        let (from, from_id, to) = (r.from_peer.clone(), r.from_id.clone(), r.t.peer_id.clone());
+        self.send(
+            &from,
+            Wire::FileAccept {
+                xfer_id: from_id,
+                resume_offset: 0,
+            },
+        )
+        .await;
+        self.send(&to, Wire::FileOffer(to_offer)).await;
+        self.changed(&to_id).await;
+    }
+
+    /// The target asked for chunk `index`: ask the source for the same.
+    async fn relay_request(&mut self, to_id: &str, index: u64) {
+        let Some(r) = self.relays.get_mut(to_id) else {
+            return;
+        };
+        if r.user_paused {
+            r.held = Some(index);
+            return;
+        }
+        r.pending = Some(index);
+        let (from, from_id) = (r.from_peer.clone(), r.from_id.clone());
+        self.send(
+            &from,
+            Wire::FileChunkReq {
+                xfer_id: from_id,
+                index,
+            },
+        )
+        .await;
+    }
+
+    /// A chunk from the source: straight on to the target.
+    async fn relay_chunk(&mut self, to_id: &str, index: u64, data: Bytes) {
+        let Some(r) = self.relays.get_mut(to_id) else {
+            return;
+        };
+        if r.pending != Some(index) {
+            return;
+        }
+        r.pending = None;
+        let chunk = u64::from(r.t.chunk_size.unwrap_or(V1_CHUNK));
+        let len = u32::try_from(data.len()).unwrap_or(u32::MAX);
+        r.t.bytes_done = (index * chunk + u64::from(len)).min(r.t.file_size);
+        let was_active = r.t.state == TransferState::Active;
+        r.t.state = TransferState::Active;
+        let peer = r.t.peer_id.clone();
+        let meta = Wire::FileChunkMeta {
+            xfer_id: to_id.to_owned(),
+            index,
+            size: len,
+        };
+        if let Some(s) = self.sessions.get(&peer) {
+            let _ = s.send_with_binary(meta, data).await;
+        }
+        if was_active {
+            self.progressed(to_id).await;
+        } else {
+            self.changed(to_id).await;
+        }
+    }
+
+    async fn fail_relay(&mut self, to_id: &str, reason: &str) {
+        let Some(r) = self.relays.get_mut(to_id) else {
+            return;
+        };
+        r.t.state = TransferState::Failed;
+        r.t.finished_at = Some(self.clock.now_secs());
+        let to = r.t.peer_id.clone();
+        self.send(
+            &to,
+            Wire::FileReject {
+                xfer_id: to_id.to_owned(),
+                reason: reason.to_owned(),
+            },
+        )
+        .await;
+        self.log(
+            EventLevel::Error,
+            EventKind::FileFailed,
+            &to,
+            reason.to_owned(),
+        )
+        .await;
+        self.changed(to_id).await;
+    }
+
+    /// A peer came back: re-ask the source for a lost chunk, re-offer to
+    /// a target that has not accepted yet.
+    async fn relays_up(&mut self, peer_id: &str) {
+        let mut asks = Vec::new();
+        let mut offers = Vec::new();
+        for r in self.relays.values() {
+            if r.from_peer == peer_id
+                && let Some(i) = r.pending
+            {
+                asks.push((r.from_id.clone(), i));
+            }
+            if r.t.peer_id == peer_id
+                && !r.accepted
+                && let Some(o) = &r.offer
+            {
+                offers.push(o.clone());
+            }
+        }
+        for (xfer_id, index) in asks {
+            self.send(peer_id, Wire::FileChunkReq { xfer_id, index })
+                .await;
+        }
+        for o in offers {
+            self.send(peer_id, Wire::FileOffer(o)).await;
+        }
+    }
+
+    /// Relay traffic; `true` when the message was one.
+    async fn relay_wire(&mut self, peer_id: &str, msg: &Wire) -> bool {
+        let to_side = |s: &Self, id: &str| s.relays.get(id).is_some_and(|r| r.t.peer_id == peer_id);
+        let from_side = |s: &Self, id: &str| {
+            s.relay_src
+                .get(id)
+                .and_then(|to| s.relays.get(to))
+                .is_some_and(|r| r.from_peer == peer_id)
+                .then(|| s.relay_src[id].clone())
+        };
+        match msg {
+            Wire::FileAccept {
+                xfer_id,
+                resume_offset,
+            } if to_side(self, xfer_id) => {
+                let r = self.relays.get_mut(xfer_id).expect("checked");
+                r.accepted = true;
+                r.t.state = if r.user_paused {
+                    TransferState::Paused
+                } else {
+                    TransferState::Active
+                };
+                r.t.bytes_done = (*resume_offset).min(r.t.file_size);
+                self.changed(xfer_id).await;
+            }
+            Wire::FileChunkReq { xfer_id, index } if to_side(self, xfer_id) => {
+                self.relay_request(xfer_id, *index).await;
+            }
+            Wire::FileComplete { xfer_id, ok, .. } if to_side(self, xfer_id) => {
+                let r = self.relays.get_mut(xfer_id).expect("checked");
+                r.t.state = if *ok {
+                    TransferState::Done
+                } else {
+                    TransferState::Failed
+                };
+                r.t.finished_at = Some(self.clock.now_secs());
+                if *ok {
+                    r.t.bytes_done = r.t.file_size;
+                }
+                let (from, from_id, name) = (
+                    r.from_peer.clone(),
+                    r.from_id.clone(),
+                    r.t.file_name.clone(),
+                );
+                self.send(
+                    &from,
+                    Wire::FileComplete {
+                        xfer_id: from_id,
+                        ok: *ok,
+                        sha256_ok: *ok,
+                    },
+                )
+                .await;
+                let (level, kind) = if *ok {
+                    (EventLevel::Info, EventKind::FileCompleted)
+                } else {
+                    (EventLevel::Error, EventKind::FileFailed)
+                };
+                self.log(level, kind, peer_id, name).await;
+                self.changed(xfer_id).await;
+            }
+            Wire::FileReject { xfer_id, reason } if to_side(self, xfer_id) => {
+                let r = self.relays.get_mut(xfer_id).expect("checked");
+                r.t.state = TransferState::Cancelled;
+                r.t.finished_at = Some(self.clock.now_secs());
+                let (from, from_id) = (r.from_peer.clone(), r.from_id.clone());
+                self.send(
+                    &from,
+                    Wire::FileReject {
+                        xfer_id: from_id,
+                        reason: reason.clone(),
+                    },
+                )
+                .await;
+                self.changed(xfer_id).await;
+            }
+            Wire::FilePause { xfer_id } if to_side(self, xfer_id) => {
+                let r = self.relays.get_mut(xfer_id).expect("checked");
+                r.t.state = TransferState::Paused;
+                self.changed(xfer_id).await;
+            }
+            Wire::FileResume { xfer_id } if to_side(self, xfer_id) => {
+                let r = self.relays.get_mut(xfer_id).expect("checked");
+                if !r.user_paused {
+                    r.t.state = TransferState::Active;
+                }
+                self.changed(xfer_id).await;
+            }
+            Wire::FileChunkMeta {
+                xfer_id,
+                index,
+                size,
+            } if from_side(self, xfer_id).is_some() => {
+                self.expected
+                    .insert(peer_id.to_owned(), (xfer_id.clone(), *index, *size));
+            }
+            Wire::FileReject { xfer_id, .. } if from_side(self, xfer_id).is_some() => {
+                let to_id = from_side(self, xfer_id).expect("checked");
+                self.fail_relay(&to_id, "the source cancelled").await;
+            }
+            Wire::FilePause { xfer_id } | Wire::FileResume { xfer_id }
+                if from_side(self, xfer_id).is_some() => {}
+            _ => return false,
+        }
+        true
+    }
+
     /// The downloads folder from the settings (read on use, so a change
     /// applies to the next offer), else the platform default.
     async fn downloads_dir(&self) -> PathBuf {
@@ -1142,6 +1574,21 @@ impl Actor {
     }
 
     async fn pause(&mut self, id: &str) -> Result<(), TransferError> {
+        if let Some(r) = self.relays.get_mut(id) {
+            r.user_paused = true;
+            r.t.state = TransferState::Paused;
+            let peer = r.t.peer_id.clone();
+            // The target stops asking; a request already sent is held.
+            self.send(
+                &peer,
+                Wire::FilePause {
+                    xfer_id: id.to_owned(),
+                },
+            )
+            .await;
+            self.changed(id).await;
+            return Ok(());
+        }
         let peer = if let Some(i) = self.incoming.get_mut(id).filter(|i| i.accepted) {
             i.user_paused = true;
             i.t.state = TransferState::Paused;
@@ -1172,6 +1619,25 @@ impl Actor {
     }
 
     async fn resume(&mut self, id: &str) -> Result<(), TransferError> {
+        if let Some(r) = self.relays.get_mut(id) {
+            r.user_paused = false;
+            if r.accepted {
+                r.t.state = TransferState::Active;
+            }
+            let (peer, held) = (r.t.peer_id.clone(), r.held.take());
+            self.send(
+                &peer,
+                Wire::FileResume {
+                    xfer_id: id.to_owned(),
+                },
+            )
+            .await;
+            self.changed(id).await;
+            if let Some(index) = held {
+                self.relay_request(id, index).await;
+            }
+            return Ok(());
+        }
         if let Some(i) = self.incoming.get_mut(id).filter(|i| i.accepted) {
             i.user_paused = false;
             let peer = i.t.peer_id.clone();
@@ -1212,6 +1678,23 @@ impl Actor {
 
     async fn cancel_transfer(&mut self, id: &str) -> Result<(), TransferError> {
         let now = self.clock.now_secs();
+        if let Some(r) = self.relays.get_mut(id) {
+            r.t.state = TransferState::Cancelled;
+            r.t.finished_at = Some(now);
+            let (to, from, from_id) = (r.t.peer_id.clone(), r.from_peer.clone(), r.from_id.clone());
+            for (peer, xfer_id) in [(to, id.to_owned()), (from, from_id)] {
+                self.send(
+                    &peer,
+                    Wire::FileReject {
+                        xfer_id,
+                        reason: "cancelled".into(),
+                    },
+                )
+                .await;
+            }
+            self.changed(id).await;
+            return Ok(());
+        }
         let peer = if let Some(i) = self.incoming.get_mut(id) {
             i.t.state = TransferState::Cancelled;
             i.t.finished_at = Some(now);
@@ -1495,6 +1978,10 @@ impl Actor {
         if data.len() != size as usize {
             return;
         }
+        if let Some(to_id) = self.relay_src.get(&id).cloned() {
+            self.relay_chunk(&to_id, index, data).await;
+            return;
+        }
         let Some(i) = self.incoming.get_mut(&id) else {
             return;
         };
@@ -1636,6 +2123,7 @@ impl Actor {
                     self.resume_download(&id, true).await;
                 }
                 self.offer_pending(&peer_id).await;
+                self.relays_up(&peer_id).await;
             }
             InboundEvent::SessionDown => {
                 self.expected.remove(&peer_id);
@@ -1647,6 +2135,22 @@ impl Actor {
                     .filter(|t| t.peer_id == peer_id && t.state == TransferState::Active)
                     .map(|t| t.id.clone())
                     .collect();
+                // A relay waits while either end is away.
+                let relays: Vec<String> = self
+                    .relays
+                    .values()
+                    .filter(|r| {
+                        (r.t.peer_id == peer_id || r.from_peer == peer_id)
+                            && r.t.state == TransferState::Active
+                    })
+                    .map(|r| r.t.id.clone())
+                    .collect();
+                for id in relays {
+                    if let Some(r) = self.relays.get_mut(&id) {
+                        r.t.state = TransferState::Paused;
+                    }
+                    self.changed(&id).await;
+                }
                 for id in ids {
                     if let Some(i) = self.incoming.get_mut(&id) {
                         i.t.state = TransferState::Paused;
@@ -1663,6 +2167,9 @@ impl Actor {
     }
 
     async fn wire(&mut self, peer_id: &str, msg: Wire) {
+        if self.relay_wire(peer_id, &msg).await {
+            return;
+        }
         let mine_out =
             |s: &Self, id: &str| s.outgoing.get(id).is_some_and(|o| o.t.peer_id == peer_id);
         let mine_in =
@@ -1774,6 +2281,16 @@ impl Actor {
     }
 
     async fn offered(&mut self, peer_id: &str, offer: FileOffer) {
+        if let Some(to_id) = self.relay_src.get(&offer.xfer_id).cloned() {
+            if self
+                .relays
+                .get(&to_id)
+                .is_some_and(|r| r.from_peer == peer_id)
+            {
+                self.relay_offered(to_id, offer).await;
+            }
+            return;
+        }
         if let Some(i) = self.incoming.get(&offer.xfer_id) {
             if i.t.peer_id == peer_id && i.t.share_id.is_some() && !i.accepted {
                 self.share_offered(peer_id, offer).await;

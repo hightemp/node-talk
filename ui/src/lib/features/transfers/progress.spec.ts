@@ -91,6 +91,21 @@ describe('fileActions and statusKey', () => {
 		).toEqual(['cancel']);
 	});
 
+	it('a copy between two peers has no local file to open', () => {
+		const relay = {
+			share_id: 's',
+			share_path: 'a.txt',
+			local_path: '',
+			direction: 'outgoing' as const
+		};
+		expect(fileActions(t({ id: 'r1', state: 'done', ...relay }))).toEqual([]);
+		expect(fileActions(t({ id: 'r2', state: 'cancelled', ...relay }))).toEqual([]);
+		expect(fileActions(t({ id: 'r3', state: 'active', ...relay }))).toEqual([
+			'pause',
+			'cancel'
+		]);
+	});
+
 	it('offers the right buttons per state and direction', () => {
 		expect(fileActions(t({ id: '1', direction: 'incoming', state: 'pending' }))).toEqual([
 			'accept',

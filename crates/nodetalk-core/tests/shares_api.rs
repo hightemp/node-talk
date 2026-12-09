@@ -295,13 +295,15 @@ async fn files_and_folders_move_through_the_facade() {
         .remote_download_dir(&a_id, &share.id, "sub", &rb.path().join("in"), "fail")
         .await
         .unwrap();
-    for t in &ts {
-        wait_done(&mut eb, &t.id).await;
-    }
-    assert_eq!(
-        std::fs::read_to_string(rb.path().join("in/sub/deep.txt")).unwrap(),
-        "deep"
-    );
+    assert_eq!(ts.len(), 1);
+    let deep = rb.path().join("in/sub/deep.txt");
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while std::fs::read_to_string(&deep).ok().as_deref() != Some("deep") {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("folder downloaded");
 
     let src = rb.path().join("up.txt");
     std::fs::write(&src, "up").unwrap();
@@ -375,4 +377,83 @@ async fn revoking_access_cancels_the_share_s_transfers() {
     );
     a.shutdown().await;
     b.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_file_is_copied_between_two_peers_through_the_facade() {
+    use nodetalk_core::model::TransferState;
+    let (ra, rb, rc) = (
+        support::TempDir::new("nt-shares-api-a"),
+        support::TempDir::new("nt-shares-api-b"),
+        support::TempDir::new("nt-shares-api-c"),
+    );
+    // b is trusted by a and by c.
+    let (a, b, a_id, b_id) = pair(ra.path(), rb.path()).await;
+    let c = NodeTalk::start(config(rc.path())).await.unwrap();
+    let c_id = c.identity().peer_id.clone();
+    let mut ec = c.subscribe();
+    b.connect_manual(SocketAddr::from((Ipv4Addr::LOCALHOST, c.tcp_port())))
+        .await
+        .unwrap();
+    wait_trust_request(&mut ec, &b_id).await;
+    b.set_trust(&c_id, Trust::Trusted).await.unwrap();
+    c.set_trust(&b_id, Trust::Trusted).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !b
+            .peers()
+            .await
+            .unwrap()
+            .iter()
+            .any(|p| p.peer.id == c_id && p.encrypted && p.shared_caps.iter().any(|x| x == "share"))
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("encrypted session b-c");
+
+    let (src, dst) = (ra.path().join("src"), rc.path().join("dst"));
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::create_dir_all(&dst).unwrap();
+    std::fs::write(src.join("f.txt"), "relay").unwrap();
+    let s_a = a
+        .save_share(folder(
+            "Src",
+            &src,
+            vec![rights(&b_id, &["list", "download"])],
+        ))
+        .await
+        .unwrap();
+    let s_c = c
+        .save_share(folder(
+            "Dst",
+            &dst,
+            vec![rights(&b_id, &["list", "upload"])],
+        ))
+        .await
+        .unwrap();
+    a.set_setting("share.enabled", "1").await.unwrap();
+    c.set_setting("share.enabled", "1").await.unwrap();
+    let mut eb = b.subscribe();
+
+    let t = b
+        .remote_copy((&a_id, &s_a.id, "f.txt"), (&c_id, &s_c.id, "f.txt"), "fail")
+        .await
+        .unwrap();
+    assert_eq!(wait_done(&mut eb, &t.id).await.state, TransferState::Done);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while std::fs::read_to_string(dst.join("f.txt")).ok().as_deref() != Some("relay") {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("copied");
+    let ts = b
+        .remote_copy_dir((&a_id, &s_a.id, ""), (&c_id, &s_c.id, ""), "keep_both")
+        .await
+        .unwrap();
+    assert_eq!(ts.len(), 1);
+    a.shutdown().await;
+    b.shutdown().await;
+    c.shutdown().await;
 }

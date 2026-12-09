@@ -65,6 +65,26 @@ async fn share(a: &TestNode, rights: Rights) -> Shared {
     Shared { dir, root }
 }
 
+/// Polls until the transfer is done, failed or cancelled (events of
+/// several transfers may pass while waiting for one).
+async fn settled(n: &TestNode, id: &str) -> Transfer {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if let Some(t) = n.transfers.get(id).await.unwrap()
+                && matches!(
+                    t.state,
+                    TransferState::Done | TransferState::Failed | TransferState::Cancelled
+                )
+            {
+                return t;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("transfer settled within 5 s")
+}
+
 async fn finished(n: &mut TestNode, id: &str) -> Transfer {
     n.wait_for(|e| match e {
         CoreEvent::TransferUpdated { transfer }
@@ -244,7 +264,7 @@ async fn replace_overwrites_with_the_overwrite_right() {
 
 #[tokio::test]
 async fn folders_are_copied_both_ways_recursively() {
-    let (mut a, mut b) = v2_pair().await;
+    let (a, b) = v2_pair().await;
     let s = share(
         &a,
         Rights::from([Right::List, Right::Download, Right::Upload]),
@@ -259,7 +279,7 @@ async fn folders_are_copied_both_ways_recursively() {
         .unwrap();
     assert_eq!(ts.len(), 2);
     for t in &ts {
-        assert_eq!(finished(&mut b, &t.id).await.state, TransferState::Done);
+        assert_eq!(settled(&b, &t.id).await.state, TransferState::Done);
     }
     assert_eq!(read(&local.join("docs/a.txt")), "alpha");
     assert_eq!(read(&local.join("docs/sub/b.txt")), "beta");
@@ -275,7 +295,7 @@ async fn folders_are_copied_both_ways_recursively() {
         .unwrap();
     assert_eq!(ts.len(), 2);
     for t in &ts {
-        assert_eq!(finished(&mut a, &t.id).await.state, TransferState::Done);
+        assert_eq!(settled(&a, &t.id).await.state, TransferState::Done);
     }
     assert_eq!(read(&s.root.join("docs/up/one.txt")), "1");
     assert_eq!(read(&s.root.join("docs/up/deep/two.txt")), "2");
