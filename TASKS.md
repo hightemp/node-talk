@@ -1175,15 +1175,23 @@ T-301 is done.
 Off by default (PRD §5.4.1, FR-SH1–FR-SH9). Protocol v1 is unchanged:
 everything is v2 messages behind the `share` cap.
 
-- [ ] **T-1501 Protocol and core: shares** — `share` cap; `share_*`
+- [x] **T-1501 Protocol and core: shares** — `share` cap; `share_*`
   messages with `req_id` and `share_result` (PRD §7.4) and golden
   fixtures for them; share config in SQLite (name, root, peers, rights
   per peer); path resolution inside the root (no `..`, no symlinks out,
   the identity key and the database never served); "not found" for
   peers off the list; Windows virtual root of drives for "whole
   computer". Property tests for path resolution.
+  _Done: `proto::v2::share` (rights as names on the wire and bits in
+  the DB, tolerant of newer values), `Message::Share*`, golden fixtures
+  in `tests/fixtures/v2/share`, docs/PROTOCOL.md §14.8; `shares::path`
+  resolver (the whole data folder is protected; case-insensitive checks
+  on Windows and macOS); schema v4 (`shares`, `share_peers`) and
+  `share.enabled`. The `share` cap is announced only once T-1502 serves
+  requests._
 - [ ] **T-1502 Remote operations** — list (paged for big folders), stat,
-  mkdir, rename/move, delete (recursive, permanent), each checked
+  mkdir, rename/move, delete (recursive; to the system trash unless the
+  share turns that off; permanent on Android), each checked
   against the share's rights; every operation to the Event log and
   write operations to a notification (FR-SH8).
 - [ ] **T-1503 Download and upload** — `share_get` / `share_put` on the
@@ -1195,7 +1203,8 @@ everything is v2 messages behind the `share` cap.
   buffer), with one Transfers entry and resume (FR-SH6).
 - [ ] **T-1505 Settings → Sharing** — master switch (off by default),
   list of shares, add (folder picker or "Whole computer" with a
-  warning), peers and rights per share, remove; turning off or removing
+  warning), peers and rights per share, "delete to trash" (on by
+  default), remove; turning off or removing
   closes sessions at once (FR-SH9).
 - [ ] **T-1506 Files section: two-pane manager** — rail entry, panes
   with "This device" / a peer's share, breadcrumbs, sortable list, icons

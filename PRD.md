@@ -264,12 +264,15 @@ see it.
   it offers no "whole device".
 - FR-SH2: **Rights** per share and per peer: list, download, upload
   (create files and folders), overwrite, rename/move, delete. All are
-  available; the owner chooses which a share grants. Deletes are
-  permanent.
+  available; the owner chooses which a share grants. Deletes go to the
+  system trash (recycle bin) by default; a per-share setting makes them
+  permanent. Android has no trash: deletes there are permanent.
 - FR-SH3: Only trusted peers on the share's list see it; others get
   "not found", never "denied". Paths are resolved inside the share's
-  root (no `..`, symlinks leaving the root are not followed). The
-  identity key and the database are never served, whatever is shared.
+  root (no `..`, symlinks leaving the root are not followed).
+  NodeTalk's data folder (identity key, database, logs, outbox) is never
+  served, whatever is shared, and a folder that contains it cannot be
+  deleted, moved or replaced.
 - FR-SH4: **Files** section in the rail: a two-pane file manager. Each
   pane shows "This device" or a share of an online peer: breadcrumbs,
   list with name, size, date, sort, file icons and image thumbnails.
@@ -678,12 +681,26 @@ CREATE TABLE drafts(
 
 CREATE VIRTUAL TABLE messages_fts USING fts5(body, content='messages', content_rowid='rowid');
 -- + sync triggers
+-- 1.2 (schema v4, shared folders, PRD §5.4.1)
+CREATE TABLE shares(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL,
+  kind INTEGER NOT NULL DEFAULT 0,      -- 0 folder, 1 whole computer
+  root TEXT NOT NULL, trash INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE share_peers(
+  share_id TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+  peer_id TEXT NOT NULL REFERENCES peers(id) ON DELETE CASCADE,
+  rights INTEGER NOT NULL,              -- bit set: list, download, upload,
+                                        -- overwrite, rename, delete
+  PRIMARY KEY (share_id, peer_id)
+);
 ```
 
 0.1.x settings keys (`peer_id`, `fingerprint`, `display_name`, `net.*`,
 `downloads_dir`, `tray.*`, `notifications.enabled`, `i18n.language`) are
 kept. New keys: `ui.*`, `chat.*`, `files.*`, `compat.*`, `android.*`,
-`updates.*`. The X25519 secret key goes in a separate `identity.key`
+`updates.*`, `share.*`. The X25519 secret key goes in a separate `identity.key`
 file, not in the DB.
 
 Data dir is Tauri's `app_data_dir()` for identifier `org.nodetalk.app`:

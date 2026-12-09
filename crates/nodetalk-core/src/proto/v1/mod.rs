@@ -4,7 +4,7 @@
 
 mod discovery;
 mod frame;
-mod lenient;
+pub(crate) mod lenient;
 mod message;
 
 pub use discovery::{Announce, Datagram};

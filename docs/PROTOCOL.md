@@ -421,6 +421,7 @@ rest of the time the v1 behaviour (or nothing) is used.
 | `queue` | `text.queued` | flag omitted |
 | `read_upto` | `read_upto` | one `text_ack{read}` per message |
 | `profile` | `profile` | nick changes seen on reconnect |
+| `share` | `share_*` (§14.8) | shared folders not offered |
 
 Readers ignore unknown caps, so new ones can be added freely.
 
@@ -537,6 +538,103 @@ The sender's display name changed; no reconnect needed. `avatar_hint`
 characters, only on encrypted sessions; a local display name set by the
 user still wins (PRD FR-I8).
 
+### 14.8 Shared folders (`share_*`)
+
+NodeTalk 1.2 lets a node share folders, or the whole computer, with
+chosen trusted peers (PRD §5.4.1). The owner keeps a list of shares;
+each names the peers that may open it and what each may do. A share is
+addressed by its `id`, a path inside it by `/`-separated names relative
+to its root (`""` is the root). On Windows "whole computer" is a
+virtual root whose entries are the drives (`C:`, `D:` …).
+
+Every request carries a `req_id` (a UUID chosen by the asker) and gets
+exactly one `share_result` with the same `req_id`:
+
+```json v2-frame
+{"req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","type":"share_list"}
+```
+
+```json v2-frame
+{"ok":true,"req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","shares":[{"id":"3f2e1d0c-9b8a-4765-a432-10fedcba9876","name":"Photos","rights":["list","download","upload"]}],"type":"share_result"}
+```
+
+Only shares that list the asking peer are returned; for any other share
+every request answers `not_found`, so a peer cannot tell it exists.
+`rights` are the asker's rights there: `list`, `download`, `upload`
+(new files and folders), `overwrite`, `rename` (also move), `delete`.
+Readers ignore rights they do not know.
+
+| Request | Fields | Right | Answer |
+| --- | --- | --- | --- |
+| `share_list` | — | — | `shares` |
+| `share_ls` | `share`, `path`, `offset?`, `limit?` (≤ 500) | `list` | `entries` (sorted by name), `more` |
+| `share_stat` | `share`, `path` | `list` | `entry` |
+| `share_mkdir` | `share`, `path` | `upload` | — |
+| `share_rename` | `share`, `path`, `to`, `overwrite?` | `rename` (+ `overwrite` to replace) | — |
+| `share_delete` | `share`, `path` | `delete` | — |
+| `share_get` | `share`, `path`, `xfer_id` | `download` | then a `file_offer` |
+| `share_put` | `share`, `path`, `xfer_id`, `size`, `conflict` | `upload` (+ `overwrite` for `replace`) | `path` |
+
+```json v2-frame
+{"limit":200,"offset":0,"path":"photos/2026","req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","share":"3f2e1d0c-9b8a-4765-a432-10fedcba9876","type":"share_ls"}
+```
+
+```json v2-frame
+{"entries":[{"kind":"dir","mtime":1736900000,"name":"2026","size":0},{"kind":"file","mtime":1736900060,"name":"cat.jpg","size":300000}],"more":false,"ok":true,"req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","type":"share_result"}
+```
+
+An entry has `name`, `kind` (`file`, `dir`; readers treat anything else
+as an unknown kind), `size` in bytes (0 for folders) and `mtime` in Unix
+seconds.
+
+**Downloads** reuse the file chunk loop (§5): the asker picks an
+`xfer_id` and sends `share_get`; after an `ok` result the owner sends a
+`file_offer` with that `xfer_id`, which the asker accepts (with a
+`resume_offset` when it has part of the file). Folders are downloaded
+file by file after listing them.
+
+```json v2-frame
+{"path":"photos/cat.jpg","req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","share":"3f2e1d0c-9b8a-4765-a432-10fedcba9876","type":"share_get","xfer_id":"0b7e1c2a-3d4f-4a5b-9c6d-7e8f9a0b1c2d"}
+```
+
+**Uploads** go the other way: `share_put` names the target, the size
+and what to do when the name exists (`conflict`: `fail`, `replace`,
+`keep_both`; an unknown value means `fail`). The `ok` result gives the
+path the file will have (`keep_both` stores `name (1).ext`); the asker
+then sends a `file_offer` with the `xfer_id`, and the owner accepts it
+into that path. Asking the user "replace / keep both / skip" is the
+asker's job: it sends `fail` first and asks on `exists`.
+
+```json v2-frame
+{"conflict":"keep_both","path":"inbox/report.pdf","req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","share":"3f2e1d0c-9b8a-4765-a432-10fedcba9876","size":48213,"type":"share_put","xfer_id":"0b7e1c2a-3d4f-4a5b-9c6d-7e8f9a0b1c2d"}
+```
+
+```json v2-frame
+{"ok":true,"path":"inbox/report (1).pdf","req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","type":"share_result"}
+```
+
+A failed request answers `ok:false` with `error`:
+
+```json v2-frame
+{"error":"not_found","ok":false,"req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","type":"share_result"}
+```
+
+| `error` | Meaning |
+| --- | --- |
+| `not_found` | no such share for this peer, or no such path |
+| `denied` | the share lacks the right |
+| `exists` | the target exists (`share_mkdir`, `share_put` with `fail`, `share_rename` without `overwrite`) |
+| `invalid` | malformed path or request |
+| `io` | the file system refused |
+
+Readers treat unknown codes as a failure. Paths never leave the share:
+`.`, `..`, empty names and backslashes are `invalid`; symlinks that lead
+outside the root, and the owner's NodeTalk data folder, are
+`not_found`. A folder that contains NodeTalk's data can be listed but
+not deleted, moved or replaced. Deletes go to the system trash unless
+the share turns that off. `share_*` messages are honoured only from
+trusted peers in encrypted sessions, and only while sharing is on.
+
 ## 15. Limits (v2)
 
 | What | Limit |
@@ -548,3 +646,5 @@ user still wins (PRD FR-I8).
 | caption | 1 024 characters |
 | thumbnail | 32 KiB decoded |
 | emoji | 64 bytes |
+| `share_ls` page | 500 entries |
+| share path | 4 096 bytes, names ≤ 255 bytes |

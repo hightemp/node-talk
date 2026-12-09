@@ -5,6 +5,7 @@
 
 use super::{PROTO_VERSION, lenient, to_qt_json};
 use crate::proto::ProtoError;
+use crate::proto::v2::share::{Conflict, ShareResult};
 use serde::{Deserialize, Serialize};
 
 fn default_proto() -> u32 {
@@ -247,6 +248,81 @@ pub enum Message {
         )]
         avatar_hint: Option<String>,
     },
+    /// v2 (`share` cap): the shares this peer may open.
+    ShareList {
+        req_id: String,
+    },
+    /// v2 (`share` cap): a page of a folder listing, sorted by name.
+    ShareLs {
+        req_id: String,
+        share: String,
+        path: String,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "lenient::opt"
+        )]
+        offset: Option<u64>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "lenient::opt_u32"
+        )]
+        limit: Option<u32>,
+    },
+    /// v2 (`share` cap): one file or folder.
+    ShareStat {
+        req_id: String,
+        share: String,
+        path: String,
+    },
+    /// v2 (`share` cap): create a folder.
+    ShareMkdir {
+        req_id: String,
+        share: String,
+        path: String,
+    },
+    /// v2 (`share` cap): rename or move inside one share.
+    ShareRename {
+        req_id: String,
+        share: String,
+        path: String,
+        to: String,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "lenient::opt"
+        )]
+        overwrite: Option<bool>,
+    },
+    /// v2 (`share` cap): delete a file or a folder with its contents.
+    ShareDelete {
+        req_id: String,
+        share: String,
+        path: String,
+    },
+    /// v2 (`share` cap): download; the owner then offers the file as
+    /// `file_offer` with this `xfer_id`.
+    ShareGet {
+        req_id: String,
+        share: String,
+        path: String,
+        xfer_id: String,
+    },
+    /// v2 (`share` cap): upload; after an `ok` result the asker sends
+    /// `file_offer` with this `xfer_id`.
+    SharePut {
+        req_id: String,
+        share: String,
+        path: String,
+        xfer_id: String,
+        #[serde(default, deserialize_with = "lenient::u64")]
+        size: u64,
+        #[serde(default)]
+        conflict: Conflict,
+    },
+    /// v2 (`share` cap): the answer to any `share_*` request.
+    ShareResult(ShareResult),
     /// A message type this version does not know. Ignored, for forward
     /// compatibility (v2 peers may send new types).
     #[serde(other)]

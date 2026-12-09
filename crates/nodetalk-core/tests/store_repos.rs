@@ -5,6 +5,7 @@ use nodetalk_core::model::{
     Direction, Draft, Event, EventLevel, Message, MessageFormat, MessageKind, MessageStatus, Peer,
     Transfer, TransferState, Trust,
 };
+use nodetalk_core::shares::{Share, ShareKind, SharePeer};
 use nodetalk_core::store::{self, repo, settings};
 use rusqlite::Connection;
 
@@ -554,4 +555,78 @@ fn deleting_a_peer_removes_its_history() {
     assert!(repo::transfers::get(&c, "t1").unwrap().is_none());
     assert!(repo::drafts::get(&c, "p").unwrap().is_none());
     assert!(!repo::peers::delete(&c, "p").unwrap());
+}
+
+// ---------------------------------------------------------------- shares (T-1501)
+
+fn share(id: &str, peers: &[(&str, nodetalk_core::proto::v2::share::Rights)]) -> Share {
+    Share {
+        id: id.into(),
+        name: format!("Share {id}"),
+        kind: ShareKind::Folder,
+        root: format!("/data/{id}"),
+        trash: true,
+        created_at: 10,
+        peers: peers
+            .iter()
+            .map(|(p, r)| SharePeer {
+                peer_id: (*p).into(),
+                rights: *r,
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn shares_round_trip_with_their_peers() {
+    use nodetalk_core::proto::v2::share::{Right, Rights};
+    let dir = support::TempDir::new("nt-repo");
+    let c = db(&dir);
+    repo::peers::upsert(&c, &peer("p")).unwrap();
+    repo::peers::upsert(&c, &peer("q")).unwrap();
+    let read = Rights::from([Right::List, Right::Download]);
+    let mut a = share("a", &[("p", read), ("q", Rights::all())]);
+    repo::shares::save(&c, &a).unwrap();
+    let mut whole = share("w", &[("p", Rights::all())]);
+    whole.kind = ShareKind::WholeComputer;
+    whole.trash = false;
+    whole.created_at = 20;
+    repo::shares::save(&c, &whole).unwrap();
+
+    assert_eq!(repo::shares::get(&c, "a").unwrap(), Some(a.clone()));
+    assert_eq!(
+        repo::shares::list(&c).unwrap(),
+        vec![a.clone(), whole.clone()]
+    );
+
+    // Saving again replaces the name, settings and peer list.
+    a.name = "Renamed".into();
+    a.trash = false;
+    a.peers = vec![SharePeer {
+        peer_id: "q".into(),
+        rights: read,
+    }];
+    repo::shares::save(&c, &a).unwrap();
+    assert_eq!(repo::shares::get(&c, "a").unwrap(), Some(a.clone()));
+
+    // A removed peer leaves every share's list.
+    repo::peers::delete(&c, "q").unwrap();
+    assert!(
+        repo::shares::get(&c, "a")
+            .unwrap()
+            .unwrap()
+            .peers
+            .is_empty()
+    );
+
+    assert!(repo::shares::delete(&c, "a").unwrap());
+    assert!(!repo::shares::delete(&c, "a").unwrap());
+    assert_eq!(repo::shares::list(&c).unwrap(), vec![whole]);
+}
+
+#[test]
+fn sharing_is_off_by_default() {
+    let dir = support::TempDir::new("nt-repo");
+    let c = db(&dir);
+    assert!(!settings::get(&c, &settings::SHARING_ENABLED).unwrap());
 }

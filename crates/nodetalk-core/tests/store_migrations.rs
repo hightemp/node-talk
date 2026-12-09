@@ -69,10 +69,13 @@ fn fresh_database_gets_the_current_schema_without_backup() {
     assert!(report.backup.is_none());
     assert_eq!(user_version(&path), i64::from(CURRENT_SCHEMA));
     let conn = Connection::open(&path).unwrap();
-    for t in V1_TABLES
-        .iter()
-        .chain(&["reactions", "drafts", "messages_fts"])
-    {
+    for t in V1_TABLES.iter().chain(&[
+        "reactions",
+        "drafts",
+        "messages_fts",
+        "shares",
+        "share_peers",
+    ]) {
         let n: i64 = conn
             .query_row(
                 "SELECT count(*) FROM sqlite_master WHERE name=?1",

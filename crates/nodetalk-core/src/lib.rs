@@ -19,6 +19,7 @@ pub mod net;
 mod paths;
 pub mod peers;
 pub mod proto;
+pub mod shares;
 pub mod store;
 pub mod thumbs;
 pub mod transfers;

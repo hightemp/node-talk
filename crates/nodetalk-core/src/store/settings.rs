@@ -116,6 +116,9 @@ keys! {
     /// A trusted v1 peer first seen with a v2 key: `"auto"` binds it and
     /// keeps trust (TOFU), `"ask"` asks the user again (FR-I6).
     TRUST_V1_UPGRADE: String = "trust.v1_upgrade", "auto".to_owned();
+    // Shared folders (1.2, PRD §5.4.1)
+    /// Master switch; nothing is served while off (FR-SH9).
+    SHARING_ENABLED: bool = "share.enabled", false;
     /// JSON of the last 0.1.x import report (T-1001); empty = never.
     IMPORT_LAST: String = "import.last", String::new();
     // Updates (T-1203, PRD §5.12)

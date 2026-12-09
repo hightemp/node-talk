@@ -276,12 +276,15 @@ WebView обновляется через Play Store независимо от A
 - FR-SH2: **Права** на общую папку и пира: просмотр, скачивание,
   загрузка (создание файлов и папок), перезапись, переименование и
   перемещение, удаление. Доступны все; владелец выбирает, что разрешает
-  папка. Удаление безвозвратное.
+  папка. По умолчанию удаление идёт в системную корзину; настройка папки
+  делает его безвозвратным. На Android корзины нет: там удаление
+  безвозвратное.
 - FR-SH3: Общую папку видят только доверенные пиры из её списка;
   остальные получают «не найдено», а не «запрещено». Пути разрешаются
   внутри корня папки (без `..`, симлинки за пределы корня не
-  открываются). Ключ личности и база данных не отдаются никогда, что бы
-  ни было открыто.
+  открываются). Папка данных NodeTalk (ключ личности, база, логи,
+  outbox) не отдаётся никогда, что бы ни было открыто, а папку, которая
+  её содержит, нельзя удалить, переместить или заменить.
 - FR-SH4: Раздел **Файлы** в rail — двухпанельный файловый менеджер.
   Каждая панель показывает «Это устройство» или общую папку пира в сети:
   хлебные крошки, список с именем, размером, датой, сортировка, значки
@@ -708,12 +711,26 @@ CREATE TABLE drafts(
 
 CREATE VIRTUAL TABLE messages_fts USING fts5(body, content='messages', content_rowid='rowid');
 -- + триггеры синхронизации
+-- 1.2 (schema v4, shared folders, PRD §5.4.1)
+CREATE TABLE shares(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL,
+  kind INTEGER NOT NULL DEFAULT 0,      -- 0 folder, 1 whole computer
+  root TEXT NOT NULL, trash INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE share_peers(
+  share_id TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+  peer_id TEXT NOT NULL REFERENCES peers(id) ON DELETE CASCADE,
+  rights INTEGER NOT NULL,              -- bit set: list, download, upload,
+                                        -- overwrite, rename, delete
+  PRIMARY KEY (share_id, peer_id)
+);
 ```
 
 Ключи настроек 0.1.x (`peer_id`, `fingerprint`, `display_name`, `net.*`,
 `downloads_dir`, `tray.*`, `notifications.enabled`, `i18n.language`)
 сохраняются. Новые ключи: `ui.*`, `chat.*`, `files.*`, `compat.*`,
-`android.*`, `updates.*`, `identity.x25519_sk` (последний — в отдельном
+`android.*`, `updates.*`, `share.*`, `identity.x25519_sk` (последний — в отдельном
 файле `identity.key`, а не в БД).
 
 Каталог данных — `app_data_dir()` Tauri для идентификатора

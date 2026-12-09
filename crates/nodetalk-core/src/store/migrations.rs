@@ -6,7 +6,7 @@
 use rusqlite::Connection;
 
 /// Schema version this build writes.
-pub const CURRENT_SCHEMA: u32 = 3;
+pub const CURRENT_SCHEMA: u32 = 4;
 
 /// NodeTalk 0.1.9 schema (do not modify).
 const V1: &str = "
@@ -82,7 +82,27 @@ ALTER TABLE transfers ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX idx_transfers_started ON transfers(started_at);
 ";
 
-const STEPS: [&str; CURRENT_SCHEMA as usize] = [V1, V2, V3];
+/// T-1501: shared folders (PRD §5.4.1). `kind` 0 = folder, 1 = whole
+/// computer; `rights` is a bit set (`proto::v2::share::Rights`).
+const V4: &str = "
+CREATE TABLE shares (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  kind       INTEGER NOT NULL DEFAULT 0,
+  root       TEXT NOT NULL,
+  trash      INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE share_peers (
+  share_id TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+  peer_id  TEXT NOT NULL REFERENCES peers(id) ON DELETE CASCADE,
+  rights   INTEGER NOT NULL,
+  PRIMARY KEY (share_id, peer_id)
+);
+CREATE INDEX idx_share_peers_peer ON share_peers(peer_id);
+";
+
+const STEPS: [&str; CURRENT_SCHEMA as usize] = [V1, V2, V3, V4];
 
 pub fn user_version(conn: &Connection) -> rusqlite::Result<u32> {
     conn.query_row("PRAGMA user_version", [], |r| r.get(0))

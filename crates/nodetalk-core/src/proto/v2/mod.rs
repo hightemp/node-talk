@@ -4,6 +4,7 @@
 
 pub mod caps;
 mod record;
+pub mod share;
 
 pub use record::{RecordReader, RecordWriter, encode_inner};
 

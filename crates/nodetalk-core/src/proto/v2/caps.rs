@@ -12,6 +12,8 @@ pub const CAPTION: &str = "caption";
 pub const QUEUE: &str = "queue";
 pub const READ_UPTO: &str = "read_upto";
 pub const PROFILE: &str = "profile";
+/// Shared folders (PRD §5.4.1); listed once this build serves them.
+pub const SHARE: &str = "share";
 
 /// Capabilities this build implements; grows as M9 features land.
 pub const LOCAL: &[&str] = &[

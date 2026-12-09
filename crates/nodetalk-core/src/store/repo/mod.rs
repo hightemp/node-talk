@@ -6,6 +6,7 @@ pub mod events;
 pub mod messages;
 pub mod peers;
 pub mod reactions;
+pub mod shares;
 pub mod transfers;
 
 /// Treats `NULL` and `''` alike (0.1.9 wrote empty strings for "unset").
