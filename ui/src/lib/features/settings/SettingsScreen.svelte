@@ -35,6 +35,8 @@
 	import UpdateSettings from '#lib/features/updates/UpdateSettings.svelte';
 	import type { UpdatesStore } from '#lib/features/updates/store.svelte.ts';
 	import NetworkDiagnostics from '#lib/features/health/NetworkDiagnostics.svelte';
+	import SharingSettings from '#lib/features/sharing/SharingSettings.svelte';
+	import type { SharesApi } from '#lib/features/sharing/api.ts';
 
 	interface Props {
 		api: SettingsApi;
@@ -54,6 +56,8 @@
 		/** Settings → Updates (T-1210); hidden without it. */
 		updates?: UpdatesStore | null;
 		pickUpdatePackage?: FilePickers['pickUpdatePackage'];
+		/** Settings → Sharing (T-1505); hidden without it. */
+		sharesApi?: SharesApi | null;
 	}
 
 	let {
@@ -68,7 +72,8 @@
 		desktop,
 		section = null,
 		updates = null,
-		pickUpdatePackage
+		pickUpdatePackage,
+		sharesApi = null
 	}: Props = $props();
 
 	const store = untrack(() => new SettingsStore(api));
@@ -100,6 +105,7 @@
 		],
 		chat: ['send_key', 'read_receipts', 'markdown', 'queue_ttl'],
 		files: ['downloads_dir', 'auto_accept', 'parallel', 'chunk_size'],
+		sharing: ['sharing_enabled', 'shares'],
 		notifications: ['notify_enabled', 'notify_preview', 'dnd', 'notify_focused'],
 		system: ['autostart', 'start_in_tray', 'minimize_to_tray', 'close_to_tray'],
 		network: [
@@ -121,7 +127,12 @@
 			? ['device_permissions', 'foreground_service', ...ROWS_OF[id]]
 			: ROWS_OF[id];
 	const shownSections = $derived(
-		sections.filter((s) => (s.id !== 'updates' || updates) && rowsOf(s.id).some(show))
+		sections.filter(
+			(s) =>
+				(s.id !== 'updates' || updates) &&
+				(s.id !== 'sharing' || sharesApi) &&
+				rowsOf(s.id).some(show)
+		)
 	);
 
 	onMount(() => {
@@ -748,6 +759,17 @@
 										onchange={flag('tray.close_to_tray')}
 									/>
 								</div>
+							{/if}
+						{:else if s.id === 'sharing'}
+							{#if sharesApi && store.loaded}
+								<SharingSettings
+									{store}
+									api={sharesApi}
+									peers={trusted}
+									{pickFolder}
+									desktop={isDesktop}
+									{show}
+								/>
 							{/if}
 						{:else if s.id === 'network'}
 							{#if stores.health.status && !hits}

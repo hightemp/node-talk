@@ -43,6 +43,8 @@ const KEY_SCENES = [
 	'events',
 	'settings-appearance',
 	'settings-network',
+	'settings-sharing',
+	'sharing-editor',
 	'trust-prompt',
 	'onboarding',
 	'share'

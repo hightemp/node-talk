@@ -52,6 +52,7 @@ export const SETTINGS_SECTIONS = [
 	'Appearance',
 	'Chat',
 	'Files',
+	'Sharing',
 	'Notifications',
 	'System',
 	'Network',
@@ -102,6 +103,21 @@ export const SCENES: Scene[] = [
 				.click();
 		}
 	})),
+	{
+		// T-1505: one share being set up (the demo has no folder picker).
+		name: 'sharing-editor',
+		go: async (p) => {
+			await nav(p, 'Settings');
+			await p.getByRole('button', { name: 'Sharing', exact: true }).first().click();
+			await p.getByRole('button', { name: 'Share the whole computer…' }).click();
+			await p.getByRole('button', { name: 'Share everything' }).click();
+			await p
+				.getByRole('checkbox', { name: /^Access for / })
+				.first()
+				.click();
+			await expect(p.getByRole('dialog', { name: 'Shared folder' })).toBeVisible();
+		}
+	},
 	{
 		name: 'trust-prompt',
 		extra: { prompt: '' },

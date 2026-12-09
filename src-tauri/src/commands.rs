@@ -2,7 +2,9 @@
 //! No business logic lives here (docs/ARCHITECTURE.md §4).
 
 use crate::state::AppState;
-use nodetalk_core::api::{ApiError, ApiErrorKind, IdentityInfo, LegacyStatus, UnreadCount};
+use nodetalk_core::api::{
+    ApiError, ApiErrorKind, IdentityInfo, LegacyStatus, ShareConfig, UnreadCount,
+};
 use nodetalk_core::import::ImportReport;
 use nodetalk_core::model::{
     Draft, Event, EventFilter, ExportFormat, LocalFile, Message, NetworkStatus, Transfer, Trust,
@@ -64,6 +66,28 @@ pub async fn set_setting(
         crate::mobile::apply_bars(&app, &value);
     }
     Ok(())
+}
+
+// --------------------------------------------------------- shared folders
+
+/// This device's shared folders (M15, PRD §5.4.1).
+#[tauri::command]
+#[specta::specta]
+pub async fn shares(state: State<'_, AppState>) -> Result<Vec<ShareConfig>> {
+    state.node.shares().await
+}
+
+/// Creates (empty id) or changes a shared folder.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_share(state: State<'_, AppState>, share: ShareConfig) -> Result<ShareConfig> {
+    state.node.save_share(share).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn delete_share(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.node.delete_share(&id).await
 }
 
 // ------------------------------------------------------------------ peers

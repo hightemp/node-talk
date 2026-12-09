@@ -1238,11 +1238,22 @@ everything is v2 messages behind the `share` cap.
   `NodeTalk::remote_copy/_dir`; the UI offers no "open" for such a
   transfer. Tests with three nodes, including the source dropping out
   mid-copy._
-- [ ] **T-1505 Settings → Sharing** — master switch (off by default),
+- [x] **T-1505 Settings → Sharing** — master switch (off by default),
   list of shares, add (folder picker or "Whole computer" with a
   warning), peers and rights per share, "delete to trash" (on by
   default), remove; turning off or removing
   closes sessions at once (FR-SH9).
+  _Done: commands `shares/save_share/delete_share`; `features/sharing`
+  (API with an in-memory mock, `SharingSettings`, `ShareEditor`): the
+  switch (`share.enabled`), the list with path and peer count, "Share a
+  folder…" (folder picker, named after the folder), "Share the whole
+  computer…" behind a warning, per-peer access with six rights (new
+  access starts with "see files" and "download"), "delete to trash",
+  stop sharing with a confirmation; the core's refusals are shown in the
+  editor. Saving, removing or switching off cancels transfers peers may
+  no longer make (core, FR-SH9). The section is desktop only until
+  T-1507. Visual scenes `settings-sharing` and `sharing-editor`; axe
+  checks pass._
 - [ ] **T-1506 Files section: two-pane manager** — rail entry, panes
   with "This device" / a peer's share, breadcrumbs, sortable list, icons
   and thumbnails, copy/move (buttons, F5/F6, drag and drop), new folder,

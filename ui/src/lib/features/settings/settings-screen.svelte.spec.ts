@@ -54,6 +54,23 @@ describe('SettingsScreen', () => {
 		await expect.element(page.getByText('No settings match “xyzzy”')).toBeVisible();
 	});
 
+	it('has a sharing section when shares can be managed (T-1505)', async () => {
+		const { createMockSharesApi } = await import('#lib/features/sharing/api.ts');
+		await view({ sharesApi: createMockSharesApi() });
+		await expect
+			.element(page.getByRole('heading', { name: 'Sharing', level: 2 }))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole('switch', { name: 'Share folders with trusted peers' }))
+			.not.toBeChecked();
+	});
+
+	it('has no sharing section without shares', async () => {
+		await view();
+		await expect.element(page.getByRole('heading', { name: 'Chat', level: 2 })).toBeVisible();
+		expect(page.getByRole('heading', { name: 'Sharing', level: 2 }).query()).toBeNull();
+	});
+
 	it('hides desktop-only settings on mobile', async () => {
 		await view({ desktop: false });
 		await expect.element(page.getByRole('heading', { name: 'Chat', level: 2 })).toBeVisible();

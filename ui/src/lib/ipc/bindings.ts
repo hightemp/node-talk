@@ -14,6 +14,11 @@ export const commands = {
 	setDisplayName: (name: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_display_name", { name }, options)),
 	getSetting: (key: string, options?: InvokeOptions) => typedError<string | null, ApiError>(__TAURI_INVOKE("get_setting", { key }, options)),
 	setSetting: (key: string, value: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_setting", { key, value }, options)),
+	/**  This device's shared folders (M15, PRD §5.4.1). */
+	shares: (options?: InvokeOptions) => typedError<ShareConfig[], ApiError>(__TAURI_INVOKE("shares", undefined, options)),
+	/**  Creates (empty id) or changes a shared folder. */
+	saveShare: (share: ShareConfig, options?: InvokeOptions) => typedError<ShareConfig, ApiError>(__TAURI_INVOKE("save_share", { share }, options)),
+	deleteShare: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("delete_share", { id }, options)),
 	peers: (options?: InvokeOptions) => typedError<PeerView_Serialize[], ApiError>(__TAURI_INVOKE("peers", undefined, options)),
 	unreadCounts: (options?: InvokeOptions) => typedError<UnreadCount[], ApiError>(__TAURI_INVOKE("unread_counts", undefined, options)),
 	setTrust: (peerId: string, trust: Trust, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_trust", { peerId, trust }, options)),
@@ -673,8 +678,29 @@ export type Reaction = {
 	ts: number,
 };
 
+/**  One of this device's shares. */
+export type ShareConfig = {
+	/**  Empty when creating one. */
+	id: string,
+	name: string,
+	/**  `/`, or every drive on Windows; `root` is then ignored. */
+	whole_computer: boolean,
+	root: string,
+	/**  Deletes go to the system trash. */
+	trash: boolean,
+	/**  Set by the core. */
+	created_at: number,
+	peers: SharePeerConfig[],
+};
+
 /**  What a peer did in a share, for the event log and notifications. */
 export type ShareOp = "browse" | "mkdir" | "rename" | "delete" | "download" | "upload";
+
+export type SharePeerConfig = {
+	peer_id: string,
+	/**  `list`, `download`, `upload`, `overwrite`, `rename`, `delete`. */
+	rights: string[],
+};
 
 /**  Something was shared with the app; call `take_share`. */
 export type ShareReceived = null;

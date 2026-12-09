@@ -9,6 +9,7 @@ export type SectionId =
 	| 'appearance'
 	| 'chat'
 	| 'files'
+	| 'sharing'
 	| 'notifications'
 	| 'system'
 	| 'network'
@@ -31,6 +32,8 @@ export const SECTIONS: SectionDef[] = [
 	{ id: 'appearance', title: 'settings.section_appearance', icon: 'appearance' },
 	{ id: 'chat', title: 'settings.section_chat', icon: 'chats' },
 	{ id: 'files', title: 'settings.section_files', icon: 'file' },
+	// Desktop until Android shares SAF folders (T-1507).
+	{ id: 'sharing', title: 'settings.section_sharing', icon: 'folder', desktop: true },
 	{ id: 'notifications', title: 'settings.section_notifications', icon: 'notifications' },
 	{ id: 'system', title: 'settings.section_system', icon: 'settings', desktop: true },
 	{ id: 'network', title: 'settings.section_network', icon: 'network' },
@@ -75,6 +78,15 @@ export const ROWS: RowDef[] = [
 	row('files', 'auto_accept', 'settings.auto_accept', ['automatic', 'accept']),
 	row('files', 'parallel', 'settings.parallel', ['simultaneous', 'concurrent']),
 	row('files', 'chunk_size', 'settings.chunk_size', ['speed', 'block', 'chunk']),
+	row('sharing', 'sharing_enabled', 'sharing.enabled', ['share', 'sharing', 'remote', 'access']),
+	row('sharing', 'shares', 'sharing.shares', [
+		'share',
+		'sharing',
+		'folder',
+		'whole computer',
+		'drive',
+		'rights'
+	]),
 	row('notifications', 'device_permissions', 'settings.device_permissions', [
 		'permission',
 		'battery',

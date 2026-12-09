@@ -32,7 +32,8 @@ export const DEFAULTS = {
 	'trust.v1_upgrade': 'auto',
 	'compat.reject_downgrade': '1',
 	'compat.v1_enabled': '1',
-	'android.foreground_service': '1'
+	'android.foreground_service': '1',
+	'share.enabled': '0'
 } as const;
 
 export type SettingKey = keyof typeof DEFAULTS;

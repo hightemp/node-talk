@@ -15,6 +15,8 @@ describe('settings schema', () => {
 	it('hides desktop-only sections on mobile', () => {
 		expect(visibleSections(true).map((s) => s.id)).toContain('system');
 		expect(visibleSections(false).map((s) => s.id)).not.toContain('system');
+		// Sharing on Android comes with T-1507.
+		expect(visibleSections(false).map((s) => s.id)).not.toContain('sharing');
 	});
 
 	it('searches labels, section titles and keywords', () => {
@@ -29,6 +31,8 @@ describe('settings schema', () => {
 			new Set(['start_in_tray', 'minimize_to_tray', 'close_to_tray'])
 		);
 		expect(searchRows('do not disturb', all)).toEqual(new Set(['dnd']));
+		expect(searchRows('whole computer', all)).toEqual(new Set(['shares']));
+		expect(searchRows('sharing', all)).toEqual(new Set(['sharing_enabled', 'shares']));
 		expect(searchRows('tray', visibleSections(false))!.size).toBe(0);
 		expect(searchRows('xyzzy', all)!.size).toBe(0);
 		// Word starts: "port" is not "Import"; punctuation is matched as is.
