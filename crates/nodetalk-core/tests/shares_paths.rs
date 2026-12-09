@@ -237,3 +237,34 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn entries_are_the_items_themselves() {
+    let f = fixture();
+    let r = resolver(&f);
+    let root = canon(&f.root);
+    assert_eq!(r.entry("docs/a.txt").unwrap(), root.join("docs/a.txt"));
+    assert_eq!(r.entry("docs").unwrap(), root.join("docs"));
+    assert_eq!(r.entry("docs/missing"), Err(PathError::NotFound));
+    assert_eq!(r.entry(""), Err(PathError::Invalid), "the root is no entry");
+    assert_eq!(
+        r.entry("home/.local/share/nodetalk"),
+        Err(PathError::NotFound)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_entry_that_is_a_symlink_is_the_link_not_its_target() {
+    let f = fixture();
+    std::os::unix::fs::symlink(f.root.join("docs"), f.root.join("inside")).unwrap();
+    std::os::unix::fs::symlink(&f.outside, f.root.join("escape")).unwrap();
+    std::os::unix::fs::symlink(&f.data, f.root.join("to-data")).unwrap();
+    let r = resolver(&f);
+    let root = canon(&f.root);
+    // Deleting or moving "inside" touches the link, never docs/.
+    assert_eq!(r.entry("inside").unwrap(), root.join("inside"));
+    // Links out of the root (or to NodeTalk's data) are invisible.
+    assert_eq!(r.entry("escape"), Err(PathError::NotFound));
+    assert_eq!(r.entry("to-data"), Err(PathError::NotFound));
+}

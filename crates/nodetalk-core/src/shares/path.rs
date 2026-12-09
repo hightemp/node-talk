@@ -146,6 +146,30 @@ impl Resolver {
         Ok(path)
     }
 
+    /// An existing item itself, for deleting or moving it: the parent
+    /// folder is resolved, the last name is not followed, so a symlink is
+    /// the link and never what it points to. The root is no entry.
+    pub fn entry(&self, rel: &str) -> Result<PathBuf, PathError> {
+        let parts = split(rel)?;
+        let min = match self.root {
+            ShareRoot::Dir(_) => 1,
+            ShareRoot::Drives => 2,
+        };
+        if parts.len() < min {
+            return Err(PathError::Invalid);
+        }
+        let (name, parent) = parts.split_last().ok_or(PathError::Invalid)?;
+        let Located::Path(parent) = self.existing(&parent.join("/"))? else {
+            return Err(PathError::Invalid);
+        };
+        let path = parent.join(name);
+        if self.visible(&path) {
+            Ok(path)
+        } else {
+            Err(PathError::NotFound)
+        }
+    }
+
     /// Whether a listed entry (a canonical folder joined with a name) may
     /// be shown: symlinks only when they lead inside the root, never
     /// NodeTalk's data.

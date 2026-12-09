@@ -166,7 +166,11 @@ export type ApiError = {
 	message: string,
 };
 
-export type ApiErrorKind = "not_trusted" | "not_found" | "invalid_input" | "invalid_state" | "io" | "storage" | "network" | "stopped";
+export type ApiErrorKind = "not_trusted" | "not_found" | 
+/**  A peer's share refused for a missing right. */
+"denied" | 
+/**  The target already exists (a peer's share). */
+"exists" | "invalid_input" | "invalid_state" | "io" | "storage" | "network" | "stopped";
 
 /**  Basic information about the running application. */
 export type AppInfo = {
@@ -213,6 +217,11 @@ export type CoreEvent_Deserialize =
  *  `address` is its `ip:port`. Repeats only after it went quiet.
  */
 { kind: "identity_conflict"; address: string } | 
+/**
+ *  A peer changed something in one of our shares (FR-SH8): notify.
+ *  `share` is the share's name; `to` the new path of a rename.
+ */
+{ kind: "share_activity"; peer_id: string; op: ShareOp; share: string; path: string; to?: string | null } | 
 /**  A newer version is available (T-1203; checks are scheduled). */
 { kind: "update_available"; offer: UpdateOffer_Deserialize };
 
@@ -243,6 +252,11 @@ export type CoreEvent_Serialize =
  *  `address` is its `ip:port`. Repeats only after it went quiet.
  */
 { kind: "identity_conflict"; address: string } | 
+/**
+ *  A peer changed something in one of our shares (FR-SH8): notify.
+ *  `share` is the share's name; `to` the new path of a rename.
+ */
+{ kind: "share_activity"; peer_id: string; op: ShareOp; share: string; path: string; to: string | null } | 
 /**  A newer version is available (T-1203; checks are scheduled). */
 { kind: "update_available"; offer: UpdateOffer_Serialize };
 
@@ -658,6 +672,9 @@ export type Reaction = {
 	emoji: string,
 	ts: number,
 };
+
+/**  What a peer did in a share, for the event log and notifications. */
+export type ShareOp = "browse" | "mkdir" | "rename" | "delete";
 
 /**  Something was shared with the app; call `take_share`. */
 export type ShareReceived = null;

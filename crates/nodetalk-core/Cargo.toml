@@ -40,6 +40,11 @@ semver.workspace = true
 minisign-verify.workspace = true
 zip.workspace = true
 
+# The system trash for deletes in shared folders (PRD FR-SH2); Android
+# has none and deletes for good.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+trash = "5.4.0"
+
 [lints]
 workspace = true
 

@@ -1189,11 +1189,24 @@ everything is v2 messages behind the `share` cap.
   on Windows and macOS); schema v4 (`shares`, `share_peers`) and
   `share.enabled`. The `share` cap is announced only once T-1502 serves
   requests._
-- [ ] **T-1502 Remote operations** — list (paged for big folders), stat,
+- [x] **T-1502 Remote operations** — list (paged for big folders), stat,
   mkdir, rename/move, delete (recursive; to the system trash unless the
   share turns that off; permanent on Android), each checked
   against the share's rights; every operation to the Event log and
   write operations to a notification (FR-SH8).
+  _Done: `shares::ops` (one place for the rules: off the list =
+  `not_found` without a trace, missing right = `denied` and logged;
+  deletes and renames act on the entry itself, so a symlink is only the
+  link), `shares::service` (serves on encrypted sessions only, re-reads
+  the shares and `share.enabled` per request, logs before answering,
+  `CoreEvent::ShareActivity` for writes; client requests with a 30 s
+  timeout), `share_*` routed to it by `route_inbound`; facade
+  `NodeTalk::{shares, save_share, delete_share, remote_*}` with
+  `ApiErrorKind::{Denied, Exists}`; the trash through the `trash` crate
+  (injected, so tests never touch the real one); event kinds
+  `share_browse/mkdir/rename/delete/denied` with labels; write
+  notifications in the shell. The `share` cap is announced now; downloads
+  and uploads answer `invalid` until T-1503._
 - [ ] **T-1503 Download and upload** — `share_get` / `share_put` on the
   file chunk loop with resume and SHA-256; folders recursively; jobs in
   Transfers with pause, resume, cancel; name conflicts "replace / keep

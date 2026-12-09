@@ -286,8 +286,10 @@ see it.
   know each other. Nothing is kept on this device afterwards.
 - FR-SH7: **Name conflicts** on upload or copy: ask "replace / keep both
   / skip" with "apply to all"; "keep both" names the file `name (1).ext`.
-- FR-SH8: **Audit**: every remote list, download, upload, rename and
-  delete in my shares goes to the Event log (peer, share, path). Uploads,
+- FR-SH8: **Audit**: every folder a peer opens, and every download,
+  upload, new folder, rename, delete and refused request in my shares
+  goes to the Event log (peer, share, path; further pages of a listing
+  are not logged again). Uploads,
   renames and deletes also show a notification.
 - FR-SH9: Turning sharing off, removing a share or a peer from its list
   closes open browsing at once and fails running transfers from it.

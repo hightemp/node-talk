@@ -1169,29 +1169,57 @@ impl Actor {
     }
 }
 
-/// Splits peer traffic between the chat and transfer services: `file_*`
-/// messages and binary frames go to transfers, other messages to chat,
-/// session up/down to both.
-pub fn route_inbound(
-    mut rx: mpsc::Receiver<Inbound>,
-) -> (mpsc::Receiver<Inbound>, mpsc::Receiver<Inbound>) {
-    let (chat_tx, chat_rx) = mpsc::channel(256);
-    let (xfer_tx, xfer_rx) = mpsc::channel(256);
+/// Splits peer traffic between the services: `file_*` messages and
+/// binary frames go to transfers, `share_*` to shares, other messages to
+/// chat; session up/down to all three.
+pub fn route_inbound(mut rx: mpsc::Receiver<Inbound>) -> Routed {
+    let (chat_tx, chat) = mpsc::channel(256);
+    let (xfer_tx, transfers) = mpsc::channel(256);
+    let (share_tx, shares) = mpsc::channel(256);
     tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
-            let to_transfers = match &msg.event {
+            let target = match &msg.event {
                 InboundEvent::SessionUp | InboundEvent::SessionDown => {
                     let _ = chat_tx.send(msg.clone()).await;
-                    true
+                    let _ = share_tx.send(msg.clone()).await;
+                    &xfer_tx
                 }
-                InboundEvent::Binary(_) => true,
-                InboundEvent::Message(m) => is_file_message(m),
+                InboundEvent::Binary(_) => &xfer_tx,
+                InboundEvent::Message(m) if is_file_message(m) => &xfer_tx,
+                InboundEvent::Message(m) if is_share_message(m) => &share_tx,
+                InboundEvent::Message(_) => &chat_tx,
             };
-            let target = if to_transfers { &xfer_tx } else { &chat_tx };
             let _ = target.send(msg).await;
         }
     });
-    (chat_rx, xfer_rx)
+    Routed {
+        chat,
+        transfers,
+        shares,
+    }
+}
+
+/// Inbound traffic per service (see [`route_inbound`]).
+#[derive(Debug)]
+pub struct Routed {
+    pub chat: mpsc::Receiver<Inbound>,
+    pub transfers: mpsc::Receiver<Inbound>,
+    pub shares: mpsc::Receiver<Inbound>,
+}
+
+fn is_share_message(m: &Message) -> bool {
+    matches!(
+        m,
+        Message::ShareList { .. }
+            | Message::ShareLs { .. }
+            | Message::ShareStat { .. }
+            | Message::ShareMkdir { .. }
+            | Message::ShareRename { .. }
+            | Message::ShareDelete { .. }
+            | Message::ShareGet { .. }
+            | Message::SharePut { .. }
+            | Message::ShareResult(_)
+    )
 }
 
 fn is_file_message(m: &Message) -> bool {

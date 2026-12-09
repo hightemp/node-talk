@@ -1,0 +1,225 @@
+//! T-1502: the facade for shared folders — this device's shares
+//! (validated, PRD FR-SH1/FR-SH2) and requests to a peer's shares.
+mod support;
+
+use nodetalk_core::api::{ApiErrorKind, NodeTalk, NodeTalkConfig, ShareConfig, SharePeerConfig};
+use nodetalk_core::model::Trust;
+use nodetalk_core::{CoreEvent, CorePaths};
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::Path;
+use std::time::Duration;
+use tokio::sync::broadcast;
+
+fn config(root: &Path) -> NodeTalkConfig {
+    NodeTalkConfig {
+        listen: Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))),
+        lan_discovery: false,
+        ..NodeTalkConfig::new(CorePaths::new(root.join("data"), root.join("downloads")))
+    }
+}
+
+async fn wait_trust_request(rx: &mut broadcast::Receiver<CoreEvent>, from: &str) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Ok(CoreEvent::TrustRequested { peer, .. }) = rx.recv().await
+                && peer.peer.id == from
+            {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("trust request within 5 s");
+}
+
+/// Two nodes that trust each other over an encrypted session.
+async fn pair(ra: &Path, rb: &Path) -> (NodeTalk, NodeTalk, String, String) {
+    let a = NodeTalk::start(config(ra)).await.unwrap();
+    let b = NodeTalk::start(config(rb)).await.unwrap();
+    let mut eb = b.subscribe();
+    a.connect_manual(SocketAddr::from((Ipv4Addr::LOCALHOST, b.tcp_port())))
+        .await
+        .unwrap();
+    let (a_id, b_id) = (a.identity().peer_id.clone(), b.identity().peer_id.clone());
+    wait_trust_request(&mut eb, &a_id).await;
+    a.set_trust(&b_id, Trust::Trusted).await.unwrap();
+    b.set_trust(&a_id, Trust::Trusted).await.unwrap();
+    // Until b's session to a is up and encrypted, requests are refused.
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !b
+            .peers()
+            .await
+            .unwrap()
+            .iter()
+            .any(|p| p.peer.id == a_id && p.encrypted && p.shared_caps.iter().any(|c| c == "share"))
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("encrypted session with the share cap");
+    (a, b, a_id, b_id)
+}
+
+fn folder(name: &str, root: &Path, peers: Vec<SharePeerConfig>) -> ShareConfig {
+    ShareConfig {
+        id: String::new(),
+        name: name.into(),
+        whole_computer: false,
+        root: root.to_string_lossy().into_owned(),
+        trash: true,
+        created_at: 0,
+        peers,
+    }
+}
+
+fn rights(peer: &str, names: &[&str]) -> SharePeerConfig {
+    SharePeerConfig {
+        peer_id: peer.into(),
+        rights: names.iter().map(|n| (*n).to_owned()).collect(),
+    }
+}
+
+#[tokio::test]
+async fn shares_are_validated_saved_and_removed() {
+    let (ra, rb) = (
+        support::TempDir::new("nt-shares-api-a"),
+        support::TempDir::new("nt-shares-api-b"),
+    );
+    let (a, b, _a_id, b_id) = pair(ra.path(), rb.path()).await;
+    let docs = ra.path().join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+
+    assert!(a.shares().await.unwrap().is_empty());
+    let saved = a
+        .save_share(folder(
+            "Docs",
+            &docs,
+            vec![rights(&b_id, &["list", "download"])],
+        ))
+        .await
+        .unwrap();
+    assert!(!saved.id.is_empty());
+    assert!(saved.created_at > 0);
+    assert_eq!(saved.peers, vec![rights(&b_id, &["list", "download"])]);
+    assert_eq!(a.shares().await.unwrap(), vec![saved.clone()]);
+
+    // Saving with the id edits it, keeping the creation time.
+    let mut edited = saved.clone();
+    edited.name = "Documents".into();
+    edited.created_at = 5;
+    let edited = a.save_share(edited).await.unwrap();
+    assert_eq!(edited.created_at, saved.created_at);
+    assert_eq!(a.shares().await.unwrap()[0].name, "Documents");
+
+    for bad in [
+        folder("  ", &docs, vec![]),
+        folder("Gone", &ra.path().join("missing"), vec![]),
+        folder("File", &ra.path().join("data/nodetalk.sqlite"), vec![]),
+        folder("Data", &ra.path().join("data"), vec![]),
+        folder("Stranger", &docs, vec![rights("nobody", &["list"])]),
+        folder("Odd", &docs, vec![rights(&b_id, &["list", "fly"])]),
+    ] {
+        let name = bad.name.clone();
+        let err = a.save_share(bad).await.unwrap_err();
+        assert_eq!(err.kind, ApiErrorKind::InvalidInput, "{name}");
+    }
+
+    // Whole computer needs no folder.
+    let whole = a
+        .save_share(ShareConfig {
+            whole_computer: true,
+            root: String::new(),
+            ..folder("Everything", &docs, vec![])
+        })
+        .await
+        .unwrap();
+    assert!(whole.whole_computer);
+    assert_eq!(a.shares().await.unwrap().len(), 2);
+
+    a.delete_share(&whole.id).await.unwrap();
+    assert_eq!(
+        a.delete_share(&whole.id).await.unwrap_err().kind,
+        ApiErrorKind::NotFound
+    );
+
+    // The master switch is a regular setting, off by default.
+    assert_eq!(a.setting("share.enabled").await.unwrap(), None);
+    a.set_setting("share.enabled", "1").await.unwrap();
+    assert!(a.set_setting("share.enabled", "maybe").await.is_err());
+    a.shutdown().await;
+    b.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_peer_s_share_is_browsed_and_changed_through_the_facade() {
+    let (ra, rb) = (
+        support::TempDir::new("nt-shares-api-a"),
+        support::TempDir::new("nt-shares-api-b"),
+    );
+    let (a, b, a_id, b_id) = pair(ra.path(), rb.path()).await;
+    let docs = ra.path().join("docs");
+    std::fs::create_dir_all(docs.join("sub")).unwrap();
+    std::fs::write(docs.join("note.txt"), "hi").unwrap();
+    let share = a
+        .save_share(folder(
+            "Docs",
+            &docs,
+            vec![rights(&b_id, &["list", "upload", "rename"])],
+        ))
+        .await
+        .unwrap();
+    a.set_setting("share.enabled", "1").await.unwrap();
+
+    let remote = b.remote_shares(&a_id).await.unwrap();
+    assert_eq!(remote.len(), 1);
+    assert_eq!(remote[0].name, "Docs");
+    assert_eq!(remote[0].rights, vec!["list", "upload", "rename"]);
+
+    let listing = b.remote_ls(&a_id, &share.id, "", 0).await.unwrap();
+    assert!(!listing.more);
+    let got: Vec<_> = listing
+        .entries
+        .iter()
+        .map(|e| (e.name.as_str(), e.kind.as_str(), e.size))
+        .collect();
+    assert_eq!(got, vec![("note.txt", "file", 2), ("sub", "dir", 0)]);
+    assert_eq!(
+        b.remote_stat(&a_id, &share.id, "note.txt")
+            .await
+            .unwrap()
+            .size,
+        2
+    );
+
+    b.remote_mkdir(&a_id, &share.id, "new").await.unwrap();
+    assert!(docs.join("new").is_dir());
+    assert_eq!(
+        b.remote_mkdir(&a_id, &share.id, "new")
+            .await
+            .unwrap_err()
+            .kind,
+        ApiErrorKind::Exists
+    );
+    b.remote_rename(&a_id, &share.id, "note.txt", "sub/note.txt", false)
+        .await
+        .unwrap();
+    assert!(docs.join("sub/note.txt").exists());
+    assert_eq!(
+        b.remote_delete(&a_id, &share.id, "sub")
+            .await
+            .unwrap_err()
+            .kind,
+        ApiErrorKind::Denied
+    );
+    assert_eq!(
+        b.remote_ls(&a_id, "nope", "", 0).await.unwrap_err().kind,
+        ApiErrorKind::NotFound
+    );
+    assert_eq!(
+        b.remote_shares("nobody").await.unwrap_err().kind,
+        ApiErrorKind::InvalidState
+    );
+    a.shutdown().await;
+    b.shutdown().await;
+}

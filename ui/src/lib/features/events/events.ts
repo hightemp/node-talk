@@ -20,7 +20,12 @@ const KIND_LABELS = {
 	file_completed: 'events.kind_file_completed',
 	queue_flushed: 'events.kind_queue_flushed',
 	import_done: 'events.kind_import_done',
-	identity_conflict: 'events.kind_identity_conflict'
+	identity_conflict: 'events.kind_identity_conflict',
+	share_browse: 'events.kind_share_browse',
+	share_mkdir: 'events.kind_share_mkdir',
+	share_rename: 'events.kind_share_rename',
+	share_delete: 'events.kind_share_delete',
+	share_denied: 'events.kind_share_denied'
 } as const satisfies Record<string, MessageKey>;
 
 export type EventKind = keyof typeof KIND_LABELS;

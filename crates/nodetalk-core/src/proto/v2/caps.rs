@@ -12,12 +12,12 @@ pub const CAPTION: &str = "caption";
 pub const QUEUE: &str = "queue";
 pub const READ_UPTO: &str = "read_upto";
 pub const PROFILE: &str = "profile";
-/// Shared folders (PRD §5.4.1); listed once this build serves them.
+/// Shared folders (PRD §5.4.1).
 pub const SHARE: &str = "share";
 
 /// Capabilities this build implements; grows as M9 features land.
 pub const LOCAL: &[&str] = &[
-    NOISE, REPLY, EDIT, DELETE, REACT, MD, THUMB, READ_UPTO, PROFILE,
+    NOISE, REPLY, EDIT, DELETE, REACT, MD, THUMB, READ_UPTO, PROFILE, SHARE,
 ];
 
 /// What both sides can use: the local caps that the peer also lists.

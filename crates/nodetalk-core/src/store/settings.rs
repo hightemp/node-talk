@@ -167,7 +167,7 @@ pub fn validate(key: &str, value: &str) -> Result<(), String> {
             Err(format!("expected one of: {}", allowed.join(", ")))
         }
     }
-    const BOOLS: [&str; 11] = [
+    const BOOLS: [&str; 12] = [
         CHAT_MARKDOWN.name,
         START_IN_TRAY.name,
         MINIMIZE_TO_TRAY.name,
@@ -179,6 +179,7 @@ pub fn validate(key: &str, value: &str) -> Result<(), String> {
         FILES_AUTO_ACCEPT.name,
         CHAT_READ_RECEIPTS.name,
         COMPAT_V1_ENABLED.name,
+        SHARING_ENABLED.name,
     ];
     match key {
         k if k == DISCOVERY_PORT.name || k == MULTICAST_PORT.name => range(value, 1u16, u16::MAX),

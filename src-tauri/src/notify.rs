@@ -8,6 +8,7 @@ use crate::i18n::tr;
 use nodetalk_core::CoreEvent;
 use nodetalk_core::model::{Direction, MessageKind, MessageStatus, TransferState};
 use nodetalk_core::peers::TrustReason;
+use nodetalk_core::shares::ops::ShareOp;
 use tauri_plugin_nodetalk_android::{AndroidNotice, NoticeAction};
 
 /// Notification preferences and window state at the time of the event.
@@ -205,6 +206,31 @@ pub fn notice_for(
                 msg_id: None,
             }
         }
+        // FR-SH8: a peer changed files in one of our shares.
+        CoreEvent::ShareActivity {
+            peer_id,
+            op,
+            share,
+            path,
+            to,
+        } if op.writes() => {
+            let mut params = vec![("share", share.clone()), ("path", path.clone())];
+            let key = match op {
+                ShareOp::Mkdir => "notify.share_mkdir",
+                ShareOp::Rename => {
+                    params.push(("to", to.clone().unwrap_or_default()));
+                    "notify.share_rename"
+                }
+                _ => "notify.share_delete",
+            };
+            Notice {
+                kind: NoticeKind::File,
+                title: peer_name(peer_id),
+                body: tr(locale, key, &params),
+                peer_id: Some(peer_id.clone()),
+                msg_id: None,
+            }
+        }
         CoreEvent::TrustRequested { peer, reason } => Notice {
             kind: NoticeKind::Peer,
             msg_id: None,
@@ -265,6 +291,7 @@ pub fn spawn(app: tauri::AppHandle<crate::AppRuntime>, state: &crate::state::App
                 CoreEvent::MessageUpserted { .. }
                     | CoreEvent::TransferUpdated { .. }
                     | CoreEvent::TrustRequested { .. }
+                    | CoreEvent::ShareActivity { .. }
             ) {
                 continue;
             }
@@ -633,5 +660,32 @@ mod tests {
             (n.title.as_str(), n.body.as_str()),
             ("Peer identity changed", "Bob wants to connect")
         );
+    }
+
+    #[test]
+    fn writes_in_our_shares_notify_with_peer_and_path() {
+        let act = |op, peer: &str, to: Option<&str>| CoreEvent::ShareActivity {
+            peer_id: peer.into(),
+            op,
+            share: "Docs".into(),
+            path: "a/b.txt".into(),
+            to: to.map(str::to_owned),
+        };
+        let n = notice(&act(ShareOp::Delete, "p", None), &on()).unwrap();
+        assert_eq!(n.kind, NoticeKind::File);
+        assert_eq!(
+            (n.title.as_str(), n.body.as_str()),
+            ("Alice", "Deleted a/b.txt in Docs")
+        );
+        assert_eq!(n.peer_id.as_deref(), Some("p"));
+        let n = notice(&act(ShareOp::Rename, "p", Some("c.txt")), &on()).unwrap();
+        assert_eq!(n.body, "Renamed a/b.txt to c.txt in Docs");
+        let n = notice(&act(ShareOp::Mkdir, "p", None), &on()).unwrap();
+        assert_eq!(n.body, "Created folder a/b.txt in Docs");
+        assert!(
+            notice(&act(ShareOp::Browse, "p", None), &on()).is_none(),
+            "browsing is only logged"
+        );
+        assert!(notice(&act(ShareOp::Delete, "muted", None), &on()).is_none());
     }
 }

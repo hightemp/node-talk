@@ -1,7 +1,9 @@
 //! Shared folders (PRD §5.4.1, M15): this device's shares, who may open
 //! them, and how a requested path maps onto the file system.
 
+pub mod ops;
 pub mod path;
+pub mod service;
 
 use crate::proto::v2::share::Rights;
 use path::ShareRoot;

@@ -49,6 +49,15 @@ pub enum CoreEvent {
     /// Another NodeTalk on the network uses our identity (T-1005);
     /// `address` is its `ip:port`. Repeats only after it went quiet.
     IdentityConflict { address: String },
+    /// A peer changed something in one of our shares (FR-SH8): notify.
+    /// `share` is the share's name; `to` the new path of a rename.
+    ShareActivity {
+        peer_id: String,
+        op: crate::shares::ops::ShareOp,
+        share: String,
+        path: String,
+        to: Option<String>,
+    },
     /// A newer version is available (T-1203; checks are scheduled).
     UpdateAvailable { offer: crate::update::UpdateOffer },
 }

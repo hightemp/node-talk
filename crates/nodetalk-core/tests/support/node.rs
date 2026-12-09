@@ -10,6 +10,7 @@ use nodetalk_core::net::SessionConfig;
 use nodetalk_core::peers::{PeerManager, PeerManagerConfig, PeerView, route_inbound};
 use nodetalk_core::proto::v1::{Announce, Hello};
 use nodetalk_core::proto::v2::StaticKeys;
+use nodetalk_core::shares::service::ShareService;
 use nodetalk_core::store::settings;
 use nodetalk_core::store::{Store, repo};
 use nodetalk_core::transfers::TransferService;
@@ -31,6 +32,7 @@ pub struct TestNode {
     pub peers: PeerManager,
     pub chat: ChatService,
     pub transfers: TransferService,
+    pub shares: ShareService,
     pub downloads: PathBuf,
     pub port: u16,
     pub discovery: mpsc::Sender<DiscoveryEvent>,
@@ -150,13 +152,23 @@ async fn start_with(
     )
     .await
     .unwrap();
-    let (chat_rx, xfer_rx) = route_inbound(inbound_rx);
+    let routed = route_inbound(inbound_rx);
+    let shares = ShareService::start(
+        core.clone(),
+        store.clone(),
+        peers.registry(),
+        clock.clone(),
+        vec![root.join("d")],
+        // Tests never touch the user's real trash.
+        Arc::new(|p: &Path| std::fs::remove_dir_all(p).or_else(|_| std::fs::remove_file(p))),
+        routed.shares,
+    );
     let chat = ChatService::start(
         core.clone(),
         store.clone(),
         peers.clone(),
         clock.clone(),
-        chat_rx,
+        routed.chat,
     )
     .await
     .unwrap();
@@ -166,7 +178,7 @@ async fn start_with(
         peers.clone(),
         clock.clone(),
         downloads.clone(),
-        xfer_rx,
+        routed.transfers,
     )
     .await
     .unwrap();
@@ -178,6 +190,7 @@ async fn start_with(
         peers,
         chat,
         transfers,
+        shares,
         downloads,
         port,
         discovery,

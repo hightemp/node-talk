@@ -45,6 +45,12 @@ kinds! {
     QueueFlushed = "queue_flushed",
     ImportDone = "import_done",
     IdentityConflict = "identity_conflict",
+    // Shared folders (PRD FR-SH8): what peers did in our shares.
+    ShareBrowse = "share_browse",
+    ShareMkdir = "share_mkdir",
+    ShareRename = "share_rename",
+    ShareDelete = "share_delete",
+    ShareDenied = "share_denied",
 }
 
 /// Clonable logger shared by the services.

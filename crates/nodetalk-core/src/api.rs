@@ -2,6 +2,9 @@
 //! directory and exposes async commands plus the event stream. The Tauri
 //! shell and `nodetalk-cli` use only this module.
 
+mod shares;
+pub use shares::{RemoteEntry, RemoteListing, RemoteShare, ShareConfig, SharePeerConfig};
+
 use crate::chat::{ChatError, ChatService};
 use crate::clock::{SharedClock, SystemClock};
 use crate::discovery::{Discovery, DiscoveryConfig};
@@ -16,6 +19,7 @@ use crate::net::SessionConfig;
 use crate::peers::{PeerError, PeerManager, PeerManagerConfig, PeerView, route_inbound};
 use crate::proto::v1::{Announce, Hello, PROTO_VERSION};
 use crate::proto::v2::StaticKeys;
+use crate::shares::service::{ShareService, system_trash};
 use crate::store::{Store, StoreError, repo, settings};
 use crate::transfers::{TransferError, TransferService};
 use crate::{Core, CoreConfig, CoreError, CoreEvent, CorePaths, VERSION};
@@ -141,6 +145,10 @@ pub struct ApiError {
 pub enum ApiErrorKind {
     NotTrusted,
     NotFound,
+    /// A peer's share refused for a missing right.
+    Denied,
+    /// The target already exists (a peer's share).
+    Exists,
     InvalidInput,
     InvalidState,
     Io,
@@ -281,6 +289,7 @@ pub struct NodeTalk {
     peers: PeerManager,
     chat: ChatService,
     transfers: TransferService,
+    shares: ShareService,
     discovery: Option<Discovery>,
     discovery_status: DiscoveryStatus,
     default_downloads: PathBuf,
@@ -466,13 +475,22 @@ impl NodeTalk {
             (None, DiscoveryStatus::Disabled)
         };
 
-        let (chat_rx, xfer_rx) = route_inbound(inbound_rx);
+        let routed = route_inbound(inbound_rx);
+        let shares = ShareService::start(
+            core.clone(),
+            store.clone(),
+            peers.registry(),
+            clock.clone(),
+            vec![paths.data_dir().to_path_buf()],
+            system_trash(),
+            routed.shares,
+        );
         let chat = ChatService::start(
             core.clone(),
             store.clone(),
             peers.clone(),
             clock.clone(),
-            chat_rx,
+            routed.chat,
         )
         .await?;
         let transfers = TransferService::start(
@@ -481,7 +499,7 @@ impl NodeTalk {
             peers.clone(),
             clock.clone(),
             downloads,
-            xfer_rx,
+            routed.transfers,
         )
         .await?;
         let identity = IdentityInfo {
@@ -498,6 +516,7 @@ impl NodeTalk {
             peers,
             chat,
             transfers,
+            shares,
             discovery,
             discovery_status,
             default_downloads: paths.downloads_dir().to_path_buf(),
