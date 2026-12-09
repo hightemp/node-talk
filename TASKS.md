@@ -1271,12 +1271,28 @@ everything is v2 messages behind the `share` cap.
   Delete, arrows, Space, Enter, Backspace; drag rows to the other pane.
   Core: `local_roots/ls/mkdir/rename/delete` (trash injectable through
   `NodeTalkConfig::trash`) and Tauri commands for all share operations.
-  Not done: image thumbnails in listings (there is no protocol for
-  them yet) and copying between two folders of this device (the
-  system file manager does that). Phones stack the panes until T-1507._
+  Not done: image thumbnails in listings (T-1509) and copying between
+  two folders of this device (T-1510). Phones stack the panes until T-1507._
 - [ ] **T-1507 Android** — browse, download and upload to peers' shares;
   share folders picked with SAF (persisted URI permission); no "whole
   device"; one-pane layout on phones with a pane switch.
+- [ ] **T-1509 Image thumbnails in the Files section** — FR-SH4 asks
+  for thumbnails of images in listings. Protocol: `share_thumb { req_id,
+  share, path }` answered by `share_result` with `thumb` (base64 JPEG,
+  ≤ 320 px, ≤ 32 KiB, made by the owner with `thumbs::make` and cached
+  by path and mtime) behind a new cap `share_thumb`, so 1.2 peers
+  without it just show icons; golden fixtures and docs/PROTOCOL.md.
+  Local files get thumbnails the same way without the network. UI:
+  asked only for visible rows (lazy, a few at a time), cached per
+  location, a grid/list view switch in each pane.
+- [ ] **T-1510 Copy and move between two folders of this device** —
+  in the Files section, F5/F6 between two panes on this device copy or
+  move files and folders (recursively) instead of being disabled: core
+  `local_copy(from, to_dir, conflict)` running in the background with
+  progress in Transfers (one entry per job), the same conflict question
+  (replace / keep both / skip, for all), cancel; a move within one drive
+  stays a rename. Tests for conflicts, folders and cancel.
+
 - [ ] **T-1508 Docs and QA** — user docs, `docs/PROTOCOL.md`, security
   notes (what a share exposes); QA on Linux, Windows, macOS and Android,
   including "whole computer" and share to share.
