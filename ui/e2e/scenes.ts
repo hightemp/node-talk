@@ -90,15 +90,18 @@ export const SCENES: Scene[] = [
 			await expect(p.getByRole('dialog')).toBeVisible();
 		}
 	},
+	{ name: 'files', go: (p) => nav(p, 'Files') },
 	{ name: 'transfers', go: (p) => nav(p, 'Transfers') },
 	{ name: 'events', go: (p) => nav(p, 'Event log') },
 	...SETTINGS_SECTIONS.map((section) => ({
 		name: `settings-${section.toLowerCase()}`,
 		go: async (p: Page) => {
 			await nav(p, 'Settings');
-			await p
+			// Within the settings sections ("Files" is also in the rail).
+			const sections = p.getByRole('navigation', { name: 'Sections' });
+			await sections
 				.getByRole('tab', { name: section, exact: true })
-				.or(p.getByRole('button', { name: section, exact: true }))
+				.or(sections.getByRole('button', { name: section, exact: true }))
 				.first()
 				.click();
 		}

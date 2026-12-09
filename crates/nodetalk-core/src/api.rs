@@ -2,7 +2,9 @@
 //! directory and exposes async commands plus the event stream. The Tauri
 //! shell and `nodetalk-cli` use only this module.
 
+mod files;
 mod shares;
+pub use files::LocalRoot;
 pub use shares::{RemoteEntry, RemoteListing, RemoteShare, ShareConfig, SharePeerConfig};
 
 use crate::chat::{ChatError, ChatService};
@@ -19,7 +21,7 @@ use crate::net::SessionConfig;
 use crate::peers::{PeerError, PeerManager, PeerManagerConfig, PeerView, route_inbound};
 use crate::proto::v1::{Announce, Hello, PROTO_VERSION};
 use crate::proto::v2::StaticKeys;
-use crate::shares::service::{Serving, ShareService, system_trash};
+use crate::shares::service::{Serving, ShareService, TrashFn, system_trash};
 use crate::store::{Store, StoreError, repo, settings};
 use crate::transfers::{TransferError, TransferService};
 use crate::{Core, CoreConfig, CoreError, CoreEvent, CorePaths, VERSION};
@@ -49,6 +51,19 @@ pub struct NodeTalkConfig {
     /// no key, capabilities or platform in hello and announce (T-1306).
     /// For interop tests and `nodetalk-cli --proto 1`, never the app.
     pub proto_v1_only: bool,
+    /// Moves deleted files to the trash (shared folders, Files section);
+    /// `None` = the system trash. Tests inject their own.
+    pub trash: Option<TrashHook>,
+}
+
+/// A trash function for [`NodeTalkConfig::trash`].
+#[derive(Clone)]
+pub struct TrashHook(pub TrashFn);
+
+impl std::fmt::Debug for TrashHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TrashHook")
+    }
 }
 
 /// What the update service needs from the app build.
@@ -99,6 +114,7 @@ impl NodeTalkConfig {
             legacy_db: Vec::new(),
             updates: None,
             proto_v1_only: false,
+            trash: None,
         }
     }
 }
@@ -290,6 +306,7 @@ pub struct NodeTalk {
     chat: ChatService,
     transfers: TransferService,
     shares: ShareService,
+    trash: TrashFn,
     discovery: Option<Discovery>,
     discovery_status: DiscoveryStatus,
     default_downloads: PathBuf,
@@ -475,6 +492,7 @@ impl NodeTalk {
             (None, DiscoveryStatus::Disabled)
         };
 
+        let trash = config.trash.clone().map_or_else(system_trash, |h| h.0);
         let routed = route_inbound(inbound_rx);
         let chat = ChatService::start(
             core.clone(),
@@ -500,7 +518,7 @@ impl NodeTalk {
             clock.clone(),
             Serving {
                 protected: vec![paths.data_dir().to_path_buf()],
-                trash: system_trash(),
+                trash: trash.clone(),
             },
             transfers.clone(),
             routed.shares,
@@ -520,6 +538,7 @@ impl NodeTalk {
             chat,
             transfers,
             shares,
+            trash,
             discovery,
             discovery_status,
             default_downloads: paths.downloads_dir().to_path_buf(),

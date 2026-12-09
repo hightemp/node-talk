@@ -1254,11 +1254,26 @@ everything is v2 messages behind the `share` cap.
   no longer make (core, FR-SH9). The section is desktop only until
   T-1507. Visual scenes `settings-sharing` and `sharing-editor`; axe
   checks pass._
-- [ ] **T-1506 Files section: two-pane manager** — rail entry, panes
+- [x] **T-1506 Files section: two-pane manager** — rail entry, panes
   with "This device" / a peer's share, breadcrumbs, sortable list, icons
   and thumbnails, copy/move (buttons, F5/F6, drag and drop), new folder,
   rename, delete per rights; keyboard and screen-reader access; strings
   in every catalog.
+  _Done: "Files" in the rail (always there: browsing others needs no
+  sharing of one's own) and in the palette (Mod+4). Each pane: location
+  picker (Home, file system or drives, online peers that share), path
+  breadcrumbs, sortable list (folders first). Copy/move to the other
+  pane: upload, download, relay between two peers, or a rename within
+  one place; a move deletes the source only when every transfer arrived
+  (else it is kept and the user told). Name clashes are found in the
+  target listing and ask replace / keep both / skip with "do this for
+  all". New folder, rename, delete (confirmed) by rights; F5/F6/F7/F2/
+  Delete, arrows, Space, Enter, Backspace; drag rows to the other pane.
+  Core: `local_roots/ls/mkdir/rename/delete` (trash injectable through
+  `NodeTalkConfig::trash`) and Tauri commands for all share operations.
+  Not done: image thumbnails in listings (there is no protocol for
+  them yet) and copying between two folders of this device (the
+  system file manager does that). Phones stack the panes until T-1507._
 - [ ] **T-1507 Android** — browse, download and upload to peers' shares;
   share folders picked with SAF (persisted URI permission); no "whole
   device"; one-pane layout on phones with a pane switch.

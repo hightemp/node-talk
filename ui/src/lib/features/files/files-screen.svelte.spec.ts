@@ -1,0 +1,207 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { page, userEvent } from 'vitest/browser';
+import { makePeer } from '#lib/ipc/mock.ts';
+import { createMockFilesApi, type MockFilesApi } from './api.ts';
+import FilesScreen from './FilesScreen.svelte';
+
+const pat = makePeer({
+	id: 'p',
+	nickname: 'pat',
+	trust: 'trusted',
+	online: true,
+	connected: true,
+	encrypted: true,
+	shared_caps: ['share']
+});
+
+let api: MockFilesApi;
+let watch: ReturnType<typeof vi.fn<(ids: string[]) => Promise<boolean>>>;
+
+async function setup(rights = ['list', 'download', 'upload', 'rename', 'delete']) {
+	api = createMockFilesApi(
+		{
+			home: {
+				me: {
+					Docs: { 'note.txt': 'hello' },
+					'a.txt': 'aaa',
+					'b.txt': 'bbb'
+				}
+			}
+		},
+		[
+			{
+				id: 'p',
+				shares: [{ id: 's', name: 'Team', rights, files: { 'a.txt': 'theirs', Old: {} } }]
+			}
+		]
+	);
+	watch = vi.fn<(ids: string[]) => Promise<boolean>>(() => Promise.resolve(true));
+	await render(FilesScreen, { api, peers: [pat], watch });
+}
+
+const left = () => page.getByRole('region', { name: 'Left pane' });
+const right = () => page.getByRole('region', { name: 'Right pane' });
+const row = (pane: ReturnType<typeof left>, name: string) =>
+	pane.getByRole('option', { name: new RegExp(`^${name}\\b`) });
+
+async function openPeer(pane: ReturnType<typeof left>) {
+	await pane.getByRole('combobox', { name: 'Location' }).selectOptions('pat');
+	await row(pane, 'Team').dblClick();
+	await expect.element(row(pane, 'Old')).toBeVisible();
+}
+
+describe('FilesScreen (T-1506)', () => {
+	beforeEach(async () => {
+		await page.viewport(1200, 800);
+	});
+
+	it('starts in the home folder and opens folders', async () => {
+		await setup();
+		const l = left();
+		await expect.element(row(l, 'Docs')).toBeVisible();
+		await expect.element(row(l, 'a.txt')).toBeVisible();
+		await row(l, 'Docs').dblClick();
+		await expect.element(row(l, 'note.txt')).toBeVisible();
+		await l.getByRole('button', { name: 'me' }).click();
+		await expect.element(row(l, 'a.txt')).toBeVisible();
+	});
+
+	it("browses a peer's shares", async () => {
+		await setup();
+		await openPeer(right());
+		await expect.element(row(right(), 'a.txt')).toBeVisible();
+		await expect
+			.element(right().getByRole('navigation', { name: 'Right pane path' }))
+			.toHaveTextContent('pat› Team');
+	});
+
+	it('uploads the selected file to the other pane', async () => {
+		await setup();
+		await openPeer(right());
+		await row(left(), 'b.txt').click();
+		await page.getByRole('button', { name: 'Copy to the other pane' }).click();
+		await vi.waitFor(() => expect(api.calls).toContain('upload b.txt fail'));
+		await expect.element(row(right(), 'b.txt')).toBeVisible();
+	});
+
+	it('asks what to do when the name is taken', async () => {
+		await setup();
+		await openPeer(right());
+		await row(left(), 'a.txt').click();
+		await page.getByRole('button', { name: 'Copy to the other pane' }).click();
+		const ask = page.getByRole('dialog', { name: 'a.txt already exists' });
+		await ask.getByRole('button', { name: 'Keep both' }).click();
+		await vi.waitFor(() => expect(api.calls).toContain('upload a.txt keep_both'));
+
+		await row(left(), 'a.txt').click();
+		await page.getByRole('button', { name: 'Copy to the other pane' }).click();
+		await page
+			.getByRole('dialog', { name: 'a.txt already exists' })
+			.getByRole('button', { name: 'Skip' })
+			.click();
+		expect(api.calls.filter((c) => c.startsWith('upload a.txt'))).toHaveLength(1);
+	});
+
+	it('moves a file from a share by downloading, then deleting the source', async () => {
+		await setup();
+		await openPeer(left());
+		// Right pane: this device.
+		await row(left(), 'a.txt').click();
+		await right().getByRole('combobox', { name: 'Location' }).selectOptions('Home');
+		await expect.element(row(right(), 'Docs')).toBeVisible();
+		await row(right(), 'Docs').dblClick();
+		await row(left(), 'a.txt').click();
+		await page.getByRole('button', { name: 'Move to the other pane' }).click();
+		await vi.waitFor(() => expect(api.calls).toContain('remove a.txt'));
+		expect(api.calls).toContain('download a.txt fail');
+		expect(watch).toHaveBeenCalledTimes(1);
+		await expect.element(row(right(), 'a.txt')).toBeVisible();
+	});
+
+	it('keeps the source when the copy fails', async () => {
+		await setup();
+		watch.mockResolvedValue(false);
+		await openPeer(left());
+		await row(right(), 'Docs').dblClick();
+		await row(left(), 'a.txt').click();
+		await page.getByRole('button', { name: 'Move to the other pane' }).click();
+		await vi.waitFor(() => expect(api.calls).toContain('download a.txt fail'));
+		await expect
+			.element(page.getByRole('alert'))
+			.toHaveTextContent('a.txt did not arrive completely, so the original was kept.');
+		expect(api.calls).not.toContain('remove a.txt');
+	});
+
+	it('creates, renames and deletes in the active pane', async () => {
+		await setup();
+		const l = left();
+		await row(l, 'a.txt').click();
+
+		await page.getByRole('button', { name: 'New folder' }).click();
+		let dialog = page.getByRole('dialog', { name: 'New folder' });
+		await dialog.getByRole('textbox', { name: 'Name' }).fill('Fresh');
+		await dialog.getByRole('button', { name: 'Create' }).click();
+		await expect.element(row(l, 'Fresh')).toBeVisible();
+
+		await row(l, 'a.txt').click();
+		await page.getByRole('button', { name: 'Rename' }).click();
+		dialog = page.getByRole('dialog', { name: 'Rename' });
+		await dialog.getByRole('textbox', { name: 'Name' }).fill('c.txt');
+		await dialog.getByRole('button', { name: 'Rename' }).click();
+		await expect.element(row(l, 'c.txt')).toBeVisible();
+
+		await row(l, 'c.txt').click();
+		await page.getByRole('button', { name: 'Delete' }).click();
+		await page
+			.getByRole('dialog', { name: 'Delete c.txt?' })
+			.getByRole('button', { name: 'Delete' })
+			.click();
+		await vi.waitFor(() => expect(api.calls).toContain('remove c.txt'));
+		expect(row(l, 'c.txt').query()).toBeNull();
+	});
+
+	it("follows the share's rights", async () => {
+		await setup(['list', 'download']);
+		await openPeer(right());
+		await row(right(), 'a.txt').click();
+		await expect.element(page.getByRole('button', { name: 'Delete' })).toBeDisabled();
+		await expect.element(page.getByRole('button', { name: 'New folder' })).toBeDisabled();
+		await expect
+			.element(page.getByRole('button', { name: 'Move to the other pane' }))
+			.toBeDisabled();
+		await expect
+			.element(page.getByRole('button', { name: 'Copy to the other pane' }))
+			.toBeEnabled();
+		// Nothing can go into this share.
+		await row(left(), 'b.txt').click();
+		await expect
+			.element(page.getByRole('button', { name: 'Copy to the other pane' }))
+			.toBeDisabled();
+	});
+
+	it('works from the keyboard', async () => {
+		await setup();
+		await row(left(), 'Docs').click();
+		await userEvent.keyboard('{Enter}');
+		await expect.element(row(left(), 'note.txt')).toBeVisible();
+		await userEvent.keyboard('{Backspace}');
+		await expect.element(row(left(), 'Docs')).toBeVisible();
+		await openPeer(right());
+		await row(left(), 'b.txt').click();
+		await userEvent.keyboard('{F5}');
+		await vi.waitFor(() => expect(api.calls).toContain('upload b.txt fail'));
+	});
+
+	it('says when no peer shares anything', async () => {
+		await render(FilesScreen, {
+			api: createMockFilesApi({ home: { me: {} } }),
+			peers: [],
+			watch: vi.fn()
+		});
+		await expect
+			.element(left().getByRole('combobox', { name: 'Location' }))
+			.toHaveValue('local:/home/me');
+		await expect.element(page.getByText('This folder is empty').first()).toBeVisible();
+	});
+});

@@ -3,7 +3,8 @@
 
 use crate::state::AppState;
 use nodetalk_core::api::{
-    ApiError, ApiErrorKind, IdentityInfo, LegacyStatus, ShareConfig, UnreadCount,
+    ApiError, ApiErrorKind, IdentityInfo, LegacyStatus, LocalRoot, RemoteEntry, RemoteListing,
+    RemoteShare, ShareConfig, UnreadCount,
 };
 use nodetalk_core::import::ImportReport;
 use nodetalk_core::model::{
@@ -88,6 +89,194 @@ pub async fn save_share(state: State<'_, AppState>, share: ShareConfig) -> Resul
 #[specta::specta]
 pub async fn delete_share(state: State<'_, AppState>, id: String) -> Result<()> {
     state.node.delete_share(&id).await
+}
+
+// ------------------------------------------------------- Files (T-1506)
+
+#[tauri::command]
+#[specta::specta]
+pub fn local_roots(state: State<'_, AppState>) -> Vec<LocalRoot> {
+    state.node.local_roots()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn local_ls(state: State<'_, AppState>, path: String) -> Result<Vec<RemoteEntry>> {
+    state.node.local_ls(Path::new(&path)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn local_mkdir(state: State<'_, AppState>, path: String) -> Result<()> {
+    state.node.local_mkdir(Path::new(&path)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn local_rename(state: State<'_, AppState>, from: String, to: String) -> Result<()> {
+    state
+        .node
+        .local_rename(Path::new(&from), Path::new(&to))
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn local_delete(state: State<'_, AppState>, path: String) -> Result<()> {
+    state.node.local_delete(Path::new(&path)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_shares(
+    state: State<'_, AppState>,
+    peer_id: String,
+) -> Result<Vec<RemoteShare>> {
+    state.node.remote_shares(&peer_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_ls(
+    state: State<'_, AppState>,
+    peer_id: String,
+    share: String,
+    path: String,
+    offset: u32,
+) -> Result<RemoteListing> {
+    state
+        .node
+        .remote_ls(&peer_id, &share, &path, u64::from(offset))
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_mkdir(
+    state: State<'_, AppState>,
+    peer_id: String,
+    share: String,
+    path: String,
+) -> Result<()> {
+    state.node.remote_mkdir(&peer_id, &share, &path).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_rename(
+    state: State<'_, AppState>,
+    peer_id: String,
+    share: String,
+    path: String,
+    to: String,
+) -> Result<()> {
+    state
+        .node
+        .remote_rename(&peer_id, &share, &path, &to, false)
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_delete(
+    state: State<'_, AppState>,
+    peer_id: String,
+    share: String,
+    path: String,
+) -> Result<()> {
+    state.node.remote_delete(&peer_id, &share, &path).await
+}
+
+/// A file or folder of a peer's share into the local folder `dest_dir`.
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_download(
+    state: State<'_, AppState>,
+    peer_id: String,
+    share: String,
+    path: String,
+    dir: bool,
+    dest_dir: String,
+    conflict: String,
+) -> Result<Vec<Transfer>> {
+    let dest = Path::new(&dest_dir);
+    if dir {
+        return state
+            .node
+            .remote_download_dir(&peer_id, &share, &path, dest, &conflict)
+            .await;
+    }
+    let name = path.rsplit('/').next().unwrap_or(&path);
+    let t = state
+        .node
+        .remote_download(&peer_id, &share, &path, &dest.join(name), &conflict)
+        .await?;
+    Ok(vec![t])
+}
+
+/// A local file or folder into the folder `dest` of a peer's share.
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_upload(
+    state: State<'_, AppState>,
+    peer_id: String,
+    share: String,
+    dest: String,
+    src: String,
+    conflict: String,
+) -> Result<Vec<Transfer>> {
+    let src = Path::new(&src);
+    if src.is_dir() {
+        return state
+            .node
+            .remote_upload_dir(&peer_id, &share, &dest, src, &conflict)
+            .await;
+    }
+    let name = src
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let target = if dest.is_empty() {
+        name
+    } else {
+        format!("{dest}/{name}")
+    };
+    let t = state
+        .node
+        .remote_upload(&peer_id, &share, &target, src, &conflict)
+        .await?;
+    Ok(vec![t])
+}
+
+/// A file or folder from one peer's share into a folder of another's,
+/// through this device.
+#[tauri::command]
+#[specta::specta]
+#[allow(clippy::too_many_arguments)]
+pub async fn remote_copy(
+    state: State<'_, AppState>,
+    from_peer: String,
+    from_share: String,
+    from_path: String,
+    dir: bool,
+    to_peer: String,
+    to_share: String,
+    to_dir: String,
+    conflict: String,
+) -> Result<Vec<Transfer>> {
+    let from = (from_peer.as_str(), from_share.as_str(), from_path.as_str());
+    if dir {
+        let to = (to_peer.as_str(), to_share.as_str(), to_dir.as_str());
+        return state.node.remote_copy_dir(from, to, &conflict).await;
+    }
+    let name = from_path.rsplit('/').next().unwrap_or(&from_path);
+    let target = if to_dir.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{to_dir}/{name}")
+    };
+    let to = (to_peer.as_str(), to_share.as_str(), target.as_str());
+    Ok(vec![state.node.remote_copy(from, to, &conflict).await?])
 }
 
 // ------------------------------------------------------------------ peers

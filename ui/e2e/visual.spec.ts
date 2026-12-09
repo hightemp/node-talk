@@ -39,6 +39,7 @@ const KEY_SCENES = [
 	'peer-menu',
 	'palette',
 	'add-by-ip',
+	'files',
 	'transfers',
 	'events',
 	'settings-appearance',

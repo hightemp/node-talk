@@ -16,6 +16,7 @@
 
 	const items: { section: Section; icon: IconName; label: MessageKey }[] = [
 		{ section: 'chats', icon: 'chats', label: 'nav.chats' },
+		{ section: 'files', icon: 'folder', label: 'nav.files' },
 		{ section: 'transfers', icon: 'transfers', label: 'nav.transfers' },
 		{ section: 'events', icon: 'events', label: 'nav.events' },
 		{ section: 'settings', icon: 'settings', label: 'nav.settings' }

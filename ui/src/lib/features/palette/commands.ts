@@ -101,6 +101,14 @@ export function buildCommands(c: CommandContext): Command[] {
 			run: () => c.nav.go('events')
 		},
 		{
+			id: 'go.files',
+			group: 'navigation',
+			title: () => t('cmd.go_files'),
+			icon: 'folder',
+			keys: ['Mod+4'],
+			run: () => c.nav.go('files')
+		},
+		{
 			id: 'go.settings',
 			group: 'navigation',
 			title: () => t('cmd.go_settings'),

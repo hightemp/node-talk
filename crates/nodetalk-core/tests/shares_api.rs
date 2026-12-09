@@ -2,7 +2,9 @@
 //! (validated, PRD FR-SH1/FR-SH2) and requests to a peer's shares.
 mod support;
 
-use nodetalk_core::api::{ApiErrorKind, NodeTalk, NodeTalkConfig, ShareConfig, SharePeerConfig};
+use nodetalk_core::api::{
+    ApiErrorKind, NodeTalk, NodeTalkConfig, ShareConfig, SharePeerConfig, TrashHook,
+};
 use nodetalk_core::model::Trust;
 use nodetalk_core::{CoreEvent, CorePaths};
 use std::net::{Ipv4Addr, SocketAddr};
@@ -14,6 +16,10 @@ fn config(root: &Path) -> NodeTalkConfig {
     NodeTalkConfig {
         listen: Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))),
         lan_discovery: false,
+        // Never the user's real trash.
+        trash: Some(TrashHook(std::sync::Arc::new(|p: &Path| {
+            std::fs::remove_dir_all(p).or_else(|_| std::fs::remove_file(p))
+        }))),
         ..NodeTalkConfig::new(CorePaths::new(root.join("data"), root.join("downloads")))
     }
 }

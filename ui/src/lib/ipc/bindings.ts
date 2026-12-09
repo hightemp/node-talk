@@ -19,6 +19,25 @@ export const commands = {
 	/**  Creates (empty id) or changes a shared folder. */
 	saveShare: (share: ShareConfig, options?: InvokeOptions) => typedError<ShareConfig, ApiError>(__TAURI_INVOKE("save_share", { share }, options)),
 	deleteShare: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("delete_share", { id }, options)),
+	localRoots: (options?: InvokeOptions) => __TAURI_INVOKE<LocalRoot[]>("local_roots", undefined, options),
+	localLs: (path: string, options?: InvokeOptions) => typedError<RemoteEntry[], ApiError>(__TAURI_INVOKE("local_ls", { path }, options)),
+	localMkdir: (path: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("local_mkdir", { path }, options)),
+	localRename: (from: string, to: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("local_rename", { from, to }, options)),
+	localDelete: (path: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("local_delete", { path }, options)),
+	remoteShares: (peerId: string, options?: InvokeOptions) => typedError<RemoteShare[], ApiError>(__TAURI_INVOKE("remote_shares", { peerId }, options)),
+	remoteLs: (peerId: string, share: string, path: string, offset: number, options?: InvokeOptions) => typedError<RemoteListing, ApiError>(__TAURI_INVOKE("remote_ls", { peerId, share, path, offset }, options)),
+	remoteMkdir: (peerId: string, share: string, path: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("remote_mkdir", { peerId, share, path }, options)),
+	remoteRename: (peerId: string, share: string, path: string, to: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("remote_rename", { peerId, share, path, to }, options)),
+	remoteDelete: (peerId: string, share: string, path: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("remote_delete", { peerId, share, path }, options)),
+	/**  A file or folder of a peer's share into the local folder `dest_dir`. */
+	remoteDownload: (peerId: string, share: string, path: string, dir: boolean, destDir: string, conflict: string, options?: InvokeOptions) => typedError<Transfer_Serialize[], ApiError>(__TAURI_INVOKE("remote_download", { peerId, share, path, dir, destDir, conflict }, options)),
+	/**  A local file or folder into the folder `dest` of a peer's share. */
+	remoteUpload: (peerId: string, share: string, dest: string, src: string, conflict: string, options?: InvokeOptions) => typedError<Transfer_Serialize[], ApiError>(__TAURI_INVOKE("remote_upload", { peerId, share, dest, src, conflict }, options)),
+	/**
+	 *  A file or folder from one peer's share into a folder of another's,
+	 *  through this device.
+	 */
+	remoteCopy: (fromPeer: string, fromShare: string, fromPath: string, dir: boolean, toPeer: string, toShare: string, toDir: string, conflict: string, options?: InvokeOptions) => typedError<Transfer_Serialize[], ApiError>(__TAURI_INVOKE("remote_copy", { fromPeer, fromShare, fromPath, dir, toPeer, toShare, toDir, conflict }, options)),
 	peers: (options?: InvokeOptions) => typedError<PeerView_Serialize[], ApiError>(__TAURI_INVOKE("peers", undefined, options)),
 	unreadCounts: (options?: InvokeOptions) => typedError<UnreadCount[], ApiError>(__TAURI_INVOKE("unread_counts", undefined, options)),
 	setTrust: (peerId: string, trust: Trust, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("set_trust", { peerId, trust }, options)),
@@ -478,6 +497,18 @@ export type LocalFile = {
 	size: number,
 };
 
+/**  A starting point for browsing this device. */
+export type LocalRoot = {
+	/**  `home`, `root` (`/`) or `drive` (Windows). */
+	kind: string,
+	/**
+	 *  Shown name: empty for home and root (the UI names them), `C:` for
+	 *  a drive.
+	 */
+	name: string,
+	path: string,
+};
+
 export type Message = Message_Serialize | Message_Deserialize;
 
 export type MessageFormat = "plain" | "markdown";
@@ -676,6 +707,28 @@ export type Reaction = {
 	author: string,
 	emoji: string,
 	ts: number,
+};
+
+export type RemoteEntry = {
+	name: string,
+	/**  `file`, `dir` or `other`. */
+	kind: string,
+	size: number,
+	/**  Unix seconds. */
+	mtime: number,
+};
+
+export type RemoteListing = {
+	entries: RemoteEntry[],
+	/**  More entries follow this page. */
+	more: boolean,
+};
+
+/**  A share a peer lets us open. */
+export type RemoteShare = {
+	id: string,
+	name: string,
+	rights: string[],
 };
 
 /**  One of this device's shares. */

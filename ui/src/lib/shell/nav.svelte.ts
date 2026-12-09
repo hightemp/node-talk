@@ -1,5 +1,5 @@
 // In-app navigation (no URL routing needed inside Tauri).
-export type Section = 'chats' | 'transfers' | 'events' | 'settings';
+export type Section = 'chats' | 'files' | 'transfers' | 'events' | 'settings';
 
 export class NavState {
 	section = $state<Section>('chats');

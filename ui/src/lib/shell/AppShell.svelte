@@ -33,6 +33,9 @@
 	import SettingsScreen from '#lib/features/settings/SettingsScreen.svelte';
 	import { appSettingsApi } from '#lib/features/settings/api.ts';
 	import { appSharesApi } from '#lib/features/sharing/api.ts';
+	import { appFilesApi } from '#lib/features/files/api.ts';
+	import { watchTransfers } from '#lib/features/files/watch.ts';
+	import FilesScreen from '#lib/features/files/FilesScreen.svelte';
 	import { withNativePickers } from '#lib/features/transfers/actions.ts';
 	import type { TitlebarInfo } from '#lib/ipc/bindings.ts';
 	import ChatView from '#lib/features/chat/ChatView.svelte';
@@ -199,6 +202,18 @@
 
 	const settingsApi = appSettingsApi();
 	const sharesApi = appSharesApi();
+	const filesApi = appFilesApi();
+	// Peers whose shares can be opened now (T-1506).
+	const sharingPeers = $derived(
+		app.peers.sorted.filter(
+			(p) =>
+				p.trust === 'trusted' &&
+				p.connected &&
+				p.encrypted &&
+				p.shared_caps.includes('share')
+		)
+	);
+	const watchMoves = watchTransfers((id) => app.transfers.get(id));
 	const settingsPickers = withNativePickers({}, isTauri());
 	const onTitlebar = (info: TitlebarInfo) =>
 		(titlebar = { custom: info.custom, platform: info.platform as Platform });
@@ -305,6 +320,8 @@
 							description={t('shell.select_chat_hint')}
 						/>
 					{/if}
+				{:else if nav.section === 'files'}
+					<FilesScreen api={filesApi} peers={sharingPeers} watch={watchMoves} />
 				{:else if nav.section === 'transfers'}
 					<TransfersScreen
 						stores={app}
