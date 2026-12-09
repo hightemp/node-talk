@@ -12,6 +12,8 @@ struct Fixture {
     _dir: support::TempDir,
     root: PathBuf,
     data: PathBuf,
+    /// Symlink targets (the symlink tests are Unix only).
+    #[cfg_attr(not(unix), allow(dead_code))]
     outside: PathBuf,
 }
 
