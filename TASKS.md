@@ -1284,7 +1284,10 @@ everything is v2 messages behind the `share` cap.
   without it just show icons; golden fixtures and docs/PROTOCOL.md.
   Local files get thumbnails the same way without the network. UI:
   asked only for visible rows (lazy, a few at a time), cached per
-  location, a grid/list view switch in each pane.
+  location, a grid/list view switch in each pane. A setting turns them
+  off (Settings → Sharing, "Show thumbnails in Files", `files.thumbs`,
+  on by default): then no `share_thumb` is sent and no local thumbnail
+  is made, and panes show icons only.
 - [ ] **T-1510 Copy and move between two folders of this device** —
   in the Files section, F5/F6 between two panes on this device copy or
   move files and folders (recursively) instead of being disabled: core
