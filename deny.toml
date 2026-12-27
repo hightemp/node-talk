@@ -14,6 +14,11 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant via zbus (single-instance)" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names via zbus (single-instance)" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via zbus (single-instance)" },
+    # zbus 5 stops reading on an unknown header field (fixed in 6.9). Pinned by
+    # tauri-plugin-notification, -opener and -single-instance (Linux session-bus
+    # clients, no service): at worst a local process breaks notifications or
+    # the second-instance hand-off. zbus 6 is on 6.9. Drop once the plugins move.
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5 via tauri plugins (Linux session bus)" },
 ]
 
 [licenses]
