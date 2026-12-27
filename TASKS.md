@@ -1318,6 +1318,15 @@ everything is v2 messages behind the `share` cap.
   progress in Transfers (one entry per job), the same conflict question
   (replace / keep both / skip, for all), cancel; a move within one drive
   stays a rename. Tests for conflicts, folders and cancel.
+- [ ] **T-1511 Shares of a peer that has not trusted us yet** — today
+  the owner's core drops `share_*` from a peer it does not trust (like
+  all messages), so the Files section waits the full 30 s request
+  timeout and then shows a timeout error (found in T-1508). Answer
+  instead: `share_list` with an empty list and other `share_*` with
+  `not_found`, which reveals nothing (FR-SH3) and ends the wait at once;
+  the pane then says "{peer} shares nothing with you yet — they may not
+  have trusted you". Golden fixtures, a core test (untrusted asker gets
+  an answer within 1 s), a UI test for the hint.
 
 - [ ] **T-1508 Docs and QA** — user docs, `docs/PROTOCOL.md`, security
   notes (what a share exposes); QA on Linux, Windows, macOS and Android,
