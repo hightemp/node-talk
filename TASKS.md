@@ -1290,8 +1290,12 @@ everything is v2 messages behind the `share` cap.
   memory cards (`storage`, `card` roots), the same access row, and below
   700 px one pane at a time with a "Left pane / Right pane" switch
   (copy and move still go to the other pane). Visual scene
-  `phone-files`. The APK builds; not run on a phone yet — the manual
-  check is part of T-1508._
+  `phone-files`. Checked on the Android 15 emulator against a host
+  `nodetalk-cli`: "all files access" flow, SAF folder to path, browsing,
+  download and upload with matching SHA-256. That check found that an
+  auto-accepting owner (`--accept-files`) could redirect an expected
+  share upload into Downloads; `accept` now refuses share transfers.
+  Serving a share from the phone still needs a desktop client (T-1508)._
 - [ ] **T-1509 Image thumbnails in the Files section** — FR-SH4 asks
   for thumbnails of images in listings. Protocol: `share_thumb { req_id,
   share, path }` answered by `share_result` with `thumb` (base64 JPEG,

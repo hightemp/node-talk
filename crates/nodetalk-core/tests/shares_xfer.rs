@@ -329,3 +329,34 @@ async fn taking_access_away_stops_running_share_transfers() {
     a.shutdown().await;
     b.shutdown().await;
 }
+
+#[tokio::test]
+async fn an_upload_cannot_be_accepted_elsewhere_by_hand() {
+    // An auto-accepting owner (the CLI's --accept-files) saw the expected
+    // upload as a pending offer and sent it to Downloads (T-1507 check).
+    let (mut a, b) = v2_pair().await;
+    let s = share(&a, Rights::from([Right::List, Right::Upload])).await;
+    let src = s.dir.path().join("local.txt");
+    std::fs::write(&src, "fresh").unwrap();
+
+    let t = b
+        .shares
+        .upload("a", "s", "docs/new.txt", &src, Conflict::Fail)
+        .await
+        .unwrap();
+    let pending = a
+        .wait_for(|e| match e {
+            CoreEvent::TransferUpdated { transfer }
+                if transfer.id == t.id && transfer.state == TransferState::Pending =>
+            {
+                Some(transfer.clone())
+            }
+            _ => None,
+        })
+        .await;
+    assert!(a.transfers.accept(&pending.id, None).await.is_err());
+    assert_eq!(settled(&a, &t.id).await.state, TransferState::Done);
+    assert_eq!(read(&s.root.join("docs/new.txt")), "fresh");
+    a.shutdown().await;
+    b.shutdown().await;
+}

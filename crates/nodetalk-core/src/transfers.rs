@@ -1495,7 +1495,9 @@ impl Actor {
             .incoming
             .get_mut(id)
             .ok_or_else(|| TransferError::NotFound(id.to_owned()))?;
-        if input.accepted {
+        // Share transfers go into their exact path once the offer comes
+        // (share_offered); nobody may redirect them.
+        if input.accepted || input.t.share_id.is_some() {
             return Err(TransferError::InvalidState(id.to_owned()));
         }
         let dest_err = |path: &Path, e: std::io::Error| TransferError::Destination {
