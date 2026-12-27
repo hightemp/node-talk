@@ -1141,6 +1141,11 @@ T-301 is done.
   "expected event within 3 s" after the receiver restart; the suite
   normally takes 0.2 s there and passed on rerun. Find which wait hangs
   (reconnect after restart?) and fix the cause rather than the timeout.
+  _2026-12-27: failed twice more on macOS CI (passed on rerun); 60 local
+  runs under CPU load all passed. The test now polls state step by step
+  ("timed out: b connects again" …) instead of waiting 3 s for events,
+  so the next failure names the step and an event sent before a wait
+  cannot be missed. Keep open until it stays green on macOS._
 
 - [x] **T-1405 Fixes after 1.1.0 phone testing** (1.1.1)
   - [x] Camera photos at full resolution: the preview asks for the

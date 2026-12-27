@@ -274,7 +274,7 @@
 		<div class="toolbar" role="toolbar" aria-label={t('files_screen.actions')}>
 			<Button
 				size="sm"
-				icon="forward"
+				icon="copy"
 				disabled={!canCopy}
 				aria-label={t('files_screen.copy_label')}
 				title="{t('files_screen.copy_label')} (F5)"

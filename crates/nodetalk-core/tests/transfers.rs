@@ -239,40 +239,88 @@ async fn transfer_resumes_after_the_connection_drops() {
 
 #[tokio::test]
 async fn paused_download_resumes_after_receiver_restart() {
+    // T-1404: flaky on macOS CI with "expected event within 3 s". Every
+    // step polls state under its own name, so a failure says which one
+    // hung and an event sent before a wait started cannot be missed.
     let a = node::start("a", &["b"]).await;
     let b_root = support::TempDir::new("nt-restart-b");
-    let mut b = node::start_in(b_root.path(), "b", &["a"]).await;
+    let b = node::start_in(b_root.path(), "b", &["a"]).await;
     a.discovery.send(b.announce()).await.unwrap();
-    b.wait_peer("a", |p| p.connected).await;
+    until("b connects to a", || async { connected(&b, "a").await }).await;
     small_chunks(&a, 1024).await;
     let src = write_file(&a.downloads.join("out"), "restart.bin", 1024 * 1024);
     a.transfers.send_file("b", &src).await.unwrap();
-    let offer = offer_at(&mut b).await;
+    let offer = until("the offer reaches b", || async {
+        b.transfers
+            .for_peer("a")
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|t| t.direction == Direction::Incoming && t.state == TransferState::Pending)
+    })
+    .await;
     b.transfers.accept(&offer.id, None).await.unwrap();
-    wait_transfer(&mut b, |t| t.id == offer.id && t.bytes_done > 0).await;
+    until("the first chunks arrive", || async {
+        state_of(&b, &offer.id).await.filter(|t| t.bytes_done > 0)
+    })
+    .await;
     b.transfers.pause(&offer.id).await.unwrap();
-    wait_transfer(&mut b, |t| {
-        t.id == offer.id && t.state == TransferState::Paused
+    until("the download pauses", || async {
+        state_of(&b, &offer.id)
+            .await
+            .filter(|t| t.state == TransferState::Paused)
     })
     .await;
     b.shutdown().await;
     drop(b);
 
-    let mut b2 = node::start_in(b_root.path(), "b", &["a"]).await;
+    let b2 = node::start_in(b_root.path(), "b", &["a"]).await;
     a.discovery.send(b2.announce()).await.unwrap();
-    b2.wait_peer("a", |p| p.connected).await;
+    until("b connects again", || async { connected(&b2, "a").await }).await;
     let restored = b2.transfers.get(&offer.id).await.unwrap().unwrap();
     assert_eq!(restored.state, TransferState::Paused);
     assert!(restored.bytes_done > 0);
     b2.transfers.resume(&offer.id).await.unwrap();
-    let done = wait_transfer(&mut b2, |t| {
-        t.id == offer.id && t.state == TransferState::Done
+    let done = until("the resumed download completes", || async {
+        state_of(&b2, &offer.id)
+            .await
+            .filter(|t| t.state == TransferState::Done)
     })
     .await;
     assert_eq!(
         std::fs::read(&done.local_path).unwrap(),
         std::fs::read(&src).unwrap()
     );
+}
+
+/// Polls `f` until it gives a value; panics naming `what` after 10 s.
+async fn until<T, F, Fut>(what: &str, mut f: F) -> T
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Option<T>>,
+{
+    let end = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        if let Some(v) = f().await {
+            return v;
+        }
+        assert!(tokio::time::Instant::now() < end, "timed out: {what}");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+async fn state_of(n: &TestNode, id: &str) -> Option<Transfer> {
+    n.transfers.get(id).await.unwrap()
+}
+
+async fn connected(n: &TestNode, peer: &str) -> Option<()> {
+    n.peers
+        .list()
+        .await
+        .ok()?
+        .into_iter()
+        .any(|p| p.peer.id == peer && p.connected)
+        .then_some(())
 }
 
 #[tokio::test]
