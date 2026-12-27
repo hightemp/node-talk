@@ -1322,6 +1322,14 @@ everything is v2 messages behind the `share` cap.
 - [ ] **T-1508 Docs and QA** — user docs, `docs/PROTOCOL.md`, security
   notes (what a share exposes); QA on Linux, Windows, macOS and Android,
   including "whole computer" and share to share.
+  _Progress: `docs/SHARING.md` (+ ru): how to share, rights, whole
+  computer, Android, the Files section, what a share exposes, audit;
+  README links; `docs/PROTOCOL.md` §14.8 was written with T-1502–T-1504.
+  QA checklist items 32–38 (Shared folders). Android done on the
+  emulator (see QA results). App E2E (Linux and Windows in CI): the app
+  serving a share to `nodetalk-cli`, and Files opening the CLI's share
+  (new CLI flags `--share-op` and `--share`). Left: a manual pass on
+  Windows and macOS, and "whole computer" (item 35) on a desktop._
 
 ## Backlog (post-1.0)
 

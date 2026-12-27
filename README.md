@@ -34,6 +34,10 @@ accounts, no servers and no internet connection needed.
   reactions, Markdown with code highlighting, search, offline queue.
 * **Files**: drag and drop, paste, resumable transfers with integrity
   checks, image previews, parallel transfers.
+* **Shared folders** (optional, off by default): open folders, or the
+  whole computer, to chosen trusted peers with per-peer rights; browse,
+  download, upload and copy between peers in a two-pane Files section
+  ([guide](docs/SHARING.md)).
 * **Desktop and Android**: one app for Windows, macOS, Linux and Android
   8+, themes (light, dark, sepia, …), its own titlebar, tray, start with
   the OS, notifications with inline reply on Android, "Share to
@@ -106,6 +110,7 @@ make android-smoke  # install on ANDROID_SERIAL, chat with a host CLI peer
 | --- | --- |
 | [PRD.md](PRD.md) · [TASKS.md](TASKS.md) | 1.0 requirements and plan ([ru](PRD.ru.md) · [ru](TASKS.ru.md)) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Target architecture (1.0); Qt: [docs/legacy](docs/legacy/ARCHITECTURE.qt.md) |
+| [docs/SHARING.md](docs/SHARING.md) | Shared folders: how to use them, what they expose ([ru](docs/SHARING.ru.md)) |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | Wire protocol reference |
 | [docs/BUILD.md](docs/BUILD.md) | How to build on each OS |
 | [docs/PACKAGING.md](docs/PACKAGING.md) | Installers and packages ([ru](docs/PACKAGING.ru.md)) |

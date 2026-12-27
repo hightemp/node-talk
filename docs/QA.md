@@ -114,6 +114,28 @@ off, but direct connections still work, so peers can be added by IP.
 31. An outdated WebView (< 111) shows the update screen instead of a
     broken UI.
 
+### Shared folders (1.2)
+
+32. Off by default; Settings → Sharing turns it on. A shared folder
+    with one peer and rights: the peer sees it in Files, others (and
+    0.1.x peers) do not. Missing rights disable the buttons and the
+    owner refuses the request (Event log).
+33. Browse, download and upload files and a folder; a name clash asks
+    Replace / Keep both / Skip with "for all". A move deletes the source
+    only after the copy arrived. Pause, resume after a reconnect,
+    cancel.
+34. Share to share: copy and move a file and a folder between two other
+    peers' shares; the checksum matches and nothing stays here.
+35. "Whole computer" (desktop): confirmation, the drives (Windows) or
+    `/`; NodeTalk's data folder is not listed and cannot be deleted.
+36. Deletes go to the trash (desktop) or are permanent with the trash
+    off and on Android. Writes show a notification on the owner.
+37. Turning sharing off, removing the share or the peer closes the
+    peer's pane and fails running transfers.
+38. Android: "Allow access…" grants all files access; a folder from the
+    system picker is shared by its path; cloud folders are refused.
+    One pane at a time with the pane switch.
+
 ## Results
 
 | Platform | Build | Date | By | Result | Notes |
@@ -133,3 +155,5 @@ off, but direct connections still work, so peers can be added by IP.
 | macOS 15.1, Apple M4 (over SSH, throwaway HOME, no LAN) | 1.0.0-alpha.2 universal DMG | 2026-11-29 | Claude | passed with findings | Gatekeeper on a quarantined copy: "Apple could not verify…" (not "damaged"), as for any unsigned app. Wizard (5 steps; 6 with 0.1.8 data), traffic lights, single instance, ⌘Q, size and position kept after restart, tray menu in Russian, left click toggles the window, autostart writes `~/Library/LaunchAgents/NodeTalk.plist` with `--minimized` and removes it, ⌘K palette, add by IP from Linux, trust with safety code, Markdown messages both ways, files both ways through the native open panel (checksums match), import of real 0.1.8 data (4 peers). Start: window ready after 0.58 s. Found: the menu bar was Tauri's English default and the items macOS adds (dictation, AutoFill) stayed English (now built in the UI language, switches live, and the bundle declares en and ru); right-click → Open in the docs no longer works on macOS 15 (docs updated); onboarding step dots read as empty list items, the palette result list was named "Suggestions..." and peers were read twice, an open select list had no name (fixed). Notifications: a message and a file offer with the window hidden showed banners (confirmed at the Mac). |
 | macOS 15.1, Apple M4 | update 1.0.0-alpha.1 → alpha.2 (`.app.tar.gz`) and `.ntupdate` | 2026-11-29 | Claude | passed | Beta channel offered alpha.2, signed download, the bundle replaced in place, restart with the same environment (no UDP sockets), "Updated to" dialog, data kept. The updated bundle gets no quarantine, so Gatekeeper does not ask again. `.ntupdate` from Settings → Updates through the native open panel: same result. |
 | macOS 15.1, Apple M4 | 1.0.0-alpha.2, accessibility tree (item 23) | 2026-11-29 | Claude | passed with findings | The tree VoiceOver reads (AX API via System Events): landmarks, rail, peer rows with status, trust request with the safety code, chat with the message list and composer, dialogs with their names, settings sections and switches. Same fixes as on Windows apply; see the row above for the macOS-only ones. VoiceOver speech itself not heard. |
+| Android 15 emulator (x86_64), Linux host with two `nodetalk-cli` peers | release APK of main (T-1507), CLI `--share-op`/`--share` | 2026-12-27 | Claude | passed with findings | Items 32, 33, 34, 36, 38: all files access and SAF folder to path, browsing, download and upload (SHA-256 match), the phone serving `Documents` (ls, get, put, mkdir, rm) with a notification, share to share for a 3 MB file and a moved folder with a subfolder (source removed after the copy, nothing left on the phone), one pane with the switch. Found and fixed: an auto-accepting owner sent an expected share upload to Downloads. Not covered: item 35 (whole computer, desktop only), item 37 by hand (covered by core tests). |
+| Ubuntu 24.04 (Xvfb, throwaway profile) | debug build of main, app E2E (tauri-driver) | 2026-12-27 | Claude | passed | The app shares a folder and the CLI lists, downloads, uploads and deletes in it; Files opens the CLI's share and copies a file into Home. Runs in CI on Linux and Windows. |
