@@ -137,6 +137,13 @@ jobs:
       # T-1304: the app with the UI embedded (as `tauri build` does), and the peer.
       - run: cargo build -p nodetalk-app --features tauri/custom-protocol
       - run: cargo build -p nodetalk-cli
+      # A build of main for manual QA in a Windows VM (no installer needed).
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-debug-exe
+          path: target/debug/nodetalk.exe
+          retention-days: 3
       - name: E2E
         shell: bash
         env:
