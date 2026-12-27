@@ -456,7 +456,7 @@ impl Ctx<'_> {
         path: &str,
         conflict: Conflict,
     ) -> Result<(PathBuf, String, bool), ShareErrorCode> {
-        let parts = super::path::split(path)?;
+        let parts = self.resolver.parts(path)?;
         let target = self.resolver.target(path)?;
         let Ok(meta) = target.symlink_metadata() else {
             return Ok((target, parts.join("/"), false));
@@ -567,7 +567,7 @@ impl Ctx<'_> {
                 ..ShareEntry::default()
             }),
             Located::Path(p) => {
-                let parts = super::path::split(path)?;
+                let parts = self.resolver.parts(path)?;
                 let name = parts
                     .last()
                     .map_or_else(|| self.share.name.clone(), |n| (*n).to_owned());

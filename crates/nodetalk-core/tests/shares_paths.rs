@@ -212,6 +212,21 @@ fn the_drives_root_lists_drives_and_rejects_other_names() {
     assert_eq!(r.existing(""), Ok(Located::Drives));
     assert_eq!(r.existing("Users"), Err(PathError::NotFound));
     assert_eq!(r.target("C:"), Err(PathError::Invalid), "no new drives");
+    // A drive is a name of the virtual root, not a file name: on Windows
+    // `:` is no file name character, yet `C:` must resolve (T-1508 check).
+    assert_eq!(r.existing("Q:"), Err(PathError::NotFound));
+    assert_eq!(r.existing("Q:/docs"), Err(PathError::NotFound));
+    #[cfg(windows)]
+    {
+        let sys = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        assert!(matches!(r.existing(&sys), Ok(Located::Path(_))), "{sys}");
+        assert!(matches!(
+            r.existing(&format!("{sys}/Windows")),
+            Ok(Located::Path(_))
+        ));
+        assert_eq!(r.existing(&format!("{sys}/a:b")), Err(PathError::Invalid));
+        assert!(r.target(&format!("{sys}/new.txt")).is_ok());
+    }
 }
 
 proptest! {

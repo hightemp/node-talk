@@ -99,9 +99,28 @@ impl Resolver {
         Self { root, protected }
     }
 
+    /// The names of a request path. Under [`ShareRoot::Drives`] the first
+    /// one may be a drive (`C:`), which is no valid file name on Windows.
+    pub fn parts<'a>(&self, rel: &'a str) -> Result<Vec<&'a str>, PathError> {
+        if !matches!(self.root, ShareRoot::Drives) {
+            return split(rel);
+        }
+        let trimmed = rel.trim_start_matches('/');
+        let (first, rest) = trimmed.split_once('/').unwrap_or((trimmed, ""));
+        if drive_root(first).is_none() {
+            return split(rel);
+        }
+        if rel.len() > MAX_PATH_BYTES {
+            return Err(PathError::Invalid);
+        }
+        let mut parts = vec![first];
+        parts.extend(split(rest)?);
+        Ok(parts)
+    }
+
     /// An existing file or folder.
     pub fn existing(&self, rel: &str) -> Result<Located, PathError> {
-        let parts = split(rel)?;
+        let parts = self.parts(rel)?;
         let (root, rest) = match &self.root {
             ShareRoot::Dir(dir) => (dir.clone(), &parts[..]),
             ShareRoot::Drives => match parts.split_first() {
@@ -122,7 +141,7 @@ impl Resolver {
     /// [`Self::existing`]; otherwise its parent must be an existing
     /// folder. The root itself (and a drive) is no target.
     pub fn target(&self, rel: &str) -> Result<PathBuf, PathError> {
-        let parts = split(rel)?;
+        let parts = self.parts(rel)?;
         let min = match self.root {
             ShareRoot::Dir(_) => 1,
             ShareRoot::Drives => 2,
@@ -150,7 +169,7 @@ impl Resolver {
     /// folder is resolved, the last name is not followed, so a symlink is
     /// the link and never what it points to. The root is no entry.
     pub fn entry(&self, rel: &str) -> Result<PathBuf, PathError> {
-        let parts = split(rel)?;
+        let parts = self.parts(rel)?;
         let min = match self.root {
             ShareRoot::Dir(_) => 1,
             ShareRoot::Drives => 2,
