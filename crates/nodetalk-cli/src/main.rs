@@ -59,6 +59,10 @@ struct Args {
     /// `{"kind":"share_op","op":…,"ok":…}` per op.
     #[arg(long = "share-op", value_parser = parse_share_op)]
     share_op: Vec<ShareOpArg>,
+    /// Open DIR as share NAME to every trusted peer, with every right
+    /// (repeatable; turns sharing on).
+    #[arg(long = "share", value_parser = parse_share)]
+    share: Vec<(String, PathBuf)>,
     /// Parse update manifests with the client's parser and exit (release CI).
     #[arg(long = "check-manifest", num_args = 1..)]
     check_manifest: Vec<PathBuf>,
@@ -122,6 +126,55 @@ impl ShareOp {
             | Self::Rm { share, .. } => share,
         }
     }
+}
+
+/// `NAME=DIR` of `--share`.
+fn parse_share(raw: &str) -> Result<(String, PathBuf), String> {
+    let (name, dir) = raw.split_once('=').ok_or("expected NAME=DIR")?;
+    let (name, dir) = (name.trim(), dir.trim());
+    if name.is_empty() || dir.is_empty() {
+        return Err("expected NAME=DIR".into());
+    }
+    Ok((name.to_owned(), PathBuf::from(dir)))
+}
+
+/// Adds `peer_id` to every `--share` (creating them the first time).
+async fn grant_shares(
+    node: &NodeTalk,
+    shares: &[(String, PathBuf)],
+    ids: &mut std::collections::HashMap<String, String>,
+    peers: &[String],
+) -> Result<(), nodetalk_core::api::ApiError> {
+    use nodetalk_core::api::{ShareConfig, SharePeerConfig};
+    const ALL: [&str; 6] = [
+        "list",
+        "download",
+        "upload",
+        "overwrite",
+        "rename",
+        "delete",
+    ];
+    for (name, dir) in shares {
+        let saved = node
+            .save_share(ShareConfig {
+                id: ids.get(name).cloned().unwrap_or_default(),
+                name: name.clone(),
+                whole_computer: false,
+                root: dir.to_string_lossy().into_owned(),
+                trash: false,
+                created_at: 0,
+                peers: peers
+                    .iter()
+                    .map(|p| SharePeerConfig {
+                        peer_id: p.clone(),
+                        rights: ALL.map(String::from).to_vec(),
+                    })
+                    .collect(),
+            })
+            .await?;
+        ids.insert(name.clone(), saved.id);
+    }
+    Ok(())
 }
 
 /// A parsed `--share-op` and how it was written (echoed in the output).
@@ -415,6 +468,14 @@ async fn main() -> std::process::ExitCode {
     };
     let mut served = std::collections::HashSet::new();
     let mut share_served = std::collections::HashSet::new();
+    // --share: the shares made so far and the peers they are open to.
+    let mut share_ids = std::collections::HashMap::new();
+    let mut share_peers: Vec<String> = Vec::new();
+    if !args.share.is_empty()
+        && let Err(e) = node.set_setting("share.enabled", "1").await
+    {
+        eprintln!("nodetalk-cli: share: {e}");
+    }
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => break,
@@ -443,6 +504,16 @@ async fn main() -> std::process::ExitCode {
                             if let Err(e) = node.send_file(&peer_id, file).await {
                                 eprintln!("nodetalk-cli: send {}: {e}", file.display());
                             }
+                        }
+                    }
+                    if !args.share.is_empty()
+                        && let CoreEvent::PeerUpdated { peer } = &event
+                        && peer.peer.trust == Trust::Trusted
+                        && !share_peers.contains(&peer.peer.id)
+                    {
+                        share_peers.push(peer.peer.id.clone());
+                        if let Err(e) = grant_shares(&node, &args.share, &mut share_ids, &share_peers).await {
+                            eprintln!("nodetalk-cli: share: {e}");
                         }
                     }
                     if !args.share_op.is_empty()
@@ -599,6 +670,13 @@ mod tests {
             assert!(op(bad).is_err(), "{bad}");
         }
         assert_eq!(parse_share_op(" ls Team ").unwrap().raw, "ls Team");
+        assert_eq!(
+            parse_share("Team=/srv/team"),
+            Ok(("Team".to_owned(), PathBuf::from("/srv/team")))
+        );
+        for bad in ["Team", "=/x", "Team="] {
+            assert!(parse_share(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

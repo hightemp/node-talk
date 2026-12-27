@@ -42,7 +42,8 @@ cargo run -p nodetalk-cli -- --data /tmp/robot --nick robot --auto-trust --echo 
 `--share-op` (repeatable) works in the shares of every trusted peer that
 shares folders, once it connects: `ls SHARE[/PATH]`, `get SHARE/PATH`
 (into the downloads folder), `put SHARE[/DIR] FILE`, `mkdir SHARE/PATH`,
-`rm SHARE/PATH`; each prints a `share_op` line. To reach the Android
+`rm SHARE/PATH`; each prints a `share_op` line. `--share NAME=DIR`
+(repeatable) opens a folder to every trusted peer with every right. To reach the Android
 emulator, forward its port first (`adb forward tcp:47200 tcp:<port>`,
 then `--connect 127.0.0.1:47200`).
 

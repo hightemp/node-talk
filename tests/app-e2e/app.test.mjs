@@ -102,6 +102,90 @@ describe('NodeTalk app', { timeout: 180_000 }, () => {
 		assert.equal(readFileSync(saved, 'utf8'), 'NodeTalk e2e file\n');
 	});
 
+	test('a folder shared by the app is worked in by the peer (T-1508)', async () => {
+		await stop(cli);
+		const root = join(TMP, 'app-share');
+		mkdirSync(root, { recursive: true });
+		writeFileSync(join(root, 'a.txt'), 'from the app\n');
+		writeFileSync(join(root, 'old.txt'), 'bye\n');
+		const up = join(TMP, 'up.txt');
+		writeFileSync(up, 'from the peer\n');
+		const peer = (await s.invoke('peers')).find((p) => p.nickname === 'cli-peer');
+		assert.ok(peer, 'cli-peer is known');
+		await s.invoke('set_setting', { key: 'share.enabled', value: '1' });
+		const saved = await s.invoke('save_share', {
+			share: {
+				id: '',
+				name: 'Shared',
+				whole_computer: false,
+				root,
+				trash: false,
+				created_at: 0,
+				peers: [
+					{ peer_id: peer.id, rights: ['list', 'download', 'upload', 'delete'] }
+				]
+			}
+		});
+		assert.ok(saved.id, JSON.stringify(saved));
+		const net = await s.invoke('network_status');
+		cli = startCli(
+			[
+				'--connect', `127.0.0.1:${net.tcp_port}`,
+				'--share-op', 'ls Shared',
+				'--share-op', 'get Shared/a.txt',
+				'--share-op', `put Shared ${up}`,
+				'--share-op', 'rm Shared/old.txt'
+			],
+			'cli3'
+		);
+		const end = Date.now() + 30_000;
+		const done = () =>
+			existsSync(join(TMP, 'cli', 'downloads', 'a.txt')) &&
+			existsSync(join(root, 'up.txt')) &&
+			!existsSync(join(root, 'old.txt'));
+		while (!done() && Date.now() < end) await sleep(200);
+		assert.equal(readFileSync(join(TMP, 'cli', 'downloads', 'a.txt'), 'utf8'), 'from the app\n');
+		assert.equal(readFileSync(join(root, 'up.txt'), 'utf8'), 'from the peer\n');
+		assert.ok(!existsSync(join(root, 'old.txt')), 'old.txt deleted');
+	});
+
+	test("Files: a peer's share is opened and a file copied here (T-1508)", async () => {
+		await stop(cli);
+		const theirs = join(TMP, 'cli-share');
+		mkdirSync(theirs, { recursive: true });
+		writeFileSync(join(theirs, 'their-file.txt'), 'from their share\n');
+		const net = await s.invoke('network_status');
+		cli = startCli(['--connect', `127.0.0.1:${net.tcp_port}`, '--share', `Team=${theirs}`], 'cli4');
+		await (await s.find('button', 'Files')).click();
+		const home = (await s.invoke('local_roots'))[0].path;
+		// The right pane: pick the peer (a native select).
+		await s.waitFor(
+			`const sel = document.querySelector('[aria-label="Right pane"] select');
+			const opt = sel && [...sel.options].find((o) => o.textContent.trim() === 'cli-peer');
+			if (!opt) return false;
+			sel.value = opt.value;
+			sel.dispatchEvent(new Event('change', { bubbles: true }));
+			return true;`,
+			[],
+			{ timeout: 30_000, what: 'cli-peer in the right pane' }
+		);
+		const row = (name) =>
+			s.waitFor(
+				`return [...document.querySelectorAll('[aria-label="Right pane"] [role="option"]')]
+					.find((o) => o.textContent.trim().startsWith(arguments[0])) || null;`,
+				[name],
+				{ timeout: 20_000, what: `row ${name}` }
+			);
+		await (await row('Team')).click();
+		await s.keys('\uE007'); // Enter opens the share
+		await (await row('their-file.txt')).click();
+		await (await s.find('button', 'Copy to the other pane')).click();
+		const copied = join(home, 'their-file.txt');
+		const end = Date.now() + 30_000;
+		while (!existsSync(copied) && Date.now() < end) await sleep(200);
+		assert.equal(readFileSync(copied, 'utf8'), 'from their share\n');
+	});
+
 	test('the theme and the language switch live', async () => {
 		await (await s.find('button', 'Settings')).click();
 		await (await s.find('button', 'Appearance')).click();

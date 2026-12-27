@@ -323,3 +323,82 @@ async fn share_ops_work_on_a_peers_share() {
     let _ = std::fs::remove_dir_all(&cli_dir);
     let _ = std::fs::remove_dir_all(&me_dir);
 }
+
+/// T-1508: `--share NAME=DIR` opens a folder to every trusted peer, with
+/// every right, so the app's Files section can be checked against it.
+#[tokio::test]
+async fn share_flag_opens_a_folder_to_trusted_peers() {
+    let cli_dir = temp("nt-cli-owner");
+    let shared = cli_dir.join("team");
+    std::fs::create_dir_all(&shared).unwrap();
+    std::fs::write(shared.join("hello.txt"), b"from the cli").unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nodetalk-cli"))
+        .args([
+            "--data",
+            cli_dir.join("d").to_str().unwrap(),
+            "--nick",
+            "owner",
+        ])
+        .args(["--listen", "127.0.0.1:0", "--no-lan", "--auto-trust"])
+        .args(["--share", &format!("Team={}", shared.display())])
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let ready: serde_json::Value =
+        serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    let port = ready["tcp_port"].as_u64().unwrap() as u16;
+    let owner_id = ready["identity"]["peer_id"].as_str().unwrap().to_owned();
+    // Requests from a peer the owner does not trust yet go unanswered, so
+    // wait for its trust before asking.
+    let (trusted_tx, trusted_rx) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let mut tx = Some(trusted_tx);
+        while let Ok(Some(l)) = lines.next_line().await {
+            if l.contains("\"trust_accepted\"")
+                && let Some(tx) = tx.take()
+            {
+                let _ = tx.send(());
+            }
+        }
+    });
+
+    let me_dir = temp("nt-cli-owner-me");
+    let me = NodeTalk::start(NodeTalkConfig {
+        listen: Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))),
+        lan_discovery: false,
+        ..NodeTalkConfig::new(CorePaths::new(me_dir.join("d"), me_dir.join("dl")))
+    })
+    .await
+    .unwrap();
+    me.connect_manual(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
+        .await
+        .unwrap();
+    me.set_trust(&owner_id, Trust::Trusted).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), trusted_rx)
+        .await
+        .expect("the owner trusts us within 10 s")
+        .unwrap();
+
+    let share = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let Ok(list) = me.remote_shares(&owner_id).await
+                && let Some(s) = list.into_iter().find(|s| s.name == "Team")
+            {
+                return s;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("the share shows up within 10 s");
+    assert!(share.rights.iter().any(|r| r == "upload"), "{share:?}");
+    let page = me.remote_ls(&owner_id, &share.id, "", 0).await.unwrap();
+    assert_eq!(page.entries[0].name, "hello.txt");
+
+    me.shutdown().await;
+    child.kill().await.unwrap();
+    let _ = std::fs::remove_dir_all(&cli_dir);
+    let _ = std::fs::remove_dir_all(&me_dir);
+}

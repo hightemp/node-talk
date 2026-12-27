@@ -66,7 +66,10 @@ App E2E (T-1304) drives the real app (Tauri, core and UI) through
 `tauri-driver` with a small W3C WebDriver client (`tests/app-e2e/webdriver.mjs`,
 no dependencies): onboarding, adding `nodetalk-cli` by IP and trusting
 it, a chat answered by the CLI's echo, a file from the CLI accepted and
-saved, theme and language switching. `scripts/app-e2e.sh` runs it on
+saved, a folder shared by the app that the CLI lists, downloads from,
+uploads to and deletes in (`--share-op`), the Files section opening the
+CLI's share (`--share`) and copying a file into Home, theme and language
+switching. `scripts/app-e2e.sh` runs it on
 Xvfb in its own D-Bus session with a throwaway `HOME`/XDG dirs and no
 LAN discovery; it needs `WebKitWebDriver` (package `webkit2gtk-driver`;
 without root, `apt download webkit2gtk-driver` and put the extracted
