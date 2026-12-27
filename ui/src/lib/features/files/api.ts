@@ -136,16 +136,19 @@ export interface MockFilesApi extends FilesApi {
  * In-memory files: `local` is this device under `/` (Linux-like paths),
  * `peers` their shares. Transfers copy at once and report `done`.
  */
-export function createMockFilesApi(local: Tree, peers: MockPeerShares[] = []): MockFilesApi {
+export function createMockFilesApi(
+	local: Tree,
+	peers: MockPeerShares[] = [],
+	roots: LocalRoot[] = [
+		{ kind: 'home', name: '', path: '/home/me' },
+		{ kind: 'root', name: '', path: '/' }
+	]
+): MockFilesApi {
 	const api: MockFilesApi = {
 		local,
 		peers,
 		calls: [],
-		roots: () =>
-			Promise.resolve([
-				{ kind: 'home', name: '', path: '/home/me' },
-				{ kind: 'root', name: '', path: '/' }
-			]),
+		roots: () => Promise.resolve(roots),
 		list: (loc) => {
 			if (loc.kind === 'peer') {
 				const p = peers.find((x) => x.id === loc.peer);

@@ -3,6 +3,7 @@
 import { call, commands } from '#lib/ipc/index.ts';
 import type { ShareConfig } from '#lib/ipc/bindings.ts';
 import { isTauri } from '#lib/stores/app.ts';
+import { detectPlatform } from '#lib/ui/util.ts';
 
 export type { ShareConfig };
 
@@ -11,6 +12,9 @@ export interface SharesApi {
 	/** Creates (empty `id`) or replaces a share; the core validates it. */
 	save(share: ShareConfig): Promise<ShareConfig>;
 	remove(id: string): Promise<void>;
+	/** Android: the system folder picker, as a path on the device; null
+	 * when cancelled (T-1507). Desktops use the dialog plugin. */
+	pickFolder?: () => Promise<string | null>;
 }
 
 export const tauriSharesApi: SharesApi = {
@@ -63,5 +67,8 @@ let demo: MockSharesApi | undefined;
 
 /** The core inside Tauri, an in-memory list in the browser demo. */
 export function appSharesApi(): SharesApi {
-	return isTauri() ? tauriSharesApi : (demo ??= createMockSharesApi());
+	if (!isTauri()) return (demo ??= createMockSharesApi());
+	return detectPlatform() === 'android'
+		? { ...tauriSharesApi, pickFolder: () => call(commands.pickShareFolder()) }
+		: tauriSharesApi;
 }

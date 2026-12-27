@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- LAN discovery: receive broadcast/multicast datagrams (T-1102). -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -12,9 +13,18 @@
 
     <!-- Downloads into Download/NodeTalk by path: Android 8-9 need the
          permission, Android 10 the legacy flag, 11+ neither (T-1104). -->
+    <!-- Shared folders (T-1507) are served by path: Android 8-10 need
+         read and write, 11+ "all files access", which the user grants
+         in system settings. NodeTalk is not on Google Play. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
+        android:maxSdkVersion="29" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
 
     <!-- In-app updates (T-1208): the system still asks the user. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

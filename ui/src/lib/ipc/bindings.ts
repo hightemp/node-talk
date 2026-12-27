@@ -20,6 +20,19 @@ export const commands = {
 	saveShare: (share: ShareConfig, options?: InvokeOptions) => typedError<ShareConfig, ApiError>(__TAURI_INVOKE("save_share", { share }, options)),
 	deleteShare: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("delete_share", { id }, options)),
 	localRoots: (options?: InvokeOptions) => __TAURI_INVOKE<LocalRoot[]>("local_roots", undefined, options),
+	/**
+	 *  Whether the core may read shared storage by path (Android: "all files
+	 *  access", T-1507); always on desktop.
+	 */
+	storageAccess: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("storage_access", undefined, options),
+	/**  Opens the system screen that grants storage access (Android). */
+	requestStorageAccess: (options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("request_storage_access", undefined, options)),
+	/**
+	 *  A folder to share, from the system picker (Android, T-1507): its path
+	 *  on the device, `None` when cancelled, `invalid_input` for folders that
+	 *  are not on the device's storage (cloud providers).
+	 */
+	pickShareFolder: (options?: InvokeOptions) => typedError<string | null, ApiError>(__TAURI_INVOKE("pick_share_folder", undefined, options)),
 	localLs: (path: string, options?: InvokeOptions) => typedError<RemoteEntry[], ApiError>(__TAURI_INVOKE("local_ls", { path }, options)),
 	localMkdir: (path: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("local_mkdir", { path }, options)),
 	localRename: (from: string, to: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("local_rename", { from, to }, options)),
@@ -499,7 +512,10 @@ export type LocalFile = {
 
 /**  A starting point for browsing this device. */
 export type LocalRoot = {
-	/**  `home`, `root` (`/`) or `drive` (Windows). */
+	/**
+	 *  `home`, `root` (`/`), `drive` (Windows), or on Android `storage`
+	 *  (internal shared storage) and `card` (an SD card or USB drive).
+	 */
 	kind: string,
 	/**
 	 *  Shown name: empty for home and root (the UI names them), `C:` for

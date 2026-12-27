@@ -13,15 +13,17 @@
 		share: ShareConfig;
 		/** Trusted peers that can be given access. */
 		peers: PeerView[];
+		/** The platform has a trash (Android has none, FR-SH2). */
+		trashable?: boolean;
 		onsave: (share: ShareConfig) => Promise<void>;
 		onclose: () => void;
 	}
 
-	let { share, peers, onsave, onclose }: Props = $props();
+	let { share, peers, trashable = true, onsave, onclose }: Props = $props();
 
 	const initial = untrack(() => share);
 	let name = $state(initial.name);
-	let trash = $state(initial.trash);
+	let trash = $state(untrack(() => trashable) && initial.trash);
 	let access = $state<Record<string, Right[]>>(
 		Object.fromEntries(initial.peers.map((p) => [p.peer_id, ordered(p.rights)]))
 	);
@@ -82,7 +84,11 @@
 				{initial.whole_computer ? t('sharing.whole_computer') : initial.root}
 			</span>
 		</p>
-		<Checkbox label={t('sharing.trash')} bind:checked={trash} />
+		{#if trashable}
+			<Checkbox label={t('sharing.trash')} bind:checked={trash} />
+		{:else}
+			<p class="muted">{t('sharing.no_trash')}</p>
+		{/if}
 
 		<fieldset>
 			<legend>{t('sharing.peers')}</legend>

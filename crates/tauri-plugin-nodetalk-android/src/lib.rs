@@ -60,6 +60,69 @@ pub fn is_content_uri(path: &str) -> bool {
     path.starts_with("content://")
 }
 
+/// Shared storage as apps with "all files access" see it (T-1507).
+pub const PRIMARY_STORAGE: &str = "/storage/emulated/0";
+
+/// The folder behind a tree URI from the system folder picker
+/// (`ACTION_OPEN_DOCUMENT_TREE`), when it lies on the device's storage:
+/// the core shares it by path, which "all files access" allows (T-1507).
+/// Cloud providers and anything that does not map cleanly give `None`.
+pub fn tree_uri_path(uri: &str) -> Option<std::path::PathBuf> {
+    let rest = uri.strip_prefix("content://")?;
+    let (authority, rest) = rest.split_once('/')?;
+    let encoded = rest.strip_prefix("tree/")?;
+    let doc = percent_decode(encoded.split('/').next()?)?;
+    let path = match authority {
+        "com.android.externalstorage.documents" => {
+            let (volume, sub) = doc.split_once(':')?;
+            let base = match volume {
+                "primary" => PRIMARY_STORAGE.to_owned(),
+                "home" => format!("{PRIMARY_STORAGE}/Documents"),
+                v if !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') => {
+                    format!("/storage/{v}")
+                }
+                _ => return None,
+            };
+            if sub.is_empty() {
+                base
+            } else {
+                format!("{base}/{sub}")
+            }
+        }
+        "com.android.providers.downloads.documents" => match doc.as_str() {
+            "downloads" => format!("{PRIMARY_STORAGE}/Download"),
+            d => d
+                .strip_prefix("raw:")
+                .filter(|p| p.starts_with('/'))?
+                .to_owned(),
+        },
+        _ => return None,
+    };
+    let clean = path
+        .trim_end_matches('/')
+        .split('/')
+        .skip(1)
+        .all(|part| !part.is_empty() && part != "." && part != ".." && !part.contains('\0'));
+    clean.then(|| std::path::PathBuf::from(path.trim_end_matches('/')))
+}
+
+fn percent_decode(s: &str) -> Option<String> {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 /// What another app shared with NodeTalk (T-1105, `ACTION_SEND`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 pub struct SharedContent {
@@ -306,6 +369,36 @@ impl<R: Runtime> NodeTalkAndroid<R> {
             .status)
     }
 
+    /// The system folder picker; the tree URI, or `None` when cancelled
+    /// (T-1507). Blocks until the user is done: call off the main thread.
+    pub fn pick_folder(&self) -> Result<Option<String>> {
+        #[derive(Deserialize)]
+        struct Picked {
+            #[serde(default)]
+            uri: Option<String>,
+        }
+        Ok(self
+            .call::<Picked>("pickFolder")?
+            .uri
+            .filter(|u| is_content_uri(u)))
+    }
+
+    /// Whether NodeTalk may read and write shared storage by path ("all
+    /// files access" on Android 11+, the storage permissions before).
+    pub fn storage_access(&self) -> Result<bool> {
+        #[derive(Deserialize)]
+        struct Granted {
+            granted: bool,
+        }
+        Ok(self.call::<Granted>("storageAccess")?.granted)
+    }
+
+    /// Opens the system screen (or prompt) that grants storage access.
+    pub fn request_storage_access(&self) -> Result<()> {
+        self.call::<serde_json::Value>("requestStorageAccess")
+            .map(|_| ())
+    }
+
     /// The device name from Android settings, else the model (T-1106).
     pub fn device_name(&self) -> Result<String> {
         #[derive(Deserialize)]
@@ -427,6 +520,20 @@ impl<R: Runtime> NodeTalkAndroid<R> {
         Err(Error::Other("not on Android".into()))
     }
 
+    /// Desktop pickers go through the dialog plugin.
+    pub fn pick_folder(&self) -> Result<Option<String>> {
+        Err(Error::Other("not on Android".into()))
+    }
+
+    /// Desktops read files by path.
+    pub fn storage_access(&self) -> Result<bool> {
+        Ok(true)
+    }
+
+    pub fn request_storage_access(&self) -> Result<()> {
+        Ok(())
+    }
+
     /// Desktop names come from the host name in the core.
     pub fn device_name(&self) -> Result<String> {
         Err(Error::Other("not on Android".into()))
@@ -510,6 +617,9 @@ mod tests {
         };
         assert!(bridge.start_service(&notice).is_ok());
         assert!(bridge.stop_service().is_ok());
+        assert!(bridge.storage_access().unwrap());
+        assert!(bridge.request_storage_access().is_ok());
+        assert!(bridge.pick_folder().is_err());
     }
 
     #[test]
@@ -592,6 +702,29 @@ mod tests {
     }
 
     #[test]
+    fn shared_folders_are_reachable_by_path() {
+        // T-1507: the core serves shares with std::fs, so it needs "all
+        // files access" (11+) or the storage permissions (8-10), and the
+        // Kotlin side answers the bridge's commands.
+        let plugin = include_str!("../android/src/main/AndroidManifest.xml");
+        for perm in [
+            "android.permission.MANAGE_EXTERNAL_STORAGE",
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+        ] {
+            assert!(plugin.contains(perm), "{perm}");
+        }
+        let kotlin = include_str!("../android/src/main/java/NodeTalkPlugin.kt");
+        for cmd in [
+            "fun pickFolder(",
+            "fun storageAccess(",
+            "fun requestStorageAccess(",
+        ] {
+            assert!(kotlin.contains(cmd), "{cmd}");
+        }
+    }
+
+    #[test]
     fn notice_actions_use_the_kotlin_shape() {
         assert_eq!(
             from_json::<NoticeAction>(r#"{"action":"reply","peerId":"p","text":"ok","msgId":"m"}"#),
@@ -634,6 +767,61 @@ mod tests {
         assert_eq!(json["peerId"], "p");
         assert_eq!(json["msgId"], "m");
         assert!(json.get("replyHint").is_some());
+    }
+
+    #[test]
+    fn tree_uris_of_device_storage_become_paths() {
+        let path = |u: &str| tree_uri_path(u).map(|p| p.to_string_lossy().into_owned());
+        let ext = "content://com.android.externalstorage.documents/tree/";
+        assert_eq!(
+            path(&format!("{ext}primary%3ADocuments%2FWork")).as_deref(),
+            Some("/storage/emulated/0/Documents/Work")
+        );
+        assert_eq!(
+            path(&format!("{ext}primary%3A")).as_deref(),
+            Some("/storage/emulated/0")
+        );
+        // A document inside the tree still names the tree.
+        assert_eq!(
+            path(&format!(
+                "{ext}primary%3AMusic/document/primary%3AMusic%2Fa.mp3"
+            ))
+            .as_deref(),
+            Some("/storage/emulated/0/Music")
+        );
+        assert_eq!(
+            path(&format!("{ext}1A2B-3C4D%3APhotos%20%C3%A9t%C3%A9")).as_deref(),
+            Some("/storage/1A2B-3C4D/Photos \u{e9}t\u{e9}")
+        );
+        assert_eq!(
+            path(&format!("{ext}home%3ANotes")).as_deref(),
+            Some("/storage/emulated/0/Documents/Notes")
+        );
+        assert_eq!(
+            path("content://com.android.providers.downloads.documents/tree/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2FX")
+                .as_deref(),
+            Some("/storage/emulated/0/Download/X")
+        );
+        assert_eq!(
+            path("content://com.android.providers.downloads.documents/tree/downloads").as_deref(),
+            Some("/storage/emulated/0/Download")
+        );
+    }
+
+    #[test]
+    fn other_tree_uris_have_no_path() {
+        for u in [
+            "content://com.google.android.apps.docs.storage/tree/acc%3D1%3Bdoc%3Droot",
+            "content://com.android.externalstorage.documents/tree/primary%3A..%2Fx",
+            "content://com.android.externalstorage.documents/tree/..%3Ax",
+            "content://com.android.externalstorage.documents/document/primary%3AX",
+            "content://com.android.providers.downloads.documents/tree/raw%3Arelative",
+            "content://com.android.externalstorage.documents/tree/primary%3AX%00",
+            "file:///sdcard",
+            "",
+        ] {
+            assert_eq!(tree_uri_path(u), None, "{u}");
+        }
     }
 
     fn from_json<T: serde::de::DeserializeOwned>(s: &str) -> T {

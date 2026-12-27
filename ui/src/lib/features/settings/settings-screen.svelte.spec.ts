@@ -65,6 +65,32 @@ describe('SettingsScreen', () => {
 			.not.toBeChecked();
 	});
 
+	it('shares folders on phones with the system picker (T-1507)', async () => {
+		const { createMockSharesApi } = await import('#lib/features/sharing/api.ts');
+		const { createMockStorage } = await import('#lib/features/files/storage.ts');
+		const sharesApi = createMockSharesApi();
+		const pick = vi.fn(() => Promise.resolve('/storage/emulated/0/Music'));
+		sharesApi.pickFolder = pick;
+		const desktopPick = vi.fn(() => Promise.resolve('/nope'));
+		await view({
+			desktop: false,
+			sharesApi,
+			pickFolder: desktopPick,
+			storage: createMockStorage(true)
+		});
+		await page.getByRole('button', { name: 'Share a folder…' }).click();
+		await expect
+			.element(
+				page
+					.getByRole('dialog', { name: 'Shared folder' })
+					.getByText('/storage/emulated/0/Music')
+			)
+			.toBeVisible();
+		expect(pick).toHaveBeenCalledTimes(1);
+		expect(desktopPick).not.toHaveBeenCalled();
+		expect(page.getByRole('button', { name: 'Share the whole computer…' }).query()).toBeNull();
+	});
+
 	it('has no sharing section without shares', async () => {
 		await view();
 		await expect.element(page.getByRole('heading', { name: 'Chat', level: 2 })).toBeVisible();

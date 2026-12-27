@@ -4,6 +4,8 @@ import { page } from 'vitest/browser';
 import { makePeer } from '#lib/ipc/mock.ts';
 import { createMockSettingsApi } from '#lib/features/settings/api.ts';
 import { SettingsStore } from '#lib/features/settings/store.svelte.ts';
+import { ApiErrorException } from '#lib/ipc/index.ts';
+import { createMockStorage, type MockStorage } from '#lib/features/files/storage.ts';
 import { createMockSharesApi } from './api.ts';
 import SharingSettings from './SharingSettings.svelte';
 
@@ -15,7 +17,8 @@ async function setup(
 		seed?: Parameters<typeof createMockSharesApi>[0];
 		desktop?: boolean;
 		reject?: string;
-		pick?: string | null;
+		pick?: string | null | Error;
+		storage?: MockStorage;
 	} = {}
 ) {
 	const settings = createMockSettingsApi();
@@ -23,7 +26,9 @@ async function setup(
 	await store.load();
 	const api = createMockSharesApi(opts.seed ?? [], { reject: opts.reject });
 	const pickFolder = vi.fn(() =>
-		Promise.resolve(opts.pick === undefined ? '/home/me/Photos' : opts.pick)
+		opts.pick instanceof Error
+			? Promise.reject(opts.pick)
+			: Promise.resolve(opts.pick === undefined ? '/home/me/Photos' : opts.pick)
 	);
 	await render(SharingSettings, {
 		store,
@@ -31,6 +36,7 @@ async function setup(
 		peers: [alice, bob],
 		pickFolder,
 		desktop: opts.desktop ?? true,
+		storage: opts.storage,
 		show: () => true
 	});
 	return { settings, api, pickFolder };
@@ -146,5 +152,52 @@ describe('SharingSettings (T-1505)', () => {
 		await expect
 			.element(dialog.getByRole('alert'))
 			.toHaveTextContent("NodeTalk's own data cannot be shared");
+	});
+
+	it('on phones, deletes are permanent (T-1507)', async () => {
+		const { api } = await setup({ desktop: false, pick: '/storage/emulated/0/DCIM' });
+		await page.getByRole('button', { name: 'Share a folder…' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Shared folder' });
+		await expect.element(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('DCIM');
+		expect(
+			dialog.getByRole('checkbox', { name: 'Deleted files go to the trash' }).query()
+		).toBeNull();
+		await expect
+			.element(dialog.getByText('This device has no trash: deleted files are gone for good.'))
+			.toBeVisible();
+		await dialog.getByRole('button', { name: 'Save' }).click();
+		await vi.waitFor(() => expect(api.saved).toHaveLength(1));
+		expect(api.saved[0]).toMatchObject({ root: '/storage/emulated/0/DCIM', trash: false });
+	});
+
+	it('asks for access to all files first on phones (T-1507)', async () => {
+		const storage = createMockStorage(false);
+		const { pickFolder } = await setup({ desktop: false, storage });
+		await expect
+			.element(page.getByText('To share folders, NodeTalk needs access to all files.'))
+			.toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Share a folder…' })).toBeDisabled();
+		await page.getByRole('button', { name: 'Allow access…' }).click();
+		expect(storage.requests).toBe(1);
+		// The user comes back from system settings.
+		storage.grant();
+		window.dispatchEvent(new Event('focus'));
+		await expect.element(page.getByRole('button', { name: 'Share a folder…' })).toBeEnabled();
+		expect(page.getByRole('button', { name: 'Allow access…' }).query()).toBeNull();
+		expect(pickFolder).not.toHaveBeenCalled();
+	});
+
+	it('says when a picked folder is not on the device (T-1507)', async () => {
+		await setup({
+			desktop: false,
+			pick: new ApiErrorException({ kind: 'invalid_input', message: 'not on this device' })
+		});
+		await page.getByRole('button', { name: 'Share a folder…' }).click();
+		await expect
+			.element(page.getByRole('alert'))
+			.toHaveTextContent(
+				'This folder is not on the device. Pick one in internal storage or on a memory card.'
+			);
+		expect(page.getByRole('dialog').query()).toBeNull();
 	});
 });

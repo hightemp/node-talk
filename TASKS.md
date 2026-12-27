@@ -1273,9 +1273,25 @@ everything is v2 messages behind the `share` cap.
   `NodeTalkConfig::trash`) and Tauri commands for all share operations.
   Not done: image thumbnails in listings (T-1509) and copying between
   two folders of this device (T-1510). Phones stack the panes until T-1507._
-- [ ] **T-1507 Android** — browse, download and upload to peers' shares;
-  share folders picked with SAF (persisted URI permission); no "whole
-  device"; one-pane layout on phones with a pane switch.
+- [x] **T-1507 Android** — browse, download and upload to peers' shares;
+  share folders picked with SAF; no "whole device"; one-pane layout on
+  phones with a pane switch.
+  _Done: instead of a persisted URI permission, the core keeps serving
+  shares by path (no second file backend): the picked tree URI is turned
+  into a path on the device's storage (`tree_uri_path`: primary, memory
+  cards, the Documents "home" root, raw Downloads; cloud providers are
+  refused with "not on the device"), and the app asks once for "all
+  files access" (`MANAGE_EXTERNAL_STORAGE` on 11+, read/write storage on
+  8-10; NodeTalk is not on Google Play). Settings → Sharing is shown on
+  Android: an "Allow access…" row until access is granted (checked again
+  when the app comes back from system settings), "Share a folder…" uses
+  the system picker, no "whole computer", no trash option (deletes are
+  permanent there). Files: "This device" lists internal storage and
+  memory cards (`storage`, `card` roots), the same access row, and below
+  700 px one pane at a time with a "Left pane / Right pane" switch
+  (copy and move still go to the other pane). Visual scene
+  `phone-files`. The APK builds; not run on a phone yet — the manual
+  check is part of T-1508._
 - [ ] **T-1509 Image thumbnails in the Files section** — FR-SH4 asks
   for thumbnails of images in listings. Protocol: `share_thumb { req_id,
   share, path }` answered by `share_result` with `thumb` (base64 JPEG,

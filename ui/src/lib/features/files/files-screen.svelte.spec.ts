@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
 import { makePeer } from '#lib/ipc/mock.ts';
 import { createMockFilesApi, type MockFilesApi } from './api.ts';
+import { createMockStorage } from './storage.ts';
 import FilesScreen from './FilesScreen.svelte';
 
 const pat = makePeer({
@@ -203,5 +204,67 @@ describe('FilesScreen (T-1506)', () => {
 			.element(left().getByRole('combobox', { name: 'Location' }))
 			.toHaveValue('local:/home/me');
 		await expect.element(page.getByText('This folder is empty').first()).toBeVisible();
+	});
+
+	it('shows one pane at a time on phones (T-1507)', async () => {
+		await page.viewport(400, 800);
+		await setup();
+		const panes = page.getByRole('group', { name: 'Panes' });
+		await expect.element(row(left(), 'b.txt')).toBeVisible();
+		expect(right().query()).toBeNull();
+		await panes.getByRole('button', { name: 'Right pane' }).click();
+		await expect
+			.element(panes.getByRole('button', { name: 'Right pane' }))
+			.toHaveAttribute('aria-pressed', 'true');
+		expect(left().query()).toBeNull();
+		await openPeer(right());
+		await panes.getByRole('button', { name: 'Left pane' }).click();
+		await row(left(), 'b.txt').click();
+		await page.getByRole('button', { name: 'Copy to the other pane' }).click();
+		await vi.waitFor(() => expect(api.calls).toContain('upload b.txt fail'));
+		await panes.getByRole('button', { name: 'Right pane' }).click();
+		await expect.element(row(right(), 'b.txt')).toBeVisible();
+	});
+
+	it("lists Android's storage once access to files is granted (T-1507)", async () => {
+		const storage = createMockStorage(false);
+		const files = createMockFilesApi(
+			{ storage: { emulated: { '0': { DCIM: {}, 'a.jpg': 'jpeg' } } } },
+			[],
+			[
+				{ kind: 'storage', name: '', path: '/storage/emulated/0' },
+				{ kind: 'card', name: '1A2B-3C4D', path: '/storage/1A2B-3C4D' }
+			]
+		);
+		await render(FilesScreen, { api: files, peers: [], watch: vi.fn(), storage, trash: false });
+		await expect
+			.element(
+				page.getByText("To open this device's files, NodeTalk needs access to all files.")
+			)
+			.toBeVisible();
+		await page.getByRole('button', { name: 'Allow access…' }).click();
+		expect(storage.requests).toBe(1);
+		storage.grant();
+		window.dispatchEvent(new Event('focus'));
+		await expect.element(row(left(), 'a.jpg')).toBeVisible();
+		expect(page.getByRole('button', { name: 'Allow access…' }).query()).toBeNull();
+		const where = left().getByRole('combobox', { name: 'Location' });
+		await expect.element(where).toHaveValue('local:/storage/emulated/0');
+		await expect
+			.element(where.getByRole('option', { name: 'Internal storage' }))
+			.toBeInTheDocument();
+		await expect
+			.element(where.getByRole('option', { name: 'Memory card 1A2B-3C4D' }))
+			.toBeInTheDocument();
+		// No trash on Android.
+		await row(left(), 'a.jpg').click();
+		await page.getByRole('button', { name: 'Delete' }).click();
+		await expect
+			.element(
+				page
+					.getByRole('dialog', { name: 'Delete a.jpg?' })
+					.getByText('It is gone for good: this device has no trash.')
+			)
+			.toBeVisible();
 	});
 });

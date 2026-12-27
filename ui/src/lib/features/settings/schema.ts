@@ -32,8 +32,7 @@ export const SECTIONS: SectionDef[] = [
 	{ id: 'appearance', title: 'settings.section_appearance', icon: 'appearance' },
 	{ id: 'chat', title: 'settings.section_chat', icon: 'chats' },
 	{ id: 'files', title: 'settings.section_files', icon: 'file' },
-	// Desktop until Android shares SAF folders (T-1507).
-	{ id: 'sharing', title: 'settings.section_sharing', icon: 'folder', desktop: true },
+	{ id: 'sharing', title: 'settings.section_sharing', icon: 'folder' },
 	{ id: 'notifications', title: 'settings.section_notifications', icon: 'notifications' },
 	{ id: 'system', title: 'settings.section_system', icon: 'settings', desktop: true },
 	{ id: 'network', title: 'settings.section_network', icon: 'network' },

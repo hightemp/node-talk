@@ -4,6 +4,8 @@
 	// a relay between two peers, or a rename within one place. A move
 	// deletes the source only after every transfer has arrived. Name
 	// clashes ask "replace / keep both / skip" (with "apply to all").
+	// Phones show one pane at a time with a switch; Android lists its
+	// storage once "all files access" is granted (T-1507).
 	import { onMount, untrack } from 'svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import type { PeerView } from '#lib/ipc/backend.ts';
@@ -12,6 +14,7 @@
 	import { plan, type Entry, type Location } from './location.ts';
 	import { PaneState } from './pane.svelte.ts';
 	import Pane from './Pane.svelte';
+	import { watchStorage, type StorageAccess } from './storage.ts';
 
 	interface Props {
 		api: FilesApi;
@@ -19,9 +22,13 @@
 		peers: PeerView[];
 		/** Resolves when the transfers end: `true` if all arrived. */
 		watch: (ids: string[]) => Promise<boolean>;
+		/** Android: access to shared storage by path. */
+		storage?: StorageAccess;
+		/** Local deletes go to the trash (Android has none). */
+		trash?: boolean;
 	}
 
-	let { api, peers, watch }: Props = $props();
+	let { api, peers, watch, storage, trash = true }: Props = $props();
 
 	const panes = untrack(() => [new PaneState(api), new PaneState(api)] as const);
 	let activeIndex = $state<0 | 1>(0);
@@ -31,6 +38,10 @@
 	let roots = $state<LocalRoot[]>([]);
 	let error = $state<string | null>(null);
 	let notice = $state<string | null>(null);
+	let width = $state(1200);
+	const narrow = $derived(width < 700);
+	// Unknown until checked; desktops always have it.
+	let access = $state(true);
 
 	// Dialogs.
 	let naming = $state<{ mode: 'mkdir' | 'rename'; value: string; entry?: Entry } | null>(null);
@@ -49,7 +60,11 @@
 			? t('files_screen.home')
 			: r.kind === 'root'
 				? t('files_screen.file_system')
-				: r.name;
+				: r.kind === 'storage'
+					? t('files_screen.storage')
+					: r.kind === 'card'
+						? t('files_screen.card', { name: r.name })
+						: r.name;
 	const sources = $derived([
 		...roots.map((r) => ({ value: `local:${r.path}`, label: rootLabel(r) })),
 		...peers.map((p) => ({ value: `peer:${p.id}`, label: shown(p) }))
@@ -63,7 +78,22 @@
 				for (const p of panes)
 					void p.go({ kind: 'local', path: home.path }, `local:${home.path}`);
 		});
+		if (storage)
+			return watchStorage(storage, (on) => {
+				const gained = on && !access;
+				access = on;
+				// Listings made before the grant failed.
+				if (gained) for (const p of panes) if (p.loc?.kind === 'local') void p.load();
+			});
 	});
+
+	async function allowAccess(): Promise<void> {
+		try {
+			await storage?.request();
+		} catch (e) {
+			error = message(e);
+		}
+	}
 
 	function pickSource(pane: PaneState, value: string): void {
 		if (value.startsWith('local:')) {
@@ -236,6 +266,8 @@
 	}
 </script>
 
+<svelte:window bind:innerWidth={width} />
+
 <section class="files" aria-labelledby="files-title">
 	<header>
 		<h1 id="files-title">{t('files_screen.title')}</h1>
@@ -279,25 +311,49 @@
 			</Button>
 		</div>
 	</header>
+	{#if !access}
+		<div class="access">
+			<p>{t('files_screen.storage_needed')}</p>
+			<Button size="sm" variant="primary" onclick={() => void allowAccess()}>
+				{t('sharing.storage_allow')}
+			</Button>
+		</div>
+	{/if}
 	{#if error}<p class="message error" role="alert">{error}</p>{/if}
 	{#if notice}<p class="message" role="alert">{notice}</p>{/if}
+	{#if narrow}
+		<div class="switch" role="group" aria-label={t('files_screen.panes')}>
+			{#each [0, 1] as i (i)}
+				<Button
+					size="sm"
+					variant={activeIndex === i ? 'primary' : 'ghost'}
+					aria-pressed={activeIndex === i}
+					onclick={() => (activeIndex = i as 0 | 1)}
+				>
+					{t(i === 0 ? 'files_screen.left' : 'files_screen.right')}
+				</Button>
+			{/each}
+		</div>
+	{/if}
 	<div class="panes">
 		{#each panes as pane, i (i)}
-			<Pane
-				{pane}
-				label={t(i === 0 ? 'files_screen.left' : 'files_screen.right')}
-				{sources}
-				active={activeIndex === i}
-				onactivate={() => (activeIndex = i as 0 | 1)}
-				onsource={(v: string) => pickSource(pane, v)}
-				{onkey}
-				ondrag={() => (dragFrom = i as 0 | 1)}
-				ondropped={() => {
-					const from = dragFrom;
-					dragFrom = null;
-					if (from !== null && from !== i) void send('copy', from);
-				}}
-			/>
+			{#if !narrow || activeIndex === i}
+				<Pane
+					{pane}
+					label={t(i === 0 ? 'files_screen.left' : 'files_screen.right')}
+					{sources}
+					active={activeIndex === i}
+					onactivate={() => (activeIndex = i as 0 | 1)}
+					onsource={(v: string) => pickSource(pane, v)}
+					{onkey}
+					ondrag={() => (dragFrom = i as 0 | 1)}
+					ondropped={() => {
+						const from = dragFrom;
+						dragFrom = null;
+						if (from !== null && from !== i) void send('copy', from);
+					}}
+				/>
+			{/if}
 		{/each}
 	</div>
 </section>
@@ -340,7 +396,9 @@
 	description={t(
 		active.loc?.kind === 'share'
 			? 'files_screen.delete_remote_hint'
-			: 'files_screen.delete_hint'
+			: trash
+				? 'files_screen.delete_hint'
+				: 'files_screen.delete_hint_permanent'
 	)}
 	onclose={() => (deleting = null)}
 >
@@ -400,11 +458,23 @@
 		flex: 1;
 		min-block-size: 0;
 	}
-	@media (max-width: 700px) {
+	@media (max-width: 699px) {
 		.panes {
 			grid-template-columns: minmax(0, 1fr);
-			grid-auto-rows: minmax(16rem, 1fr);
 		}
+	}
+	.switch {
+		display: flex;
+		gap: var(--space-1);
+	}
+	.access {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.access p {
+		margin: 0;
 	}
 	.message {
 		margin: 0;

@@ -36,6 +36,7 @@
 	import { appFilesApi } from '#lib/features/files/api.ts';
 	import { watchTransfers } from '#lib/features/files/watch.ts';
 	import FilesScreen from '#lib/features/files/FilesScreen.svelte';
+	import { appStorage } from '#lib/features/files/storage.ts';
 	import { withNativePickers } from '#lib/features/transfers/actions.ts';
 	import type { TitlebarInfo } from '#lib/ipc/bindings.ts';
 	import ChatView from '#lib/features/chat/ChatView.svelte';
@@ -203,6 +204,8 @@
 	const settingsApi = appSettingsApi();
 	const sharesApi = appSharesApi();
 	const filesApi = appFilesApi();
+	// Android reads shared storage by path (T-1507).
+	const storage = appStorage();
 	// Peers whose shares can be opened now (T-1506).
 	const sharingPeers = $derived(
 		app.peers.sorted.filter(
@@ -321,7 +324,13 @@
 						/>
 					{/if}
 				{:else if nav.section === 'files'}
-					<FilesScreen api={filesApi} peers={sharingPeers} watch={watchMoves} />
+					<FilesScreen
+						api={filesApi}
+						peers={sharingPeers}
+						watch={watchMoves}
+						{storage}
+						trash={detectPlatform() !== 'android'}
+					/>
 				{:else if nav.section === 'transfers'}
 					<TransfersScreen
 						stores={app}
@@ -344,6 +353,7 @@
 						{updates}
 						pickUpdatePackage={settingsPickers.pickUpdatePackage}
 						{sharesApi}
+						{storage}
 					/>
 				{/if}
 			</main>

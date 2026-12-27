@@ -260,8 +260,11 @@ see it.
   trusted peers allowed to open it, and rights. "Whole computer" is a
   share of `/` (Linux, macOS) or of every drive (Windows, shown as a
   virtual root of drive letters), configured like any other share.
-  Android shares folders picked with the system folder picker (SAF);
-  it offers no "whole device".
+  Android shares folders picked with the system folder picker (SAF) on
+  the device's storage (internal or a memory card, not cloud
+  providers); it serves them by path, so it first asks for "all files
+  access" (Android 11+; the storage permissions on 8-10). It offers no
+  "whole device".
 - FR-SH2: **Rights** per share and per peer: list, download, upload
   (create files and folders), overwrite, rename/move, delete. All are
   available; the owner chooses which a share grants. Deletes go to the

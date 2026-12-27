@@ -24,7 +24,9 @@ import android.net.wifi.WifiManager
 import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.WebView
+import androidx.activity.result.ActivityResult
 import app.tauri.plugin.Channel
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -237,6 +239,72 @@ class NodeTalkPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve()
         } catch (e: Exception) {
             invoke.reject(e.message ?: "copy failed")
+        }
+    }
+
+    // ------------------------------------------- shared folders (T-1507)
+
+    /** The system folder picker; resolves `{uri}` (null when cancelled). */
+    @Command
+    fun pickFolder(invoke: Invoke) {
+        try {
+            startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "folderPicked")
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "no folder picker")
+        }
+    }
+
+    @ActivityCallback
+    fun folderPicked(invoke: Invoke, result: ActivityResult) {
+        val out = JSObject()
+        val uri = result.data?.data
+        if (result.resultCode == Activity.RESULT_OK && uri != null) out.put("uri", uri.toString())
+        invoke.resolve(out)
+    }
+
+    /** The core shares folders by path: "all files access" on 11+. */
+    private fun hasStorageAccess(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                .all { ContextCompat.checkSelfPermission(activity, it) == PackageManager.PERMISSION_GRANTED }
+        }
+
+    @Command
+    fun storageAccess(invoke: Invoke) {
+        val result = JSObject()
+        result.put("granted", hasStorageAccess())
+        invoke.resolve(result)
+    }
+
+    /** Opens the "all files access" screen (11+) or asks (8-10). */
+    @Command
+    fun requestStorageAccess(invoke: Invoke) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val app = Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + activity.packageName)
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    activity.startActivity(app)
+                } catch (e: Exception) {
+                    activity.startActivity(
+                        Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            } else if (!hasStorageAccess()) {
+                ActivityCompat.requestPermissions(
+                    activity,
+                    arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                    4507
+                )
+            }
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "cannot ask for storage access")
         }
     }
 

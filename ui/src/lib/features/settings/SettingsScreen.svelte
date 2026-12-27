@@ -36,6 +36,7 @@
 	import type { UpdatesStore } from '#lib/features/updates/store.svelte.ts';
 	import NetworkDiagnostics from '#lib/features/health/NetworkDiagnostics.svelte';
 	import SharingSettings from '#lib/features/sharing/SharingSettings.svelte';
+	import type { StorageAccess } from '#lib/features/files/storage.ts';
 	import type { SharesApi } from '#lib/features/sharing/api.ts';
 
 	interface Props {
@@ -58,6 +59,8 @@
 		pickUpdatePackage?: FilePickers['pickUpdatePackage'];
 		/** Settings → Sharing (T-1505); hidden without it. */
 		sharesApi?: SharesApi | null;
+		/** Android: access to shared storage by path (T-1507). */
+		storage?: StorageAccess;
 	}
 
 	let {
@@ -73,7 +76,8 @@
 		section = null,
 		updates = null,
 		pickUpdatePackage,
-		sharesApi = null
+		sharesApi = null,
+		storage
 	}: Props = $props();
 
 	const store = untrack(() => new SettingsStore(api));
@@ -766,8 +770,9 @@
 									{store}
 									api={sharesApi}
 									peers={trusted}
-									{pickFolder}
+									pickFolder={sharesApi.pickFolder ?? pickFolder}
 									desktop={isDesktop}
+									{storage}
 									{show}
 								/>
 							{/if}

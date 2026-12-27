@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct LocalRoot {
-    /// `home`, `root` (`/`) or `drive` (Windows).
+    /// `home`, `root` (`/`), `drive` (Windows), or on Android `storage`
+    /// (internal shared storage) and `card` (an SD card or USB drive).
     pub kind: String,
     /// Shown name: empty for home and root (the UI names them), `C:` for
     /// a drive.
@@ -74,9 +75,39 @@ fn list(dir: &Path) -> std::io::Result<Vec<RemoteEntry>> {
     Ok(out)
 }
 
+/// Android's shared storage (T-1507): `primary` (internal), then every
+/// volume under `storage` (cards; `emulated` and `self` are aliases).
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn storage_roots(storage: &Path, primary: &Path) -> Vec<LocalRoot> {
+    let mut roots = vec![LocalRoot {
+        kind: "storage".into(),
+        name: String::new(),
+        path: primary.to_string_lossy().into_owned(),
+    }];
+    let mut cards: Vec<_> = std::fs::read_dir(storage)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n != "emulated" && n != "self")
+        .collect();
+    cards.sort();
+    roots.extend(cards.into_iter().map(|name| LocalRoot {
+        kind: "card".into(),
+        path: storage.join(&name).to_string_lossy().into_owned(),
+        name,
+    }));
+    roots
+}
+
 impl NodeTalk {
-    /// Home, then the file system root or the drives.
+    /// Home, then the file system root or the drives; Android's shared
+    /// storage and cards.
     pub fn local_roots(&self) -> Vec<LocalRoot> {
+        if cfg!(target_os = "android") {
+            return storage_roots(Path::new("/storage"), Path::new("/storage/emulated/0"));
+        }
         let mut roots = Vec::new();
         if let Some(home) = std::env::home_dir() {
             roots.push(LocalRoot {
@@ -145,5 +176,34 @@ impl NodeTalk {
         tokio::task::spawn_blocking(move || trash(&p).map_err(|e| io(&p, &e)))
             .await
             .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn android_lists_internal_storage_then_cards() {
+        let dir = std::env::temp_dir().join(format!("nt-storage-{}", std::process::id()));
+        for d in ["emulated/0", "self/primary", "1A2B-3C4D", "0000-1111"] {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+        }
+        std::fs::write(dir.join("stray"), b"").unwrap();
+        let roots = storage_roots(&dir, &dir.join("emulated/0"));
+        let got: Vec<_> = roots
+            .iter()
+            .map(|r| (r.kind.as_str(), r.name.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("storage", ""),
+                ("card", "0000-1111"),
+                ("card", "1A2B-3C4D")
+            ]
+        );
+        assert_eq!(roots[2].path, dir.join("1A2B-3C4D").to_string_lossy());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

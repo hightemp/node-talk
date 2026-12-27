@@ -1,9 +1,12 @@
 <script lang="ts">
 	// Settings → Sharing (T-1505, PRD §5.4.1): the master switch (off by
 	// default), the shared folders and who may open them. "Whole computer"
-	// asks first and is desktop only (FR-SH1).
+	// asks first and is desktop only (FR-SH1). Android first needs "all
+	// files access" and deletes for good (T-1507).
 	import { onMount } from 'svelte';
 	import { t } from '#lib/i18n/index.ts';
+	import { ApiErrorException } from '#lib/ipc/index.ts';
+	import { watchStorage, type StorageAccess } from '#lib/features/files/storage.ts';
 	import type { PeerView } from '#lib/ipc/backend.ts';
 	import { Button, Dialog, Switch } from '#lib/ui/index.ts';
 	import type { SettingsStore } from '#lib/features/settings/store.svelte.ts';
@@ -18,11 +21,13 @@
 		peers: PeerView[];
 		pickFolder?: () => Promise<string | null>;
 		desktop: boolean;
+		/** Android: access to shared storage by path. */
+		storage?: StorageAccess;
 		/** Row filter from the settings search. */
 		show: (id: string) => boolean;
 	}
 
-	let { store, api, peers, pickFolder, desktop, show }: Props = $props();
+	let { store, api, peers, pickFolder, desktop, storage, show }: Props = $props();
 
 	let shares = $state<ShareConfig[]>([]);
 	let editing = $state<ShareConfig | null>(null);
@@ -32,7 +37,21 @@
 
 	const enabled = $derived(store.flag('share.enabled'));
 
-	onMount(() => void reload());
+	// Unknown until checked; desktops always have it.
+	let access = $state(true);
+
+	onMount(() => {
+		void reload();
+		if (storage) return watchStorage(storage, (on) => (access = on));
+	});
+
+	async function allowAccess(): Promise<void> {
+		try {
+			await storage?.request();
+		} catch (e) {
+			error = message(e);
+		}
+	}
 
 	async function reload(): Promise<void> {
 		try {
@@ -58,14 +77,25 @@
 		name: '',
 		whole_computer: false,
 		root: '',
-		trash: true,
+		// Android has no trash (FR-SH2).
+		trash: desktop,
 		created_at: 0,
 		peers: [],
 		...over
 	});
 
 	async function addFolder(): Promise<void> {
-		const picked = await pickFolder?.();
+		error = undefined;
+		let picked: string | null | undefined;
+		try {
+			picked = await pickFolder?.();
+		} catch (e) {
+			error =
+				e instanceof ApiErrorException && e.kind === 'invalid_input'
+					? t('sharing.folder_not_local')
+					: message(e);
+			return;
+		}
 		if (!picked) return;
 		editing = blank({ name: folderName(picked), root: picked });
 	}
@@ -141,9 +171,22 @@
 		{:else}
 			<p class="muted">{t('sharing.none')}</p>
 		{/if}
+		{#if !access}
+			<div class="access">
+				<p>{t('sharing.storage_needed')}</p>
+				<Button size="sm" variant="primary" onclick={() => void allowAccess()}>
+					{t('sharing.storage_allow')}
+				</Button>
+			</div>
+		{/if}
 		<div class="actions">
 			{#if pickFolder}
-				<Button size="sm" icon="folder-open" onclick={() => void addFolder()}>
+				<Button
+					size="sm"
+					icon="folder-open"
+					disabled={!access}
+					onclick={() => void addFolder()}
+				>
 					{t('sharing.add_folder')}
 				</Button>
 			{/if}
@@ -158,7 +201,13 @@
 {/if}
 
 {#if editing}
-	<ShareEditor share={editing} {peers} onsave={save} onclose={() => (editing = null)} />
+	<ShareEditor
+		share={editing}
+		{peers}
+		trashable={desktop}
+		onsave={save}
+		onclose={() => (editing = null)}
+	/>
 {/if}
 
 <Dialog
@@ -188,6 +237,16 @@
 </Dialog>
 
 <style>
+	.access {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		margin-block: var(--space-2);
+	}
+	.access p {
+		margin: 0;
+	}
 	.shares {
 		display: grid;
 		gap: var(--space-2);

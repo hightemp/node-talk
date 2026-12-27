@@ -83,6 +83,13 @@ test.describe('phone', () => {
 			await snap(page, `phone-chat-${mode}`);
 		});
 	}
+	test('files, one pane at a time (T-1507)', async ({ page }) => {
+		await open(page);
+		await page.getByRole('navigation').getByRole('button', { name: 'Files' }).click();
+		await expect(page.getByRole('group', { name: 'Panes' })).toBeVisible();
+		await expect(page.getByRole('option', { name: /^Documents\b/ })).toBeVisible();
+		await snap(page, 'phone-files');
+	});
 	test('trust request docked above the chat', async ({ page }) => {
 		await open(page, {}, { prompt: '' });
 		await openChat(page);

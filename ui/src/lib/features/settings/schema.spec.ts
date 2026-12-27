@@ -15,8 +15,8 @@ describe('settings schema', () => {
 	it('hides desktop-only sections on mobile', () => {
 		expect(visibleSections(true).map((s) => s.id)).toContain('system');
 		expect(visibleSections(false).map((s) => s.id)).not.toContain('system');
-		// Sharing on Android comes with T-1507.
-		expect(visibleSections(false).map((s) => s.id)).not.toContain('sharing');
+		// Android shares folders too (T-1507).
+		expect(visibleSections(false).map((s) => s.id)).toContain('sharing');
 	});
 
 	it('searches labels, section titles and keywords', () => {

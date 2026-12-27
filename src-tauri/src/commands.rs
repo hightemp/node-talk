@@ -99,6 +99,50 @@ pub fn local_roots(state: State<'_, AppState>) -> Vec<LocalRoot> {
     state.node.local_roots()
 }
 
+/// Whether the core may read shared storage by path (Android: "all files
+/// access", T-1507); always on desktop.
+#[tauri::command]
+#[specta::specta]
+pub fn storage_access(app: tauri::AppHandle<crate::AppRuntime>) -> bool {
+    use tauri_plugin_nodetalk_android::NodeTalkAndroidExt;
+    app.nodetalk_android().storage_access().unwrap_or(false)
+}
+
+/// Opens the system screen that grants storage access (Android).
+#[tauri::command]
+#[specta::specta]
+pub async fn request_storage_access(app: tauri::AppHandle<crate::AppRuntime>) -> Result<()> {
+    use tauri_plugin_nodetalk_android::NodeTalkAndroidExt;
+    app.nodetalk_android()
+        .request_storage_access()
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidState, e))
+}
+
+/// A folder to share, from the system picker (Android, T-1507): its path
+/// on the device, `None` when cancelled, `invalid_input` for folders that
+/// are not on the device's storage (cloud providers).
+#[tauri::command]
+#[specta::specta]
+pub async fn pick_share_folder(app: tauri::AppHandle<crate::AppRuntime>) -> Result<Option<String>> {
+    use tauri_plugin_nodetalk_android::{NodeTalkAndroidExt, tree_uri_path};
+    let picker = app.clone();
+    let uri = tauri::async_runtime::spawn_blocking(move || picker.nodetalk_android().pick_folder())
+        .await
+        .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidState, e))?;
+    let Some(uri) = uri else {
+        return Ok(None);
+    };
+    tree_uri_path(&uri)
+        .map(|p| Some(p.to_string_lossy().into_owned()))
+        .ok_or_else(|| {
+            ApiError::new(
+                ApiErrorKind::InvalidInput,
+                format!("not on this device: {uri}"),
+            )
+        })
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn local_ls(state: State<'_, AppState>, path: String) -> Result<Vec<RemoteEntry>> {
@@ -1545,6 +1589,20 @@ mod tests {
             .unwrap(),
             "1"
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn desktop_storage_needs_no_access_and_no_folder_picker() {
+        let dir = temp("nt-app-storage");
+        let (_app, w) = app(&dir);
+        assert_eq!(
+            invoke(&w, "storage_access", serde_json::json!({})).unwrap(),
+            true
+        );
+        assert!(invoke(&w, "request_storage_access", serde_json::json!({})).is_ok());
+        // Desktop folders come from the dialog plugin.
+        assert!(invoke(&w, "pick_share_folder", serde_json::json!({})).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 
