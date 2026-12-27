@@ -1337,8 +1337,9 @@ everything is v2 messages behind the `share` cap.
   QA checklist items 32–38 (Shared folders). Android done on the
   emulator (see QA results). App E2E (Linux and Windows in CI): the app
   serving a share to `nodetalk-cli`, and Files opening the CLI's share
-  (new CLI flags `--share-op` and `--share`). Left: a manual pass on
-  Windows and macOS, and "whole computer" (item 35) on a desktop._
+  (new CLI flags `--share-op` and `--share`). Windows 10 VM: items
+  32–37 passed, including "whole computer" after fixing its drive paths
+  (see QA results). Left: macOS, after the release (owner)._
 
 ## Backlog (post-1.0)
 
@@ -1350,6 +1351,12 @@ everything is v2 messages behind the `share` cap.
 - [ ] **T-B03 Add peer by QR code** (Android).
 - [ ] **T-B04 OS keychain for the identity key**.
 - [ ] **T-B05 `cargo fuzz` targets** for the v1/v2 decoders (nightly CI job).
+- [ ] **T-B06 Reconnect peers added by IP after a restart** — with LAN
+  discovery off (or blocked), peers added by IP stay offline after the
+  app restarts until they are added again (seen in the T-1508 Windows
+  pass and on the Android emulator). Keep their last addresses (PRD §12
+  "cache of last addresses") and dial them on start and with backoff;
+  a test that restarts a node and finds the peer connected again.
 
 ## Maintenance
 
