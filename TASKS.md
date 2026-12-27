@@ -1295,7 +1295,10 @@ everything is v2 messages behind the `share` cap.
   download and upload with matching SHA-256. That check found that an
   auto-accepting owner (`--accept-files`) could redirect an expected
   share upload into Downloads; `accept` now refuses share transfers.
-  Serving a share from the phone still needs a desktop client (T-1508)._
+  The phone serving its own share was checked the same way with the new
+  `nodetalk-cli --share-op` (`ls`, `get`, `put`, `mkdir`, `rm` through
+  `adb forward`): all worked in `/storage/emulated/0/Documents`, and
+  writes showed a notification on the phone._
 - [ ] **T-1509 Image thumbnails in the Files section** — FR-SH4 asks
   for thumbnails of images in listings. Protocol: `share_thumb { req_id,
   share, path }` answered by `share_result` with `thumb` (base64 JPEG,

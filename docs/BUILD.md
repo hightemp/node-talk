@@ -39,6 +39,13 @@ Headless peer for scripting and interop tests (JSON lines on stdout):
 cargo run -p nodetalk-cli -- --data /tmp/robot --nick robot --auto-trust --echo --accept-files
 ```
 
+`--share-op` (repeatable) works in the shares of every trusted peer that
+shares folders, once it connects: `ls SHARE[/PATH]`, `get SHARE/PATH`
+(into the downloads folder), `put SHARE[/DIR] FILE`, `mkdir SHARE/PATH`,
+`rm SHARE/PATH`; each prints a `share_op` line. To reach the Android
+emulator, forward its port first (`adb forward tcp:47200 tcp:<port>`,
+then `--connect 127.0.0.1:47200`).
+
 `--proto 1` makes it speak like NodeTalk 0.1.x (protocol v1 only, no
 encryption, key or capabilities). The Qt 0.1.x sources were removed
 after 1.0.0; build them from git tag `v1.0.0` (`legacy/qt`) if needed.

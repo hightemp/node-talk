@@ -52,6 +52,13 @@ struct Args {
     /// Send these texts to every trusted peer once it connects (repeatable).
     #[arg(long = "say")]
     say: Vec<String>,
+    /// Run on every trusted peer that shares folders, once, in order
+    /// (repeatable): `ls SHARE[/PATH]`, `get SHARE/PATH` (into the
+    /// downloads directory), `put SHARE[/DIR] LOCAL_FILE`, `mkdir
+    /// SHARE/PATH`, `rm SHARE/PATH`. SHARE is the share's name. Prints
+    /// `{"kind":"share_op","op":…,"ok":…}` per op.
+    #[arg(long = "share-op", value_parser = parse_share_op)]
+    share_op: Vec<ShareOpArg>,
     /// Parse update manifests with the client's parser and exit (release CI).
     #[arg(long = "check-manifest", num_args = 1..)]
     check_manifest: Vec<PathBuf>,
@@ -77,6 +84,210 @@ fn check_manifests(paths: &[PathBuf]) -> Result<Vec<String>, String> {
             ))
         })
         .collect()
+}
+
+/// One `--share-op` (T-1507 checks against phones).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ShareOp {
+    Ls {
+        share: String,
+        path: String,
+    },
+    Get {
+        share: String,
+        path: String,
+    },
+    Put {
+        share: String,
+        dir: String,
+        local: PathBuf,
+    },
+    Mkdir {
+        share: String,
+        path: String,
+    },
+    Rm {
+        share: String,
+        path: String,
+    },
+}
+
+impl ShareOp {
+    fn share(&self) -> &str {
+        match self {
+            Self::Ls { share, .. }
+            | Self::Get { share, .. }
+            | Self::Put { share, .. }
+            | Self::Mkdir { share, .. }
+            | Self::Rm { share, .. } => share,
+        }
+    }
+}
+
+/// A parsed `--share-op` and how it was written (echoed in the output).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ShareOpArg {
+    raw: String,
+    op: ShareOp,
+}
+
+fn parse_share_op(raw: &str) -> Result<ShareOpArg, String> {
+    Ok(ShareOpArg {
+        raw: raw.trim().to_owned(),
+        op: parse_op(raw)?,
+    })
+}
+
+/// `ls Team/sub` → share "Team", path "sub"; `put Team /tmp/a` → into the
+/// share's top folder.
+fn parse_op(raw: &str) -> Result<ShareOp, String> {
+    let raw = raw.trim();
+    let (op, rest) = raw
+        .split_once(' ')
+        .ok_or("expected `<op> <share>[/<path>]`")?;
+    let rest = rest.trim();
+    let (target, local) = match op {
+        "put" => {
+            let (t, l) = rest.split_once(' ').ok_or("put needs a local file")?;
+            (t, Some(PathBuf::from(l.trim())))
+        }
+        _ => (rest, None),
+    };
+    let (share, path) = target.split_once('/').unwrap_or((target, ""));
+    let (share, path) = (share.to_owned(), path.trim_matches('/').to_owned());
+    if share.is_empty() {
+        return Err("no share name".into());
+    }
+    let needs_path = |path: String| {
+        if path.is_empty() {
+            Err(format!("{op} needs a path inside the share"))
+        } else {
+            Ok(path)
+        }
+    };
+    Ok(match op {
+        "ls" => ShareOp::Ls { share, path },
+        "get" => ShareOp::Get {
+            share,
+            path: needs_path(path)?,
+        },
+        "put" => ShareOp::Put {
+            share,
+            dir: path,
+            local: local.expect("put has a file"),
+        },
+        "mkdir" => ShareOp::Mkdir {
+            share,
+            path: needs_path(path)?,
+        },
+        "rm" => ShareOp::Rm {
+            share,
+            path: needs_path(path)?,
+        },
+        other => return Err(format!("unknown share op `{other}`")),
+    })
+}
+
+/// Runs one op against a peer and returns what to print.
+async fn run_share_op(
+    node: &NodeTalk,
+    peer_id: &str,
+    arg: &ShareOpArg,
+    downloads: &std::path::Path,
+) -> serde_json::Value {
+    let (raw, op) = (arg.raw.as_str(), &arg.op);
+    let fail = |e: nodetalk_core::api::ApiError| {
+        let kind = serde_json::to_value(&e)
+            .ok()
+            .and_then(|v| v["kind"].as_str().map(str::to_owned))
+            .unwrap_or_default();
+        serde_json::json!({ "kind": "share_op", "op": raw, "peer_id": peer_id, "ok": false, "error": format!("{kind}: {e}") })
+    };
+    let shares = match node.remote_shares(peer_id).await {
+        Ok(s) => s,
+        Err(e) => return fail(e),
+    };
+    let Some(share) = shares.iter().find(|s| s.name == op.share()) else {
+        return serde_json::json!({ "kind": "share_op", "op": raw, "peer_id": peer_id, "ok": false, "error": "not_found: no such share" });
+    };
+    let id = share.id.as_str();
+    let done = |extra: serde_json::Value| {
+        let mut v =
+            serde_json::json!({ "kind": "share_op", "op": raw, "peer_id": peer_id, "ok": true });
+        if let (Some(v), serde_json::Value::Object(extra)) = (v.as_object_mut(), extra) {
+            v.extend(extra);
+        }
+        v
+    };
+    let result = match op {
+        ShareOp::Ls { path, .. } => {
+            let mut entries = Vec::new();
+            loop {
+                match node
+                    .remote_ls(peer_id, id, path, entries.len() as u64)
+                    .await
+                {
+                    Ok(page) => {
+                        let more = page.more && !page.entries.is_empty();
+                        entries.extend(page.entries);
+                        if !more {
+                            break Ok(done(serde_json::json!({ "entries": entries })));
+                        }
+                    }
+                    Err(e) => break Err(e),
+                }
+            }
+        }
+        ShareOp::Get { path, .. } => {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            node.remote_download(peer_id, id, path, &downloads.join(name), "keep_both")
+                .await
+                .map(|t| done(serde_json::json!({ "transfer": t })))
+        }
+        ShareOp::Put { dir, local, .. } => {
+            let name = local
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let path = if dir.is_empty() {
+                name
+            } else {
+                format!("{dir}/{name}")
+            };
+            node.remote_upload(peer_id, id, &path, local, "keep_both")
+                .await
+                .map(|t| done(serde_json::json!({ "transfer": t })))
+        }
+        ShareOp::Mkdir { path, .. } => node
+            .remote_mkdir(peer_id, id, path)
+            .await
+            .map(|()| done(serde_json::json!({}))),
+        ShareOp::Rm { path, .. } => node
+            .remote_delete(peer_id, id, path)
+            .await
+            .map(|()| done(serde_json::json!({}))),
+    };
+    result.unwrap_or_else(fail)
+}
+
+/// A peer whose shares `--share-op` can open: connected, trusted,
+/// encrypted, with the `share` capability, not served yet.
+fn ready_for_shares(
+    event: &CoreEvent,
+    served: &std::collections::HashSet<String>,
+) -> Option<String> {
+    match event {
+        CoreEvent::PeerUpdated { peer }
+            if peer.connected
+                && peer.encrypted
+                && peer.peer.trust == Trust::Trusted
+                && peer.shared_caps.iter().any(|c| c == "share")
+                && !served.contains(&peer.peer.id) =>
+        {
+            Some(peer.peer.id.clone())
+        }
+        _ => None,
+    }
 }
 
 /// The peer to send `--send` files and `--say` texts to, if this event makes one ready:
@@ -168,7 +379,7 @@ async fn main() -> std::process::ExitCode {
         listen: args.listen,
         lan_discovery: !args.no_lan,
         proto_v1_only: args.proto == 1,
-        ..NodeTalkConfig::new(CorePaths::new(&data, downloads))
+        ..NodeTalkConfig::new(CorePaths::new(&data, downloads.clone()))
     };
     let _log = nodetalk_core::logging::init(&config.paths.logs_dir(), "info").ok();
     let node = match NodeTalk::start(config).await {
@@ -203,6 +414,7 @@ async fn main() -> std::process::ExitCode {
         accept_files: args.accept_files,
     };
     let mut served = std::collections::HashSet::new();
+    let mut share_served = std::collections::HashSet::new();
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => break,
@@ -231,6 +443,14 @@ async fn main() -> std::process::ExitCode {
                             if let Err(e) = node.send_file(&peer_id, file).await {
                                 eprintln!("nodetalk-cli: send {}: {e}", file.display());
                             }
+                        }
+                    }
+                    if !args.share_op.is_empty()
+                        && let Some(peer_id) = ready_for_shares(&event, &share_served)
+                    {
+                        share_served.insert(peer_id.clone());
+                        for op in &args.share_op {
+                            print_json(&run_share_op(&node, &peer_id, op, &downloads).await);
                         }
                     }
                 }
@@ -334,6 +554,51 @@ mod tests {
         assert!(check_manifests(&[empty]).is_err());
         assert!(check_manifests(&[good, broken]).is_err());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn share_ops_are_parsed() {
+        let op = |s: &str| parse_op(s);
+        assert_eq!(
+            op("ls Team"),
+            Ok(ShareOp::Ls {
+                share: "Team".into(),
+                path: String::new()
+            })
+        );
+        assert_eq!(
+            op(" get Team/a/b.txt "),
+            Ok(ShareOp::Get {
+                share: "Team".into(),
+                path: "a/b.txt".into()
+            })
+        );
+        assert_eq!(
+            op("put Team/sub /tmp/x y.txt"),
+            Ok(ShareOp::Put {
+                share: "Team".into(),
+                dir: "sub".into(),
+                local: "/tmp/x y.txt".into()
+            })
+        );
+        assert_eq!(
+            op("rm Team/old/"),
+            Ok(ShareOp::Rm {
+                share: "Team".into(),
+                path: "old".into()
+            })
+        );
+        for bad in [
+            "ls",
+            "get Team",
+            "rm Team",
+            "put Team",
+            "mv Team/a",
+            "ls /x",
+        ] {
+            assert!(op(bad).is_err(), "{bad}");
+        }
+        assert_eq!(parse_share_op(" ls Team ").unwrap().raw, "ls Team");
     }
 
     #[test]

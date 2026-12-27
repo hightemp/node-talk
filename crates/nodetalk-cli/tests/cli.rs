@@ -172,3 +172,154 @@ fn proto_accepts_only_known_versions() {
         .unwrap();
     assert!(!out.status.success());
 }
+
+/// T-1507 check: `--share-op` browses, downloads, uploads, makes folders
+/// and deletes in a peer's share, printing one JSON line per op.
+#[tokio::test]
+async fn share_ops_work_on_a_peers_share() {
+    use nodetalk_core::api::{ShareConfig, SharePeerConfig};
+    let me_dir = temp("nt-cli-share-me");
+    let root = me_dir.join("shared");
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::write(root.join("a.txt"), b"alpha").unwrap();
+    std::fs::write(root.join("old.txt"), b"bye").unwrap();
+    let me = NodeTalk::start(NodeTalkConfig {
+        listen: Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))),
+        lan_discovery: false,
+        ..NodeTalkConfig::new(CorePaths::new(me_dir.join("d"), me_dir.join("dl")))
+    })
+    .await
+    .unwrap();
+    let mut events = me.subscribe();
+    let cli_dir = temp("nt-cli-share");
+    let robot = |ops: &[String]| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_nodetalk-cli"));
+        cmd.args(["--data", cli_dir.to_str().unwrap(), "--nick", "robot"])
+            .args(["--listen", "127.0.0.1:0", "--no-lan", "--auto-trust"])
+            .args(["--connect", &format!("127.0.0.1:{}", me.tcp_port())]);
+        for op in ops {
+            cmd.args(["--share-op", op]);
+        }
+        cmd.stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap()
+    };
+
+    // First run: both sides trust each other.
+    let mut child = robot(&[]);
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let ready: serde_json::Value =
+        serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    let robot_id = ready["identity"]["peer_id"].as_str().unwrap().to_owned();
+    tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
+    let mut trusted = false;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let Ok(CoreEvent::PeerUpdated { peer }) = events.recv().await
+                && peer.peer.id == robot_id
+                && peer.connected
+                && !trusted
+            {
+                me.set_trust(&robot_id, Trust::Trusted).await.unwrap();
+                trusted = true;
+            }
+            if let Ok(list) = me.peers().await
+                && list
+                    .iter()
+                    .any(|p| p.peer.id == robot_id && p.peer.trust == Trust::Trusted)
+                && trusted
+            {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("trusted within 10 s");
+    // Let the robot store our trust before it stops.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    child.kill().await.unwrap();
+
+    me.set_setting("share.enabled", "1").await.unwrap();
+    me.save_share(ShareConfig {
+        id: String::new(),
+        name: "Team".into(),
+        whole_computer: false,
+        root: root.to_string_lossy().into_owned(),
+        trash: false,
+        created_at: 0,
+        peers: vec![SharePeerConfig {
+            peer_id: robot_id.clone(),
+            rights: ["list", "download", "upload", "delete"]
+                .map(String::from)
+                .to_vec(),
+        }],
+    })
+    .await
+    .unwrap();
+
+    // Second run: the ops.
+    let local = cli_dir.join("up.txt");
+    std::fs::write(&local, b"from robot").unwrap();
+    let ops = [
+        "ls Team".to_owned(),
+        "get Team/a.txt".to_owned(),
+        format!("put Team/sub {}", local.display()),
+        "mkdir Team/made".to_owned(),
+        "rm Team/old.txt".to_owned(),
+        "ls Team/nowhere".to_owned(),
+    ];
+    let mut child = robot(&ops);
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut got = Vec::new();
+    tokio::time::timeout(Duration::from_secs(15), async {
+        while got.len() < ops.len() {
+            let line = lines.next_line().await.unwrap().unwrap();
+            let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+            if v["kind"] == "share_op" {
+                got.push(v);
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("six share ops within 15 s, got {got:?}"));
+    tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
+
+    assert_eq!(got[0]["op"], "ls Team");
+    let names: Vec<_> = got[0]["entries"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{}", got[0]))
+        .iter()
+        .map(|e| e["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(names, ["a.txt", "old.txt", "sub"]);
+    for op in &got[..5] {
+        assert_eq!(op["ok"], true, "{op}");
+    }
+    assert_eq!(got[5]["ok"], false);
+    assert!(
+        got[5]["error"].as_str().unwrap().starts_with("not_found"),
+        "{}",
+        got[5]
+    );
+
+    // Transfers finish after their op line.
+    let wait_file = |p: std::path::PathBuf, want: &'static [u8]| async move {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while std::fs::read(&p).ok().as_deref() != Some(want) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{} arrives", p.display()));
+    };
+    wait_file(cli_dir.join("downloads/a.txt"), b"alpha").await;
+    wait_file(root.join("sub/up.txt"), b"from robot").await;
+    assert!(root.join("made").is_dir());
+    assert!(!root.join("old.txt").exists());
+
+    me.shutdown().await;
+    child.kill().await.unwrap();
+    let _ = std::fs::remove_dir_all(&cli_dir);
+    let _ = std::fs::remove_dir_all(&me_dir);
+}
