@@ -75,6 +75,7 @@ export const ROWS: RowDef[] = [
 	row('chat', 'queue_ttl', 'settings.queue_ttl', ['offline', 'queue']),
 	row('files', 'downloads_dir', 'settings.downloads_dir', ['folder', 'save', 'download']),
 	row('files', 'auto_accept', 'settings.auto_accept', ['automatic', 'accept']),
+	row('files', 'thumbs', 'settings.files_thumbs', ['thumbnail', 'preview', 'picture', 'grid']),
 	row('files', 'parallel', 'settings.parallel', ['simultaneous', 'concurrent']),
 	row('files', 'chunk_size', 'settings.chunk_size', ['speed', 'block', 'chunk']),
 	row('sharing', 'sharing_enabled', 'sharing.enabled', ['share', 'sharing', 'remote', 'access']),

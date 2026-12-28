@@ -6,6 +6,7 @@ import {
 	parent,
 	plan,
 	sortEntries,
+	wantsThumb,
 	type Entry,
 	type Location
 } from './location.ts';
@@ -91,5 +92,36 @@ describe('file manager locations (T-1506)', () => {
 		expect(plan(local('/a'), share('in', ['list']), 'copy')).toBeNull();
 		expect(plan(share('x', ['list']), local('/a'), 'copy')).toBeNull();
 		expect(plan(share('x', ['list', 'download']), local('/a'), 'move')).toBeNull();
+	});
+});
+
+describe('wantsThumb (T-1509)', () => {
+	const file = (name: string): Entry => ({ name, kind: 'file', size: 1, mtime: 1 });
+	const share = (rights: string[]): Location => ({
+		kind: 'share',
+		peer: 'p',
+		peerName: 'pat',
+		share: 's',
+		shareName: 'Team',
+		rights,
+		path: 'photos'
+	});
+
+	it('asks for pictures only', () => {
+		const here: Location = { kind: 'local', path: '/home/me' };
+		expect(wantsThumb(here, file('cat.JPG'))).toBe(true);
+		for (const n of ['a.png', 'b.jpeg', 'c.webp', 'd.gif', 'e.bmp', 'f.jfif'])
+			expect(wantsThumb(here, file(n))).toBe(true);
+		expect(wantsThumb(here, file('notes.txt'))).toBe(false);
+		expect(wantsThumb(here, file('jpg'))).toBe(false);
+		expect(wantsThumb(here, { ...file('dir.png'), kind: 'dir' })).toBe(false);
+	});
+
+	it("needs the download right in a peer's share", () => {
+		expect(wantsThumb(share(['list', 'download']), file('cat.jpg'))).toBe(true);
+		expect(wantsThumb(share(['list']), file('cat.jpg'))).toBe(false);
+		expect(wantsThumb({ kind: 'peer', peer: 'p', peerName: 'pat' }, file('cat.jpg'))).toBe(
+			false
+		);
 	});
 });

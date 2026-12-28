@@ -108,7 +108,7 @@
 			'titlebar'
 		],
 		chat: ['send_key', 'read_receipts', 'markdown', 'queue_ttl'],
-		files: ['downloads_dir', 'auto_accept', 'parallel', 'chunk_size'],
+		files: ['downloads_dir', 'thumbs', 'auto_accept', 'parallel', 'chunk_size'],
 		sharing: ['sharing_enabled', 'shares'],
 		notifications: ['notify_enabled', 'notify_preview', 'dnd', 'notify_focused'],
 		system: ['autostart', 'start_in_tray', 'minimize_to_tray', 'close_to_tray'],
@@ -625,6 +625,16 @@
 											})}
 										</p>
 									{/if}
+								</div>
+							{/if}
+							{#if show('thumbs')}
+								<div class="row" data-row="thumbs">
+									<Switch
+										label={t('settings.files_thumbs')}
+										description={t('settings.files_thumbs_hint')}
+										checked={store.flag('files.thumbs')}
+										onchange={flag('files.thumbs')}
+									/>
 								</div>
 							{/if}
 							{#if show('auto_accept')}

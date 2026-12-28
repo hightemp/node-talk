@@ -1,7 +1,8 @@
 // One pane of the Files section (T-1506): where it is, what it lists,
 // what is selected and how it is sorted.
 import { SvelteSet } from 'svelte/reactivity';
-import type { FilesApi } from './api.ts';
+import type { FilesApi, View } from './api.ts';
+import { ThumbLoader } from './thumbs.ts';
 import { child, parent, sortEntries, type Entry, type Location, type SortKey } from './location.ts';
 
 export class PaneState {
@@ -17,6 +18,9 @@ export class PaneState {
 	cursor = $state<string | null>(null);
 	sortKey = $state<SortKey>('name');
 	sortDir = $state<1 | -1>(1);
+	view = $state<View>('list');
+	/** Thumbnails of this location's pictures (T-1509). */
+	readonly thumbs = new ThumbLoader(4);
 
 	sorted = $derived(sortEntries(this.entries, this.sortKey, this.sortDir));
 
@@ -26,6 +30,7 @@ export class PaneState {
 
 	async go(loc: Location, source?: string): Promise<void> {
 		this.loc = loc;
+		this.thumbs.clear();
 		if (source !== undefined) this.source = source;
 		this.selected.clear();
 		this.cursor = null;
@@ -105,6 +110,13 @@ export class PaneState {
 		this.selected.add(next);
 	}
 
+	/** A thumbnail for a tile, asked once per file version. */
+	thumb(e: Entry): Promise<string | null> {
+		const loc = this.loc;
+		if (!loc) return Promise.resolve(null);
+		return this.thumbs.request(thumbKey(e), () => this.api.thumb(loc, e));
+	}
+
 	sortBy(key: SortKey): void {
 		if (this.sortKey === key) this.sortDir = this.sortDir === 1 ? -1 : 1;
 		else {
@@ -113,3 +125,6 @@ export class PaneState {
 		}
 	}
 }
+
+/** Same name, size and date: the same picture. */
+export const thumbKey = (e: Entry) => `${e.name}\u0000${e.size}\u0000${e.mtime}`;

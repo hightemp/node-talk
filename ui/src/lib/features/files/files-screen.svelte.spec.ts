@@ -26,14 +26,22 @@ async function setup(rights = ['list', 'download', 'upload', 'rename', 'delete']
 				me: {
 					Docs: { 'note.txt': 'hello' },
 					'a.txt': 'aaa',
-					'b.txt': 'bbb'
+					'b.txt': 'bbb',
+					'cat.png': 'png'
 				}
 			}
 		},
 		[
 			{
 				id: 'p',
-				shares: [{ id: 's', name: 'Team', rights, files: { 'a.txt': 'theirs', Old: {} } }]
+				shares: [
+					{
+						id: 's',
+						name: 'Team',
+						rights,
+						files: { 'a.txt': 'theirs', Old: {}, 'dog.jpg': 'jpg' }
+					}
+				]
 			}
 		]
 	);
@@ -266,5 +274,55 @@ describe('FilesScreen (T-1506)', () => {
 					.getByText('It is gone for good: this device has no trash.')
 			)
 			.toBeVisible();
+	});
+
+	it('shows thumbnails of pictures in the grid only (T-1509)', async () => {
+		await setup();
+		const l = left();
+		await expect.element(row(l, 'cat.png')).toBeVisible();
+		expect(api.calls.filter((c) => c.startsWith('thumb'))).toEqual([]);
+		await l.getByRole('button', { name: 'Grid' }).click();
+		await expect
+			.element(l.getByRole('button', { name: 'Grid' }))
+			.toHaveAttribute('aria-pressed', 'true');
+		await vi.waitFor(() => expect(api.calls).toContain('thumb cat.png'));
+		await vi.waitFor(() =>
+			expect(row(l, 'cat.png').element().querySelector('img')?.getAttribute('src')).toMatch(
+				/^data:image/
+			)
+		);
+		expect(row(l, 'a.txt').element().querySelector('img')).toBeNull();
+		expect(api.calls).not.toContain('thumb a.txt');
+		expect(api.views).toEqual({ 0: 'grid' });
+		// Back to the list: icons again.
+		await l.getByRole('button', { name: 'List' }).click();
+		expect(row(l, 'cat.png').element().querySelector('img')).toBeNull();
+	});
+
+	it("needs the download right for a peer's pictures (T-1509)", async () => {
+		await setup(['list']);
+		const r = right();
+		await openPeer(r);
+		await r.getByRole('button', { name: 'Grid' }).click();
+		await expect.element(row(r, 'dog.jpg')).toBeVisible();
+		await new Promise((res) => setTimeout(res, 100));
+		expect(api.calls).not.toContain('thumb dog.jpg');
+	});
+
+	it('shows no thumbnails when they are turned off (T-1509)', async () => {
+		api = createMockFilesApi({ home: { me: { 'cat.png': 'png' } } }, [], undefined, {
+			thumbs: false,
+			views: { 1: 'grid' }
+		});
+		await render(FilesScreen, { api, peers: [], watch: vi.fn() });
+		const r = right();
+		// The remembered view.
+		await expect
+			.element(r.getByRole('button', { name: 'Grid' }))
+			.toHaveAttribute('aria-pressed', 'true');
+		await expect.element(row(r, 'cat.png')).toBeVisible();
+		await new Promise((res) => setTimeout(res, 100));
+		expect(api.calls.filter((c) => c.startsWith('thumb'))).toEqual([]);
+		expect(row(r, 'cat.png').element().querySelector('img')).toBeNull();
 	});
 });

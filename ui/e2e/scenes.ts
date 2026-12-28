@@ -91,6 +91,15 @@ export const SCENES: Scene[] = [
 		}
 	},
 	{ name: 'files', go: (p) => nav(p, 'Files') },
+	{
+		name: 'files-grid',
+		go: async (p) => {
+			await nav(p, 'Files');
+			const left = p.getByRole('region', { name: 'Left pane' });
+			await left.getByRole('button', { name: 'Grid' }).click();
+			await expect(left.locator('img').first()).toBeVisible();
+		}
+	},
 	{ name: 'transfers', go: (p) => nav(p, 'Transfers') },
 	{ name: 'events', go: (p) => nav(p, 'Event log') },
 	...SETTINGS_SECTIONS.map((section) => ({

@@ -9,6 +9,8 @@ import { joinLocal, type Entry, type Location, type Plan } from './location.ts';
 
 export type { LocalRoot };
 export type Conflict = 'fail' | 'replace' | 'keep_both';
+/** How a pane shows its items: a list, or a grid with thumbnails. */
+export type View = 'list' | 'grid';
 
 export interface FilesApi {
 	roots(): Promise<LocalRoot[]>;
@@ -26,6 +28,14 @@ export interface FilesApi {
 		to: Location,
 		conflict: Conflict
 	): Promise<Transfer[]>;
+	/** A thumbnail of a picture as a data URL; `null` if there is none
+	 * (T-1509). Callers check [`wantsThumb`] first. */
+	thumb(loc: Location, e: Entry): Promise<string | null>;
+	/** Thumbnails are on (`files.thumbs`, the default). */
+	thumbsOn(): Promise<boolean>;
+	/** The remembered view of the left (0) or right (1) pane. */
+	view(pane: 0 | 1): Promise<View>;
+	setView(pane: 0 | 1, view: View): Promise<void>;
 }
 
 const sharePath = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
@@ -111,6 +121,28 @@ export const tauriFilesApi: FilesApi = {
 				)
 			);
 		return Promise.reject(new Error('not possible here'));
+	},
+	async thumb(loc, e) {
+		try {
+			if (loc.kind === 'local')
+				return (await call(commands.localThumb(where(loc, e.name)))).data_url;
+			if (loc.kind === 'share')
+				return (await call(commands.remoteThumb(loc.peer, loc.share, where(loc, e.name))))
+					.data_url;
+		} catch {
+			// Not a picture we can read, a peer without the cap: an icon.
+		}
+		return null;
+	},
+	async thumbsOn() {
+		return (await call(commands.getSetting('files.thumbs')).catch(() => null)) !== '0';
+	},
+	async view(pane) {
+		const v = await call(commands.getSetting(`ui.files_view.${pane}`)).catch(() => null);
+		return v === 'grid' ? 'grid' : 'list';
+	},
+	async setView(pane, view) {
+		await call(commands.setSetting(`ui.files_view.${pane}`, view));
 	}
 };
 
@@ -130,6 +162,14 @@ export interface MockFilesApi extends FilesApi {
 	local: Tree;
 	peers: MockPeerShares[];
 	calls: string[];
+	/** Views stored with `setView` (and the starting ones). */
+	views: Partial<Record<0 | 1, View>>;
+}
+
+export interface MockFilesOptions {
+	/** `files.thumbs` (default on). */
+	thumbs?: boolean;
+	views?: Partial<Record<0 | 1, View>>;
 }
 
 /**
@@ -142,12 +182,29 @@ export function createMockFilesApi(
 	roots: LocalRoot[] = [
 		{ kind: 'home', name: '', path: '/home/me' },
 		{ kind: 'root', name: '', path: '/' }
-	]
+	],
+	opts: MockFilesOptions = {}
 ): MockFilesApi {
 	const api: MockFilesApi = {
 		local,
 		peers,
 		calls: [],
+		views: { ...opts.views },
+		thumb: (loc, e) => {
+			api.calls.push(`thumb ${e.name}`);
+			const hue = [...e.name].reduce((h, c) => h + c.charCodeAt(0), 0) % 360;
+			return Promise.resolve(
+				folder(loc)
+					? `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="hsl(${hue} 60% 60%)"/></svg>`)}`
+					: null
+			);
+		},
+		thumbsOn: () => Promise.resolve(opts.thumbs ?? true),
+		view: (pane) => Promise.resolve(api.views[pane] ?? 'list'),
+		setView: (pane, view) => {
+			api.views[pane] = view;
+			return Promise.resolve();
+		},
 		roots: () => Promise.resolve(roots),
 		list: (loc) => {
 			if (loc.kind === 'peer') {

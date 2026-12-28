@@ -10,7 +10,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import type { PeerView } from '#lib/ipc/backend.ts';
 	import { Button, Checkbox, Dialog, Input } from '#lib/ui/index.ts';
-	import type { Conflict, FilesApi, LocalRoot } from './api.ts';
+	import type { Conflict, FilesApi, LocalRoot, View } from './api.ts';
 	import { plan, type Entry, type Location } from './location.ts';
 	import { PaneState } from './pane.svelte.ts';
 	import Pane from './Pane.svelte';
@@ -70,7 +70,11 @@
 		...peers.map((p) => ({ value: `peer:${p.id}`, label: shown(p) }))
 	]);
 
+	let thumbsOn = $state(true);
+
 	onMount(() => {
+		void api.thumbsOn().then((on) => (thumbsOn = on));
+		for (const [i, p] of panes.entries()) void api.view(i as 0 | 1).then((v) => (p.view = v));
 		void api.roots().then((r) => {
 			roots = r;
 			const home = r[0];
@@ -346,6 +350,11 @@
 					onactivate={() => (activeIndex = i as 0 | 1)}
 					onsource={(v: string) => pickSource(pane, v)}
 					{onkey}
+					thumbs={thumbsOn}
+					onview={(v: View) => {
+						pane.view = v;
+						void api.setView(i as 0 | 1, v).catch(() => {});
+					}}
 					ondrag={() => (dragFrom = i as 0 | 1)}
 					ondropped={() => {
 						const from = dragFrom;

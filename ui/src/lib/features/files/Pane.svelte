@@ -3,12 +3,15 @@
 	// a sortable list of folders and files. Rows are listbox options:
 	// click selects (Ctrl/⌘ adds, Shift extends), double-click or Enter
 	// opens, Backspace goes up; rows can be dragged to the other pane.
+	// The grid view (T-1509) shows thumbnails of pictures, asked only for
+	// tiles in view; the list keeps icons.
 	import { i18n, t } from '#lib/i18n/index.ts';
 	import { formatDate } from '#lib/i18n/format.ts';
 	import { Icon, type IconName } from '#lib/icons/index.ts';
 	import { formatBytes } from '#lib/features/transfers/progress.ts';
-	import { crumbs, type Entry, type SortKey } from './location.ts';
-	import type { PaneState } from './pane.svelte.ts';
+	import type { View } from './api.ts';
+	import { crumbs, wantsThumb, type Entry, type SortKey } from './location.ts';
+	import { thumbKey, type PaneState } from './pane.svelte.ts';
 
 	interface Props {
 		pane: PaneState;
@@ -25,10 +28,70 @@
 		ondropped: () => void;
 		/** Rows of this pane are being dragged. */
 		ondrag: () => void;
+		/** Thumbnails are on (Settings → Files). */
+		thumbs?: boolean;
+		/** The list/grid switch was used. */
+		onview?: (view: View) => void;
 	}
 
-	let { pane, label, sources, active, onactivate, onsource, onkey, ondropped, ondrag }: Props =
-		$props();
+	let {
+		pane,
+		label,
+		sources,
+		active,
+		onactivate,
+		onsource,
+		onkey,
+		ondropped,
+		ondrag,
+		thumbs = true,
+		onview
+	}: Props = $props();
+
+	const grid = $derived(pane.view === 'grid');
+
+	interface Seen {
+		e: Entry;
+		/** Thumbnails wanted now (grid view, setting on). */
+		on: boolean;
+	}
+
+	/** Asks for a tile's thumbnail while it is in view (T-1509). */
+	function seen(node: HTMLElement, param: Seen) {
+		let p = param;
+		let visible = false;
+		const ask = () => {
+			const loc = pane.loc;
+			if (!p.on || !loc || !wantsThumb(loc, p.e)) return;
+			if (visible) void pane.thumb(p.e);
+			else pane.thumbs.cancel(thumbKey(p.e));
+		};
+		const io = new IntersectionObserver(
+			([hit]) => {
+				visible = !!hit?.isIntersecting;
+				ask();
+			},
+			{ root: list ?? null, rootMargin: '64px' }
+		);
+		io.observe(node);
+		return {
+			update(next: Seen) {
+				p = next;
+				ask();
+			},
+			destroy() {
+				io.disconnect();
+			}
+		};
+	}
+
+	const src = (e: Entry) => (thumbs && grid ? pane.thumbs.get(thumbKey(e)) : null);
+
+	/** Columns of the grid, for Up/Down. */
+	function columns(): number {
+		if (!grid || !list) return 1;
+		return getComputedStyle(list).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+	}
 
 	const id = $props.id();
 	let list = $state<HTMLElement>();
@@ -63,8 +126,9 @@
 	function keydown(e: KeyboardEvent): void {
 		const cur = pane.entry(pane.cursor);
 		const nav: Record<string, () => void> = {
-			ArrowDown: () => pane.step(1),
-			ArrowUp: () => pane.step(-1),
+			ArrowDown: () => pane.step(columns()),
+			ArrowUp: () => pane.step(-columns()),
+			...(grid ? { ArrowRight: () => pane.step(1), ArrowLeft: () => pane.step(-1) } : {}),
 			Home: () => pane.step(-Infinity),
 			End: () => pane.step(Infinity),
 			Enter: () => {
@@ -102,19 +166,35 @@
 				{/each}
 			</select>
 		</label>
-		<nav class="crumbs" aria-label={t('files_screen.path', { pane: label })}>
-			{#each path as c, i (i)}
-				{#if i > 0}<span class="sep" aria-hidden="true">›</span>{/if}
-				<button
-					type="button"
-					class="crumb"
-					aria-current={i === path.length - 1 ? 'location' : undefined}
-					onclick={() => void pane.go(c.to)}
-				>
-					{c.label}
-				</button>
-			{/each}
-		</nav>
+		<div class="bar">
+			<nav class="crumbs" aria-label={t('files_screen.path', { pane: label })}>
+				{#each path as c, i (i)}
+					{#if i > 0}<span class="sep" aria-hidden="true">›</span>{/if}
+					<button
+						type="button"
+						class="crumb"
+						aria-current={i === path.length - 1 ? 'location' : undefined}
+						onclick={() => void pane.go(c.to)}
+					>
+						{c.label}
+					</button>
+				{/each}
+			</nav>
+			<div class="views" role="group" aria-label={t('files_screen.view')}>
+				{#each [['list', 'files_screen.view_list'], ['grid', 'files_screen.view_grid']] as const as [v, name] (v)}
+					<button
+						type="button"
+						class="view"
+						aria-label={t(name)}
+						title={t(name)}
+						aria-pressed={pane.view === v}
+						onclick={() => onview?.(v)}
+					>
+						<Icon name={v} size="sm" />
+					</button>
+				{/each}
+			</div>
+		</div>
 	</div>
 
 	<div class="columns" role="presentation">
@@ -138,6 +218,7 @@
 		bind:this={list}
 		id="{id}-list"
 		class="list"
+		class:grid
 		class:over
 		role="listbox"
 		aria-multiselectable="true"
@@ -183,17 +264,33 @@
 					(ev.currentTarget as HTMLElement).focus();
 				}}
 				ondblclick={() => void openEntry(e)}
+				use:seen={{ e, on: thumbs && grid }}
 			>
-				<span class="name">
-					<Icon name={icon(e)} size="sm" />
-					<span class="text" dir="auto">{e.name}</span>
-				</span>
-				<span class="size">{e.kind === 'file' ? formatBytes(e.size, locale) : ''}</span>
-				<span class="mtime">
-					{e.mtime
-						? formatDate(e.mtime, locale, { dateStyle: 'short', timeStyle: 'short' })
-						: ''}
-				</span>
+				{#if grid}
+					{@const url = src(e)}
+					<span class="preview">
+						{#if url}
+							<img src={url} alt="" draggable="false" />
+						{:else}
+							<Icon name={icon(e)} size="lg" />
+						{/if}
+					</span>
+					<span class="text tile-name" dir="auto">{e.name}</span>
+				{:else}
+					<span class="name">
+						<Icon name={icon(e)} size="sm" />
+						<span class="text" dir="auto">{e.name}</span>
+					</span>
+					<span class="size">{e.kind === 'file' ? formatBytes(e.size, locale) : ''}</span>
+					<span class="mtime">
+						{e.mtime
+							? formatDate(e.mtime, locale, {
+									dateStyle: 'short',
+									timeStyle: 'short'
+								})
+							: ''}
+					</span>
+				{/if}
 			</div>
 		{/each}
 	</div>
@@ -226,6 +323,71 @@
 		background: var(--surface-1);
 		color: inherit;
 		font: inherit;
+	}
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.views {
+		display: flex;
+		gap: 2px;
+		margin-inline-start: auto;
+	}
+	.view {
+		display: grid;
+		place-items: center;
+		padding: var(--space-1);
+		border: none;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--text-muted);
+		cursor: pointer;
+	}
+	.view[aria-pressed='true'] {
+		background: var(--surface-2);
+		color: inherit;
+	}
+	.view:focus-visible {
+		outline: 2px solid var(--accent);
+	}
+	.list.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+		align-content: start;
+		gap: var(--space-2);
+		padding: var(--space-2);
+	}
+	.list.grid .note {
+		grid-column: 1 / -1;
+	}
+	.list.grid .row {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-1);
+		padding: var(--space-1);
+		border-radius: var(--radius-sm);
+	}
+	.preview {
+		display: grid;
+		place-items: center;
+		inline-size: 100%;
+		aspect-ratio: 4 / 3;
+		overflow: hidden;
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
+		color: var(--text-muted);
+	}
+	.preview img {
+		inline-size: 100%;
+		block-size: 100%;
+		object-fit: cover;
+	}
+	.tile-name {
+		max-inline-size: 100%;
+		font-size: var(--text-sm);
+		text-align: center;
 	}
 	.crumbs {
 		display: flex;

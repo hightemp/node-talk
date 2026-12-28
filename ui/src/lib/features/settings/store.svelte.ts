@@ -33,7 +33,8 @@ export const DEFAULTS = {
 	'compat.reject_downgrade': '1',
 	'compat.v1_enabled': '1',
 	'android.foreground_service': '1',
-	'share.enabled': '0'
+	'share.enabled': '0',
+	'files.thumbs': '1'
 } as const;
 
 export type SettingKey = keyof typeof DEFAULTS;

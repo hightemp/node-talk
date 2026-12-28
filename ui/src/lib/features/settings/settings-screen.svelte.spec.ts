@@ -91,6 +91,16 @@ describe('SettingsScreen', () => {
 		expect(page.getByRole('button', { name: 'Share the whole computer…' }).query()).toBeNull();
 	});
 
+	it('turns Files thumbnails off (T-1509)', async () => {
+		await view();
+		const toggle = page.getByRole('switch', { name: 'Show thumbnails in Files' });
+		await expect.element(toggle).toBeChecked();
+		await toggle.click();
+		await vi.waitFor(() => expect(api.values.get('files.thumbs')).toBe('0'));
+		await page.getByRole('searchbox', { name: 'Search settings' }).fill('thumbnail');
+		await expect.element(page.getByRole('heading', { name: 'Files', level: 2 })).toBeVisible();
+	});
+
 	it('has no sharing section without shares', async () => {
 		await view();
 		await expect.element(page.getByRole('heading', { name: 'Chat', level: 2 })).toBeVisible();

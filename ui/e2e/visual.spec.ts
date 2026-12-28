@@ -40,6 +40,7 @@ const KEY_SCENES = [
 	'palette',
 	'add-by-ip',
 	'files',
+	'files-grid',
 	'transfers',
 	'events',
 	'settings-appearance',

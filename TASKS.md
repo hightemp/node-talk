@@ -1304,7 +1304,7 @@ everything is v2 messages behind the `share` cap.
   `nodetalk-cli --share-op` (`ls`, `get`, `put`, `mkdir`, `rm` through
   `adb forward`): all worked in `/storage/emulated/0/Documents`, and
   writes showed a notification on the phone._
-- [ ] **T-1509 Image thumbnails in the Files section** — FR-SH4 asks
+- [x] **T-1509 Image thumbnails in the Files section** — FR-SH4 asks
   for thumbnails of images. Protocol: `share_thumb { req_id, share,
   path }` answered by `share_result` with `thumb` (base64 JPEG, ≤ 320
   px, ≤ 32 KiB) and the original `width`/`height`, behind a new cap
@@ -1321,6 +1321,17 @@ everything is v2 messages behind the `share` cap.
   them off (Settings → **Files**, "Show thumbnails", `files.thumbs`, on
   by default): then no `share_thumb` is sent, no local thumbnail is
   made, and the grid shows icons.
+  _Done: as above; the owner checks the path and the right, the service
+  makes the thumbnail (cache of 500, two at a time) and answers
+  `invalid` for files it cannot read. `remote_thumb`/`local_thumb` give
+  a data URL and refuse while `files.thumbs` is off. UI: `ThumbLoader`
+  (four in flight, once per name/size/date, queued ones dropped when a
+  tile scrolls away, cleared per location), `wantsThumb` (pictures;
+  download right in a peer's share), List/Grid switch per pane stored as
+  `ui.files_view.0/1`, arrows move by row in the grid. Tests: protocol
+  fixtures, ops, network (cache by mtime, fake pictures, no cap), API
+  and setting, loader, Files and Settings components, visual scene
+  `files-grid`, app E2E with a thumbnail from the CLI's share._
 - [ ] **T-1510 Copy and move between two folders of this device** —
   in the Files section, F5/F6 between two panes on this device copy or
   move files and folders (recursively) instead of being disabled: core

@@ -12,6 +12,8 @@ import UserPlus from '~icons/lucide/user-plus';
 import User from '~icons/lucide/user';
 import X from '~icons/lucide/x';
 import Copy from '~icons/lucide/copy';
+import List from '~icons/lucide/list';
+import LayoutGrid from '~icons/lucide/layout-grid';
 import EllipsisVertical from '~icons/lucide/ellipsis-vertical';
 import Check from '~icons/lucide/check';
 import CheckCheck from '~icons/lucide/check-check';
@@ -82,6 +84,8 @@ export const ICONS = {
 	peer: User,
 	close: X,
 	copy: Copy,
+	list: List,
+	grid: LayoutGrid,
 	more: EllipsisVertical,
 	'status-sent': Check,
 	'status-delivered': CheckCheck,

@@ -154,3 +154,19 @@ export function plan(from: Location, to: Location, mode: 'copy' | 'move'): Plan 
 	if (from.kind === 'local') return 'upload';
 	return to.kind === 'local' ? 'download' : 'relay';
 }
+
+/** Kinds of pictures the core makes thumbnails of (`thumbs::IMAGE_EXT`). */
+const PICTURES = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'jfif'];
+
+/**
+ * Whether a tile asks for a thumbnail (T-1509): pictures only, and in a
+ * peer's share only with the download right (a thumbnail shows the
+ * picture; the owner refuses otherwise).
+ */
+export function wantsThumb(loc: Location, e: Entry): boolean {
+	if (e.kind !== 'file') return false;
+	const dot = e.name.lastIndexOf('.');
+	if (dot <= 0 || !PICTURES.includes(e.name.slice(dot + 1).toLowerCase())) return false;
+	if (loc.kind === 'share') return loc.rights.includes('download');
+	return loc.kind === 'local';
+}

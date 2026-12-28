@@ -70,6 +70,12 @@ double click or Enter; Backspace goes up.
 - Copies run in **Transfers** with progress, pause, resume and cancel;
   they resume after a reconnect and are checked with SHA-256.
 
+- The **List / Grid** switch at the top of each pane (remembered per
+  pane): the grid shows thumbnails of pictures, yours and, with the
+  **Download** right, those in a peer's share (made by the owner; peers
+  older than 1.2 show icons). Settings → Files → **Show thumbnails in
+  Files** turns them off; then nothing is asked from peers.
+
 On phones the panes are shown one at a time: switch with **Left pane** /
 **Right pane** above them.
 

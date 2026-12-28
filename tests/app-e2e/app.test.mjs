@@ -154,6 +154,14 @@ describe('NodeTalk app', { timeout: 180_000 }, () => {
 		const theirs = join(TMP, 'cli-share');
 		mkdirSync(theirs, { recursive: true });
 		writeFileSync(join(theirs, 'their-file.txt'), 'from their share\n');
+		// An 8×6 PNG for the grid's thumbnail (T-1509).
+		writeFileSync(
+			join(theirs, 'pic.png'),
+			Buffer.from(
+				'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAFElEQVR4nGM8EaDBgA0wYRWlkwQAvboBTMC07KMAAAAASUVORK5CYII=',
+				'base64'
+			)
+		);
 		const net = await s.invoke('network_status');
 		cli = startCli(['--connect', `127.0.0.1:${net.tcp_port}`, '--share', `Team=${theirs}`], 'cli4');
 		await (await s.find('button', 'Files')).click();
@@ -180,6 +188,17 @@ describe('NodeTalk app', { timeout: 180_000 }, () => {
 		await s.keys('\uE007'); // Enter opens the share
 		await (await row('their-file.txt')).click();
 		await (await s.find('button', 'Copy to the other pane')).click();
+		// The grid shows the picture's thumbnail, made by the CLI (T-1509).
+		await s.exec(
+			`[...document.querySelectorAll('[aria-label="Right pane"] button')].find((b) => b.getAttribute('aria-label') === 'Grid').click();`
+		);
+		await s.waitFor(
+			`const o = [...document.querySelectorAll('[aria-label="Right pane"] [role="option"]')]
+				.find((x) => x.textContent.trim() === 'pic.png');
+			return o?.querySelector('img')?.getAttribute('src')?.startsWith('data:image/jpeg') || null;`,
+			[],
+			{ timeout: 20_000, what: 'the thumbnail of pic.png' }
+		);
 		const copied = join(home, 'their-file.txt');
 		const end = Date.now() + 30_000;
 		while (!existsSync(copied) && Date.now() < end) await sleep(200);
