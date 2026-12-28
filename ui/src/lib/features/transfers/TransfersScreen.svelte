@@ -108,6 +108,12 @@
 	};
 	const all = $derived(transfers.list);
 	const jobs = $derived(transfers.localJobs);
+	const JOB_STATES = {
+		running: 'transfers.local_state_running',
+		done: 'transfers.local_state_done',
+		failed: 'transfers.local_state_failed',
+		cancelled: 'transfers.local_state_cancelled'
+	} as const;
 
 	/** The folder a job copies into. */
 	const dirOf = (path: string) => {
@@ -339,7 +345,7 @@
 										})}
 									</span>
 								{/if}
-								<span>{t(`transfers.local_state_${j.state}`)}</span>
+								<span>{t(JOB_STATES[j.state])}</span>
 								{#if j.error}<span class="error">{j.error}</span>{/if}
 							</span>
 							{#if j.state === 'running'}
