@@ -1346,8 +1346,11 @@ everything is v2 messages behind the `share` cap.
   instead: `share_list` with an empty list and other `share_*` with
   `not_found`, which reveals nothing (FR-SH3) and ends the wait at once;
   the pane then says "{peer} shares nothing with you yet — they may not
-  have trusted you". Golden fixtures, a core test (untrusted asker gets
-  an answer within 1 s), a UI test for the hint.
+  have trusted you". When the peer's trust in us arrives later (or its
+  shares change), a pane showing that peer reloads its list by itself
+  instead of waiting for Refresh (seen in the T-1509 Windows E2E).
+  Golden fixtures, a core test (untrusted asker gets an answer within
+  1 s), UI tests for the hint and the reload.
 
 - [ ] **T-1508 Docs and QA** — user docs, `docs/PROTOCOL.md`, security
   notes (what a share exposes); QA on Linux, Windows, macOS and Android,
