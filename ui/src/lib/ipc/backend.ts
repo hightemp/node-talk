@@ -12,6 +12,7 @@ import type {
 	IdentityInfo,
 	IncomingShare_Serialize,
 	LocalFile,
+	LocalJob_Serialize,
 	Message_Serialize,
 	NetworkStatus,
 	PeerView_Serialize,
@@ -23,6 +24,7 @@ import type {
 export type PeerView = PeerView_Serialize;
 export type Message = Message_Serialize;
 export type Transfer = Transfer_Serialize;
+export type LocalJob = LocalJob_Serialize;
 export type LogEvent = Event_Serialize;
 export type CoreEvent = CoreEvent_Serialize;
 export type Draft = Draft_Serialize;
@@ -68,6 +70,9 @@ export interface Backend {
 	recentTransfers(limit: number): Promise<Transfer[]>;
 	/** Hides finished transfers from the screen (all when `ids` is null). */
 	clearTransfers(ids: string[] | null): Promise<number>;
+	/** Copies between folders of this device, this session (T-1510). */
+	localJobs(): Promise<LocalJob[]>;
+	cancelLocalJob(id: string): Promise<void>;
 	openTransfer(id: string): Promise<void>;
 	/** Thumbnail as a data URL, or null (T-909). */
 	transferThumb(id: string): Promise<string | null>;
@@ -128,6 +133,8 @@ export const tauriBackend: Backend = {
 	peerTransfers: (id) => call(commands.peerTransfers(id)),
 	recentTransfers: (limit) => call(commands.recentTransfers(limit)),
 	clearTransfers: (ids) => call(commands.clearTransfers(ids)),
+	localJobs: () => commands.localJobs(),
+	cancelLocalJob: (id) => ok(call(commands.cancelLocalJob(id))),
 	openTransfer: (id) => ok(call(commands.openTransfer(id))),
 	transferThumb: async (id) => {
 		const b64 = await call(commands.transferThumb(id));

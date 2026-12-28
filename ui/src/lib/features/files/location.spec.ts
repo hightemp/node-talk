@@ -83,10 +83,13 @@ describe('file manager locations (T-1506)', () => {
 		expect(plan(share('x'), other, 'copy')).toBe('relay');
 		expect(plan(share('x', ['list', 'rename']), share('y'), 'move')).toBe('rename');
 		expect(plan(share('x'), share('y'), 'move')).toBeNull();
-		expect(plan(local('/a'), local('/b'), 'move')).toBe('rename');
+		// Two folders of this device: a local job (T-1510).
+		expect(plan(local('/a'), local('/b'), 'move')).toBe('local');
+		expect(plan(local('/a'), local('/b'), 'copy')).toBe('local');
+		expect(plan(local('/a'), local('/a'), 'copy')).toBe('local');
+		expect(plan(local('/a'), local('/a'), 'move')).toBeNull();
 		expect(plan(local('/a'), share('in'), 'move')).toBe('upload');
 		// Copying on this device is the system file manager's job.
-		expect(plan(local('/a'), local('/b'), 'copy')).toBeNull();
 		// Not into a peer's list of shares, and not without the rights.
 		expect(plan(local('/a'), { kind: 'peer', peer: 'p', peerName: 'Pat' }, 'copy')).toBeNull();
 		expect(plan(local('/a'), share('in', ['list']), 'copy')).toBeNull();

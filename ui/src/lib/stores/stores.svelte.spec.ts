@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LocalJob } from '#lib/ipc/backend.ts';
 import {
 	createMockBackend,
 	makeMessage,
@@ -223,6 +224,40 @@ describe('TransfersStore (T-805)', () => {
 		expect(backend.calls.saveTransferAs).toEqual([['d', '/copy.bin']]);
 		await store.reject('x');
 		expect(backend.calls.rejectFile).toEqual([['x']]);
+	});
+
+	it('follows copies between folders of this device (T-1510)', async () => {
+		const job = (over: Partial<LocalJob>): LocalJob => ({
+			id: 'j',
+			name: 'Photos',
+			from: '/home/me/Photos',
+			to: '/mnt/usb/Photos',
+			remove_source: false,
+			state: 'running',
+			bytes_done: 0,
+			bytes_total: 100,
+			files_done: 0,
+			files_total: 3,
+			error: null,
+			started_at: 5,
+			finished_at: null,
+			...over
+		});
+		const backend = createMockBackend({
+			localJobs: [job({ id: 'old', state: 'done', started_at: 1 })]
+		});
+		const store = new TransfersStore(backend);
+		void backend.onCoreEvent((e) => store.handle(e));
+		await store.loadRecent();
+		expect(store.localJobs.map((j) => j.id)).toEqual(['old']);
+		backend.emit({ kind: 'local_job_updated', job: job({ bytes_done: 40 }) });
+		expect(store.localJobs.map((j) => j.id)).toEqual(['j', 'old']);
+		expect(store.localJob('j')?.bytes_done).toBe(40);
+		await store.cancelLocal('j');
+		expect(backend.calls.cancelLocalJob).toEqual([['j']]);
+		// Clearing also hides finished jobs.
+		await store.clear();
+		expect(store.localJobs.map((j) => j.id)).toEqual(['j']);
 	});
 
 	it('loads recent transfers and clears finished ones from the list (T-807)', async () => {

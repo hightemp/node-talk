@@ -1332,13 +1332,24 @@ everything is v2 messages behind the `share` cap.
   fixtures, ops, network (cache by mtime, fake pictures, no cap), API
   and setting, loader, Files and Settings components, visual scene
   `files-grid`, app E2E with a thumbnail from the CLI's share._
-- [ ] **T-1510 Copy and move between two folders of this device** —
+- [x] **T-1510 Copy and move between two folders of this device** —
   in the Files section, F5/F6 between two panes on this device copy or
   move files and folders (recursively) instead of being disabled: core
   `local_copy(from, to_dir, conflict)` running in the background with
   progress in Transfers (one entry per job), the same conflict question
   (replace / keep both / skip, for all), cancel; a move within one drive
   stays a rename. Tests for conflicts, folders and cancel.
+  _Done: `localcopy` in the core, one in-memory `LocalJob` per item
+  (not stored: they are short and end with the app) with bytes and files
+  progress, `LocalJobUpdated` events (≤ 10 Hz) and cancel. Files go to
+  `name.part`, folders into a hidden `.nodetalk-…` folder, renamed when
+  complete; "replace" sends the old one to the trash; a move on one
+  drive is a rename, across drives the source goes after the copy; a
+  folder cannot go into itself, symlinks are not followed. UI: `plan`
+  gives `local` for two local panes (a move into the same folder is
+  disabled), Transfers has an "On this device" section with progress,
+  errors and cancel, "Clear finished" hides finished jobs. Tests: core
+  (`local_copy.rs`), store, Files and Transfers components, app E2E._
 - [ ] **T-1511 Shares of a peer that has not trusted us yet** — today
   the owner's core drops `share_*` from a peer it does not trust (like
   all messages), so the Files section waits the full 30 s request

@@ -11,6 +11,7 @@ import type {
 	Message,
 	NetworkStatus,
 	PeerView,
+	LocalJob,
 	Transfer,
 	Trust
 } from './backend.ts';
@@ -139,6 +140,8 @@ export interface MockSeed {
 	images?: Record<string, string>;
 	/** A share waiting at start, as if it launched the app (T-1105). */
 	share?: IncomingShare;
+	/** Copies between folders of this device (T-1510). */
+	localJobs?: LocalJob[];
 }
 
 export interface MockBackend extends Backend {
@@ -414,6 +417,10 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 				.filter((t) => !hidden.has(t.id))
 				.sort((a, b) => (b.started_at ?? 0) - (a.started_at ?? 0))
 				.slice(0, limit),
+		localJobs: () => [...(seed.localJobs ?? [])],
+		cancelLocalJob: (jid) => {
+			record('cancelLocalJob', [jid]);
+		},
 		clearTransfers: (ids) => {
 			record('clearTransfers', [ids]);
 			const finished = [...transfers.values()].filter(

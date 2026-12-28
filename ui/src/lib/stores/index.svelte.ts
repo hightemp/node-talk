@@ -8,6 +8,7 @@ import type {
 	LogEvent,
 	Message,
 	PeerView,
+	LocalJob,
 	Transfer,
 	Trust
 } from '#lib/ipc/backend.ts';
@@ -357,7 +358,23 @@ export class TransfersStore {
 	/** Recent transfers for the transfers screen (T-807). */
 	async loadRecent(limit = RECENT_TRANSFERS): Promise<void> {
 		for (const t of await this.backend.recentTransfers(limit)) this.#put(t);
+		for (const j of await this.backend.localJobs()) this.#jobs.set(j.id, j);
 	}
+
+	#jobs = new SvelteMap<string, LocalJob>();
+
+	/** Copies between folders of this device (T-1510), newest first. */
+	localJobs = $derived(
+		[...this.#jobs.values()]
+			.filter((j) => !this.#cleared.has(j.id))
+			.sort((a, b) => b.started_at - a.started_at || b.id.localeCompare(a.id))
+	);
+
+	localJob(id: string): LocalJob | undefined {
+		return this.#jobs.get(id);
+	}
+
+	cancelLocal = (id: string) => this.backend.cancelLocalJob(id);
 
 	/** Hides finished transfers from `list`: the given ones, or all. */
 	async clear(ids?: string[]): Promise<void> {
@@ -366,6 +383,9 @@ export class TransfersStore {
 		const targets = ids
 			? ids.filter((id) => finished(this.#byId.get(id)))
 			: [...this.#byId.values()].filter(finished).map((t) => t.id);
+		// Finished copies on this device are only in memory: hidden here.
+		for (const j of this.#jobs.values())
+			if (j.state !== 'running' && (!ids || ids.includes(j.id))) this.#cleared.add(j.id);
 		if (ids && !targets.length) return;
 		await this.backend.clearTransfers(ids ? targets : null);
 		for (const id of targets) this.#cleared.add(id);
@@ -391,6 +411,10 @@ export class TransfersStore {
 	saveAs = (id: string, dest: string) => this.backend.saveTransferAs(id, dest);
 
 	handle(e: CoreEvent): void {
+		if (e.kind === 'local_job_updated') {
+			this.#jobs.set(e.job.id, e.job);
+			return;
+		}
 		if (e.kind !== 'transfer_updated') return;
 		const t = e.transfer;
 		this.#put(t);

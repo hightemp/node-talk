@@ -18,6 +18,7 @@ const pat = makePeer({
 
 let api: MockFilesApi;
 let watch: ReturnType<typeof vi.fn<(ids: string[]) => Promise<boolean>>>;
+let watchLocal: ReturnType<typeof vi.fn<(id: string) => Promise<boolean>>>;
 
 async function setup(rights = ['list', 'download', 'upload', 'rename', 'delete']) {
 	api = createMockFilesApi(
@@ -46,7 +47,8 @@ async function setup(rights = ['list', 'download', 'upload', 'rename', 'delete']
 		]
 	);
 	watch = vi.fn<(ids: string[]) => Promise<boolean>>(() => Promise.resolve(true));
-	await render(FilesScreen, { api, peers: [pat], watch });
+	watchLocal = vi.fn<(id: string) => Promise<boolean>>(() => Promise.resolve(true));
+	await render(FilesScreen, { api, peers: [pat], watch, watchLocal });
 }
 
 const left = () => page.getByRole('region', { name: 'Left pane' });
@@ -324,5 +326,42 @@ describe('FilesScreen (T-1506)', () => {
 		await new Promise((res) => setTimeout(res, 100));
 		expect(api.calls.filter((c) => c.startsWith('thumb'))).toEqual([]);
 		expect(row(r, 'cat.png').element().querySelector('img')).toBeNull();
+	});
+
+	it('copies and moves between two folders of this device (T-1510)', async () => {
+		await setup();
+		await row(right(), 'Docs').dblClick();
+		await expect.element(row(right(), 'note.txt')).toBeVisible();
+		await row(left(), 'a.txt').click();
+		await page.getByRole('button', { name: 'Copy to the other pane' }).click();
+		await vi.waitFor(() => expect(api.calls).toContain('local a.txt fail copy'));
+		expect(watchLocal).toHaveBeenCalledTimes(1);
+		await expect.element(row(right(), 'a.txt')).toBeVisible();
+		await expect.element(row(left(), 'a.txt')).toBeVisible();
+
+		await row(left(), 'b.txt').click();
+		await page.getByRole('button', { name: 'Move to the other pane' }).click();
+		await vi.waitFor(() => expect(api.calls).toContain('local b.txt fail move'));
+		await expect.element(row(right(), 'b.txt')).toBeVisible();
+		await vi.waitFor(() => expect(row(left(), 'b.txt').query()).toBeNull());
+	});
+
+	it('asks about a taken name and reports a failed copy (T-1510)', async () => {
+		await setup();
+		watchLocal.mockResolvedValue(false);
+		// Both panes show the home folder: a copy needs a new name.
+		await row(left(), 'a.txt').click();
+		await expect
+			.element(page.getByRole('button', { name: 'Move to the other pane' }))
+			.toBeDisabled();
+		await page.getByRole('button', { name: 'Copy to the other pane' }).click();
+		await page
+			.getByRole('dialog', { name: 'a.txt already exists' })
+			.getByRole('button', { name: 'Keep both' })
+			.click();
+		await vi.waitFor(() => expect(api.calls).toContain('local a.txt keep_both copy'));
+		await expect
+			.element(page.getByRole('alert'))
+			.toHaveTextContent('a.txt was not copied. See Transfers.');
 	});
 });

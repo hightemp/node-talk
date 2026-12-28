@@ -34,7 +34,7 @@
 	import { appSettingsApi } from '#lib/features/settings/api.ts';
 	import { appSharesApi } from '#lib/features/sharing/api.ts';
 	import { appFilesApi } from '#lib/features/files/api.ts';
-	import { watchTransfers } from '#lib/features/files/watch.ts';
+	import { watchLocalJob, watchTransfers } from '#lib/features/files/watch.ts';
 	import FilesScreen from '#lib/features/files/FilesScreen.svelte';
 	import { appStorage } from '#lib/features/files/storage.ts';
 	import { withNativePickers } from '#lib/features/transfers/actions.ts';
@@ -217,6 +217,8 @@
 		)
 	);
 	const watchMoves = watchTransfers((id) => app.transfers.get(id));
+	// Copies between folders of this device (T-1510).
+	const watchLocal = watchLocalJob((id) => app.transfers.localJob(id)?.state);
 	const settingsPickers = withNativePickers({}, isTauri());
 	const onTitlebar = (info: TitlebarInfo) =>
 		(titlebar = { custom: info.custom, platform: info.platform as Platform });
@@ -328,6 +330,7 @@
 						api={filesApi}
 						peers={sharingPeers}
 						watch={watchMoves}
+						{watchLocal}
 						{storage}
 						trash={detectPlatform() !== 'android'}
 					/>

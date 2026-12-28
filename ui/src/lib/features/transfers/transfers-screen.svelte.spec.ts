@@ -136,3 +136,55 @@ describe('TransfersScreen', () => {
 		st.stop();
 	});
 });
+
+describe('TransfersScreen: copies on this device (T-1510)', () => {
+	it('shows them with progress, errors and cancel', async () => {
+		await page.viewport(1100, 800);
+		const job = (over: Record<string, unknown>) => ({
+			id: 'j',
+			name: 'Photos',
+			from: '/home/me/Photos',
+			to: '/mnt/usb/Photos',
+			remove_source: false,
+			state: 'running' as const,
+			bytes_done: 250,
+			bytes_total: 1000,
+			files_done: 1,
+			files_total: 4,
+			error: null,
+			started_at: 50,
+			finished_at: null,
+			...over
+		});
+		const backend = createMockBackend({
+			localJobs: [
+				job({}),
+				job({
+					id: 'k',
+					name: 'notes.txt',
+					remove_source: true,
+					state: 'failed',
+					error: 'disk full',
+					files_total: 1,
+					started_at: 40
+				})
+			]
+		});
+		const stores = createStores(backend);
+		await stores.start();
+		await render(TransfersScreen, { stores, onopenchat: vi.fn() });
+		const local = page.getByRole('region', { name: 'On this device' });
+		await expect.element(local.getByText('Copy to /mnt/usb')).toBeVisible();
+		await expect.element(local.getByText('Move to /mnt/usb')).toBeVisible();
+		await expect.element(local.getByText('1 of 4 files')).toBeVisible();
+		await expect.element(local.getByText('disk full')).toBeVisible();
+		await expect
+			.element(local.getByRole('progressbar', { name: 'Copying Photos' }))
+			.toHaveAttribute('aria-valuenow', '25');
+		await local.getByRole('button', { name: 'Cancel copying Photos' }).click();
+		expect(backend.calls.cancelLocalJob).toEqual([['j']]);
+		expect(local.getByRole('button', { name: 'Cancel copying notes.txt' }).query()).toBeNull();
+		// No peer transfers: the empty state stays away while jobs show.
+		expect(page.getByText('No transfers yet').query()).toBeNull();
+	});
+});

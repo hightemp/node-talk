@@ -60,7 +60,11 @@ double click or Enter; Backspace goes up.
 - **Copy** (F5) and **Move** (F6) put the selection into the other pane:
   a download, an upload, or, between two peers' shares, a copy that
   streams through this device (the two peers need not know each other,
-  and nothing stays here). Drag and drop between panes copies.
+  and nothing stays here). Between two folders of this device it is a
+  local copy or move, listed under **On this device** in Transfers with
+  progress and cancel; nothing half-copied keeps the final name, and a
+  move on the same drive is an instant rename. Drag and drop between
+  panes copies.
 - **New folder** (F7), **Rename** (F2) and **Delete** (Del) work where
   the share's rights allow; buttons you cannot use are disabled.
 - When a name is taken you are asked **Replace**, **Keep both** (the

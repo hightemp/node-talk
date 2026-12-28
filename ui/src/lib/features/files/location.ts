@@ -131,7 +131,7 @@ export function sortEntries(list: Entry[], key: SortKey, dir: 1 | -1): Entry[] {
 const has = (loc: Location, right: string) =>
 	loc.kind === 'local' || (loc.kind === 'share' && loc.rights.includes(right));
 
-export type Plan = 'upload' | 'download' | 'relay' | 'rename';
+export type Plan = 'upload' | 'download' | 'relay' | 'rename' | 'local';
 
 /**
  * How items of `from` get into `to`: upload, download, a relay between
@@ -145,9 +145,11 @@ export function plan(from: Location, to: Location, mode: 'copy' | 'move'): Plan 
 		to.kind === 'share' &&
 		from.peer === to.peer &&
 		from.share === to.share;
-	const bothLocal = from.kind === 'local' && to.kind === 'local';
-	if (mode === 'move' && (sameShare || bothLocal)) return has(from, 'rename') ? 'rename' : null;
-	if (bothLocal) return null;
+	// Two folders of this device: a job in the core (T-1510); moving into
+	// the folder it is in does nothing.
+	if (from.kind === 'local' && to.kind === 'local')
+		return mode === 'move' && from.path === to.path ? null : 'local';
+	if (mode === 'move' && sameShare) return has(from, 'rename') ? 'rename' : null;
 	if (!has(to, 'upload')) return null;
 	if (from.kind === 'share' && !has(from, 'download')) return null;
 	if (mode === 'move' && !has(from, 'delete')) return null;

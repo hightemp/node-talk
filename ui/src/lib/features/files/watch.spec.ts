@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeTransfer } from '#lib/ipc/mock.ts';
 import type { Transfer } from '#lib/ipc/bindings.ts';
-import { watchTransfers } from './watch.ts';
+import { watchLocalJob, watchTransfers } from './watch.ts';
 
 describe('watchTransfers (T-1506 moves)', () => {
 	it('resolves once every transfer ended, true only if all arrived', async () => {
@@ -20,5 +20,17 @@ describe('watchTransfers (T-1506 moves)', () => {
 		known.set('c', makeTransfer({ id: 'c', state: 'cancelled' }));
 		await expect(watch(['a', 'c'])).resolves.toBe(false);
 		await expect(watch([])).resolves.toBe(true);
+	});
+});
+
+describe('watchLocalJob (T-1510)', () => {
+	it('resolves once the job ended, true only when done', async () => {
+		const states = new Map<string, string>([['j', 'running']]);
+		const wait = watchLocalJob((id) => states.get(id) as never, 5);
+		const done = wait('j');
+		states.set('j', 'done');
+		expect(await done).toBe(true);
+		states.set('k', 'failed');
+		expect(await wait('k')).toBe(false);
 	});
 });

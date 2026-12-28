@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Transfers screen (T-807): every active and recent transfer, filters,
-	// selection with bulk actions, and "clear finished".
+	// selection with bulk actions, and "clear finished". Copies between
+	// folders of this device (T-1510) have their own section on top.
 	import { SvelteSet } from 'svelte/reactivity';
 	import { onMount, untrack } from 'svelte';
 	import { i18n, t } from '#lib/i18n/index.ts';
@@ -106,6 +107,13 @@
 		return p ? p.display_name || p.nickname : undefined;
 	};
 	const all = $derived(transfers.list);
+	const jobs = $derived(transfers.localJobs);
+
+	/** The folder a job copies into. */
+	const dirOf = (path: string) => {
+		const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+		return cut > 0 ? path.slice(0, cut) : path;
+	};
 	const visible = $derived(filterTransfers(all, { state: stateFilter, dir, query }, peerName));
 	const chosen = $derived(visible.filter((x) => selected.has(x.id)));
 	const bulk = $derived(bulkActions(chosen));
@@ -291,7 +299,76 @@
 		{/if}
 	</header>
 
-	{#if all.length === 0}
+	{#if jobs.length}
+		<section class="local" aria-labelledby="local-title">
+			<h2 id="local-title">{t('transfers.local_title')}</h2>
+			<ul class="list local-list">
+				{#each jobs as j (j.id)}
+					<li data-job={j.id} class:failed={j.state === 'failed'}>
+						<span class="icon">
+							<Icon name={j.files_total > 1 ? 'folder' : 'file'} size="lg" />
+						</span>
+						<div class="text">
+							<span class="name" title={j.to} dir="auto">{j.name}</span>
+							<span class="sub">
+								<Icon name={j.remove_source ? 'transfers' : 'copy'} size="sm" />
+								<span>
+									{t(
+										j.remove_source
+											? 'transfers.local_move'
+											: 'transfers.local_copy',
+										{
+											dir: dirOf(j.to)
+										}
+									)}
+								</span>
+								<span>{when(j.started_at)}</span>
+							</span>
+							<span class="meta">
+								<span>
+									{t('transfers.local_bytes', {
+										done: formatBytes(j.bytes_done, i18n.locale),
+										total: formatBytes(j.bytes_total, i18n.locale)
+									})}
+								</span>
+								{#if j.files_total > 1}
+									<span>
+										{t('transfers.local_files', {
+											done: j.files_done,
+											total: j.files_total
+										})}
+									</span>
+								{/if}
+								<span>{t(`transfers.local_state_${j.state}`)}</span>
+								{#if j.error}<span class="error">{j.error}</span>{/if}
+							</span>
+							{#if j.state === 'running'}
+								<Progress
+									value={j.bytes_total ? j.bytes_done / j.bytes_total : 0}
+									label={t('transfers.local_progress', { name: j.name })}
+								/>
+							{/if}
+						</div>
+						<div class="actions">
+							{#if j.state === 'running'}
+								<IconButton
+									size="sm"
+									icon="close"
+									label={t('transfers.local_cancel', { name: j.name })}
+									tone="danger"
+									onclick={() => void transfers.cancelLocal(j.id).catch(fail)}
+								/>
+							{/if}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	{#if all.length === 0 && jobs.length}
+		<!-- Only copies on this device so far. -->
+	{:else if all.length === 0}
 		<EmptyState
 			icon="transfers"
 			title={t('transfers.empty_title')}
@@ -426,6 +503,26 @@
 	.count {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
+	}
+	.local {
+		display: grid;
+		gap: var(--space-1);
+		padding-block-start: var(--space-2);
+		border-block-end: 1px solid var(--border);
+	}
+	.local h2 {
+		margin: 0;
+		padding-inline: var(--space-4);
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--text-muted);
+	}
+	.local-list {
+		flex: none;
+		max-block-size: 40vh;
+	}
+	.meta .error {
+		color: var(--danger);
 	}
 	.list {
 		flex: 1;

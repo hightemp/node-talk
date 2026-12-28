@@ -22,13 +22,22 @@
 		peers: PeerView[];
 		/** Resolves when the transfers end: `true` if all arrived. */
 		watch: (ids: string[]) => Promise<boolean>;
+		/** Resolves when a copy on this device ends: `true` if done (T-1510). */
+		watchLocal?: (id: string) => Promise<boolean>;
 		/** Android: access to shared storage by path. */
 		storage?: StorageAccess;
 		/** Local deletes go to the trash (Android has none). */
 		trash?: boolean;
 	}
 
-	let { api, peers, watch, storage, trash = true }: Props = $props();
+	let {
+		api,
+		peers,
+		watch,
+		watchLocal = () => Promise.resolve(true),
+		storage,
+		trash = true
+	}: Props = $props();
 
 	const panes = untrack(() => [new PaneState(api), new PaneState(api)] as const);
 	let activeIndex = $state<0 | 1>(0);
@@ -175,6 +184,15 @@
 			try {
 				if (how === 'rename') {
 					await api.rename(src, e.name, dst, e.name);
+					continue;
+				}
+				if (how === 'local') {
+					const id = await api.localCopy(src, e, dst, conflict, mode === 'move');
+					void watchLocal(id).then((ok) => {
+						if (!ok) error = t('files_screen.local_failed', { name: e.name });
+						void from.load();
+						void to.load();
+					});
 					continue;
 				}
 				const ids = (await api.transfer(how, src, e, dst, conflict)).map((x) => x.id);

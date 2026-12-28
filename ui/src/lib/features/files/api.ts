@@ -22,12 +22,21 @@ export interface FilesApi {
 	remove(loc: Location, name: string): Promise<void>;
 	/** Starts copying `e` from `from` into the folder `to`. */
 	transfer(
-		how: Exclude<Plan, 'rename'>,
+		how: Exclude<Plan, 'rename' | 'local'>,
 		from: Location,
 		e: Entry,
 		to: Location,
 		conflict: Conflict
 	): Promise<Transfer[]>;
+	/** Copies or moves (`move`) `e` between two folders of this device;
+	 * resolves with the job id once it started (T-1510). */
+	localCopy(
+		from: Location,
+		e: Entry,
+		to: Location,
+		conflict: Conflict,
+		move: boolean
+	): Promise<string>;
 	/** A thumbnail of a picture as a data URL; `null` if there is none
 	 * (T-1509). Callers check [`wantsThumb`] first. */
 	thumb(loc: Location, e: Entry): Promise<string | null>;
@@ -122,6 +131,11 @@ export const tauriFilesApi: FilesApi = {
 			);
 		return Promise.reject(new Error('not possible here'));
 	},
+	async localCopy(from, e, to, conflict, move) {
+		if (from.kind !== 'local' || to.kind !== 'local') throw new Error('not possible here');
+		const job = await call(commands.localCopy(where(from, e.name), to.path, conflict, move));
+		return job.id;
+	},
 	async thumb(loc, e) {
 		try {
 			if (loc.kind === 'local')
@@ -198,6 +212,20 @@ export function createMockFilesApi(
 					? `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="hsl(${hue} 60% 60%)"/></svg>`)}`
 					: null
 			);
+		},
+		localCopy: (from, e, to, conflict, move) => {
+			api.calls.push(`local ${e.name} ${conflict} ${move ? 'move' : 'copy'}`);
+			const a = folder(from);
+			const b = folder(to);
+			if (!a || !b || !(e.name in a)) return Promise.reject(new Error('not found'));
+			let name = e.name;
+			if (name in b) {
+				if (conflict === 'fail') return Promise.reject(new Error(`${name} already exists`));
+				if (conflict === 'keep_both') name = `${name} (1)`;
+			}
+			b[name] = structuredClone(a[e.name]);
+			if (move) delete a[e.name];
+			return Promise.resolve(`job-${api.calls.length}`);
 		},
 		thumbsOn: () => Promise.resolve(opts.thumbs ?? true),
 		view: (pane) => Promise.resolve(api.views[pane] ?? 'list'),

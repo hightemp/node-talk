@@ -25,3 +25,26 @@ export function watchTransfers(
 			check();
 		});
 }
+
+/**
+ * Waits for a copy between folders of this device (T-1510): `get` reads
+ * the job's state (the transfers store); resolves `true` once it is done,
+ * `false` if it failed or was cancelled.
+ */
+export function watchLocalJob(
+	get: (id: string) => 'running' | 'done' | 'failed' | 'cancelled' | undefined,
+	everyMs = 300
+): (id: string) => Promise<boolean> {
+	return (id) =>
+		new Promise((resolve) => {
+			const check = () => {
+				const state = get(id);
+				if (state && state !== 'running') {
+					resolve(state === 'done');
+					return;
+				}
+				setTimeout(check, everyMs);
+			};
+			check();
+		});
+}

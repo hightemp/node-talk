@@ -210,6 +210,48 @@ describe('NodeTalk app', { timeout: 180_000 }, () => {
 		assert.equal(readFileSync(copied, 'utf8'), 'from their share\n');
 	});
 
+	test('Files copies between two folders of this device (T-1510)', async () => {
+		const home = (await s.invoke('local_roots'))[0].path;
+		const src = join(home, 'qa-src');
+		const dst = join(home, 'qa-dst');
+		mkdirSync(src, { recursive: true });
+		mkdirSync(dst, { recursive: true });
+		writeFileSync(join(src, 'local-one.txt'), 'copied here\n');
+		const go = (pane, path) =>
+			s.waitFor(
+				`const sel = document.querySelector('[aria-label="${pane}"] select');
+				if (!sel) return false;
+				sel.value = arguments[0];
+				sel.dispatchEvent(new Event('change', { bubbles: true }));
+				return true;`,
+				[`local:${home}`],
+				{ what: `${pane} at home` }
+			).then(() => path);
+		const row = (pane, name) =>
+			s.waitFor(
+				`return [...document.querySelectorAll('[aria-label="${pane}"] [role="option"]')]
+					.find((o) => o.textContent.trim().startsWith(arguments[0])) || null;`,
+				[name],
+				{ timeout: 20_000, what: `${pane}: ${name}` }
+			);
+		await (await s.find('button', 'Files')).click();
+		await go('Left pane');
+		await go('Right pane');
+		await (await row('Left pane', 'qa-src')).click();
+		await s.keys('\uE007');
+		await (await row('Right pane', 'qa-dst')).click();
+		await s.keys('\uE007');
+		await (await row('Left pane', 'local-one.txt')).click();
+		await (await s.find('button', 'Copy to the other pane')).click();
+		const copied = join(dst, 'local-one.txt');
+		const end = Date.now() + 20_000;
+		while (!existsSync(copied) && Date.now() < end) await sleep(200);
+		assert.equal(readFileSync(copied, 'utf8'), 'copied here\n');
+		assert.ok(existsSync(join(src, 'local-one.txt')), 'a copy keeps the source');
+		const jobs = await s.invoke('local_jobs');
+		assert.equal(jobs[0]?.state, 'done', JSON.stringify(jobs));
+	});
+
 	test('the theme and the language switch live', async () => {
 		await (await s.find('button', 'Settings')).click();
 		await (await s.find('button', 'Appearance')).click();
