@@ -153,18 +153,20 @@ impl LocalJobs {
                 from.display()
             )));
         }
-        let mut target = dir.join(name);
+        // Paths shown and used keep the caller's form; the canonical ones
+        // (`/private/var`, `\\?\C:`) only decide the checks.
+        let mut target = to_dir.join(name);
         let mut replace = false;
         if target.symlink_metadata().is_ok() {
             match clash {
                 Clash::Fail => return Err(CopyError::Exists(target)),
                 Clash::Replace => replace = true,
                 Clash::KeepBoth => {
-                    target = crate::transfers::unique_save_path(&dir, &name.to_string_lossy());
+                    target = crate::transfers::unique_save_path(to_dir, &name.to_string_lossy());
                 }
             }
         }
-        if replace && target == src {
+        if replace && dir.join(name) == src {
             return Err(CopyError::Exists(target));
         }
         let job = LocalJob {
@@ -197,7 +199,7 @@ impl LocalJobs {
         self.core
             .emit(CoreEvent::LocalJobUpdated { job: job.clone() });
         let this = self.clone();
-        let (id, from, to) = (job.id.clone(), src, target);
+        let (id, from, to) = (job.id.clone(), from.to_path_buf(), target);
         tokio::task::spawn_blocking(move || {
             let mut run = Run {
                 jobs: &this,
