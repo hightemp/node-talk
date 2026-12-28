@@ -3,8 +3,8 @@
 
 use crate::state::AppState;
 use nodetalk_core::api::{
-    ApiError, ApiErrorKind, IdentityInfo, LegacyStatus, LocalRoot, RemoteEntry, RemoteListing,
-    RemoteShare, ShareConfig, Thumbnail, UnreadCount,
+    ApiError, ApiErrorKind, IdentityInfo, LegacyStatus, LocalJob, LocalRoot, RemoteEntry,
+    RemoteListing, RemoteShare, ShareConfig, Thumbnail, UnreadCount,
 };
 use nodetalk_core::import::ImportReport;
 use nodetalk_core::model::{
@@ -147,6 +147,40 @@ pub async fn pick_share_folder(app: tauri::AppHandle<crate::AppRuntime>) -> Resu
 #[specta::specta]
 pub async fn local_ls(state: State<'_, AppState>, path: String) -> Result<Vec<RemoteEntry>> {
     state.node.local_ls(Path::new(&path)).await
+}
+
+/// Copies or moves a file or folder between two folders of this device
+/// in the background (T-1510).
+#[tauri::command]
+#[specta::specta]
+pub async fn local_copy(
+    state: State<'_, AppState>,
+    from: String,
+    to_dir: String,
+    conflict: String,
+    remove_source: bool,
+) -> Result<LocalJob> {
+    state
+        .node
+        .local_copy(
+            Path::new(&from),
+            Path::new(&to_dir),
+            &conflict,
+            remove_source,
+        )
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn local_jobs(state: State<'_, AppState>) -> Vec<LocalJob> {
+    state.node.local_jobs()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_local_job(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.node.cancel_local_job(&id)
 }
 
 /// A thumbnail of a picture on this device (T-1509).

@@ -36,6 +36,13 @@ export const commands = {
 	localLs: (path: string, options?: InvokeOptions) => typedError<RemoteEntry[], ApiError>(__TAURI_INVOKE("local_ls", { path }, options)),
 	/**  A thumbnail of a picture on this device (T-1509). */
 	localThumb: (path: string, options?: InvokeOptions) => typedError<Thumbnail, ApiError>(__TAURI_INVOKE("local_thumb", { path }, options)),
+	/**
+	 *  Copies or moves a file or folder between two folders of this device
+	 *  in the background (T-1510).
+	 */
+	localCopy: (from: string, toDir: string, conflict: string, removeSource: boolean, options?: InvokeOptions) => typedError<LocalJob_Serialize, ApiError>(__TAURI_INVOKE("local_copy", { from, toDir, conflict, removeSource }, options)),
+	localJobs: (options?: InvokeOptions) => __TAURI_INVOKE<LocalJob_Serialize[]>("local_jobs", undefined, options),
+	cancelLocalJob: (id: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("cancel_local_job", { id }, options)),
 	localMkdir: (path: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("local_mkdir", { path }, options)),
 	localRename: (from: string, to: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("local_rename", { from, to }, options)),
 	localDelete: (path: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("local_delete", { path }, options)),
@@ -263,6 +270,11 @@ export type CoreEvent_Deserialize =
  *  `share` is the share's name; `to` the new path of a rename.
  */
 { kind: "share_activity"; peer_id: string; op: ShareOp; share: string; path: string; to?: string | null } | 
+/**
+ *  A copy or move between two folders of this device progressed or
+ *  ended (T-1510, ≤ 10 Hz while running).
+ */
+{ kind: "local_job_updated"; job: LocalJob_Deserialize } | 
 /**  A newer version is available (T-1203; checks are scheduled). */
 { kind: "update_available"; offer: UpdateOffer_Deserialize };
 
@@ -298,6 +310,11 @@ export type CoreEvent_Serialize =
  *  `share` is the share's name; `to` the new path of a rename.
  */
 { kind: "share_activity"; peer_id: string; op: ShareOp; share: string; path: string; to: string | null } | 
+/**
+ *  A copy or move between two folders of this device progressed or
+ *  ended (T-1510, ≤ 10 Hz while running).
+ */
+{ kind: "local_job_updated"; job: LocalJob_Serialize } | 
 /**  A newer version is available (T-1203; checks are scheduled). */
 { kind: "update_available"; offer: UpdateOffer_Serialize };
 
@@ -512,6 +529,51 @@ export type LocalFile = {
 	path: string,
 	name: string,
 	size: number,
+};
+
+/**  One copy or move of a file or folder on this device. */
+export type LocalJob = LocalJob_Serialize | LocalJob_Deserialize;
+
+export type LocalJobState = "running" | "done" | "failed" | "cancelled";
+
+/**  One copy or move of a file or folder on this device. */
+export type LocalJob_Deserialize = {
+	id: string,
+	/**  The item's name. */
+	name: string,
+	from: string,
+	/**  The final path of the copy. */
+	to: string,
+	/**  A move: the source goes once the copy is complete. */
+	remove_source: boolean,
+	state: LocalJobState,
+	bytes_done: number,
+	bytes_total: number,
+	files_done: number,
+	files_total: number,
+	error?: string | null,
+	started_at: number,
+	finished_at?: number | null,
+};
+
+/**  One copy or move of a file or folder on this device. */
+export type LocalJob_Serialize = {
+	id: string,
+	/**  The item's name. */
+	name: string,
+	from: string,
+	/**  The final path of the copy. */
+	to: string,
+	/**  A move: the source goes once the copy is complete. */
+	remove_source: boolean,
+	state: LocalJobState,
+	bytes_done: number,
+	bytes_total: number,
+	files_done: number,
+	files_total: number,
+	error: string | null,
+	started_at: number,
+	finished_at: number | null,
 };
 
 /**  A starting point for browsing this device. */

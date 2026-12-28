@@ -3,6 +3,7 @@
 //! deletes go to the trash like in a file manager.
 
 use super::{ApiError, ApiErrorKind, NodeTalk, RemoteEntry};
+use crate::localcopy::LocalJob;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -189,6 +190,54 @@ impl NodeTalk {
         tokio::task::spawn_blocking(move || std::fs::rename(&f, &t).map_err(|e| io(&f, &e)))
             .await
             .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?
+    }
+
+    /// Copies or moves (`remove_source`) a file or folder into `to_dir`
+    /// in the background (T-1510); `conflict_policy` is `fail`,
+    /// `replace` (the old one goes to the trash) or `keep_both`.
+    pub async fn local_copy(
+        &self,
+        from: &Path,
+        to_dir: &Path,
+        conflict_policy: &str,
+        remove_source: bool,
+    ) -> Result<LocalJob, ApiError> {
+        use crate::localcopy::{Clash, CopyError};
+        let clash = match conflict_policy {
+            "fail" => Clash::Fail,
+            "replace" => Clash::Replace,
+            "keep_both" => Clash::KeepBoth,
+            other => {
+                return Err(ApiError::new(
+                    ApiErrorKind::InvalidInput,
+                    format!("unknown conflict policy {other:?}"),
+                ));
+            }
+        };
+        let now = self.clock.now_secs();
+        self.local_jobs
+            .start(from, to_dir, clash, remove_source, now)
+            .map_err(|e| {
+                let kind = match &e {
+                    CopyError::Invalid(_) => ApiErrorKind::InvalidInput,
+                    CopyError::NotFound(_) | CopyError::UnknownJob(_) => ApiErrorKind::NotFound,
+                    CopyError::Exists(_) => ApiErrorKind::Exists,
+                    CopyError::Io(_) => ApiErrorKind::Io,
+                };
+                ApiError::new(kind, e.to_string())
+            })
+    }
+
+    /// Copy and move jobs of this session, newest first.
+    pub fn local_jobs(&self) -> Vec<LocalJob> {
+        self.local_jobs.list()
+    }
+
+    /// Stops a running job; what it copied so far is removed.
+    pub fn cancel_local_job(&self, id: &str) -> Result<(), ApiError> {
+        self.local_jobs
+            .cancel(id)
+            .map_err(|e| ApiError::new(ApiErrorKind::NotFound, e.to_string()))
     }
 
     /// Fails while thumbnails are turned off (`files.thumbs`).

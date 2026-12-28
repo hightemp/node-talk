@@ -13,6 +13,7 @@ mod error;
 pub mod events;
 pub mod identity;
 pub mod import;
+pub mod localcopy;
 pub mod logging;
 pub mod model;
 pub mod net;

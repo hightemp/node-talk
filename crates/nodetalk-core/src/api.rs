@@ -4,6 +4,7 @@
 
 mod files;
 mod shares;
+pub use crate::localcopy::{LocalJob, LocalJobState};
 pub use files::{LocalRoot, Thumbnail};
 pub use shares::{RemoteEntry, RemoteListing, RemoteShare, ShareConfig, SharePeerConfig};
 
@@ -54,6 +55,9 @@ pub struct NodeTalkConfig {
     /// Moves deleted files to the trash (shared folders, Files section);
     /// `None` = the system trash. Tests inject their own.
     pub trash: Option<TrashHook>,
+    /// Tests only: a pause after each chunk of a local copy (T-1510), so
+    /// it can be cancelled midway.
+    pub copy_pause: Option<std::time::Duration>,
 }
 
 /// A trash function for [`NodeTalkConfig::trash`].
@@ -115,6 +119,7 @@ impl NodeTalkConfig {
             updates: None,
             proto_v1_only: false,
             trash: None,
+            copy_pause: None,
         }
     }
 }
@@ -307,6 +312,7 @@ pub struct NodeTalk {
     transfers: TransferService,
     shares: ShareService,
     trash: TrashFn,
+    local_jobs: crate::localcopy::LocalJobs,
     discovery: Option<Discovery>,
     discovery_status: DiscoveryStatus,
     default_downloads: PathBuf,
@@ -531,6 +537,8 @@ impl NodeTalk {
             nick,
         };
         tracing::info!(peer_id = %identity.peer_id, tcp_port, "NodeTalk started");
+        let local_jobs =
+            crate::localcopy::LocalJobs::new(core.clone(), trash.clone(), config.copy_pause);
         let node = Self {
             core,
             store,
@@ -539,6 +547,7 @@ impl NodeTalk {
             transfers,
             shares,
             trash,
+            local_jobs,
             discovery,
             discovery_status,
             default_downloads: paths.downloads_dir().to_path_buf(),
