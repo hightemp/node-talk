@@ -1145,7 +1145,12 @@ T-301 is done.
   runs under CPU load all passed. The test now polls state step by step
   ("timed out: b connects again" …) instead of waiting 3 s for events,
   so the next failure names the step and an event sent before a wait
-  cannot be missed. Keep open until it stays green on macOS._
+  cannot be missed. Keep open until it stays green on macOS.
+  2026-12-28: it failed again on macOS with "timed out: b connects
+  again": after the restart, `a` gets the new announce but no session
+  comes up within 10 s. Likely `a` still holds the old session (the
+  closed socket not noticed yet) and ignores the announce of a peer it
+  thinks is connected; look at the reconnect path together with T-B06._
 
 - [x] **T-1405 Fixes after 1.1.0 phone testing** (1.1.1)
   - [x] Camera photos at full resolution: the preview asks for the
