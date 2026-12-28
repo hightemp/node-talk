@@ -1305,17 +1305,22 @@ everything is v2 messages behind the `share` cap.
   `adb forward`): all worked in `/storage/emulated/0/Documents`, and
   writes showed a notification on the phone._
 - [ ] **T-1509 Image thumbnails in the Files section** — FR-SH4 asks
-  for thumbnails of images in listings. Protocol: `share_thumb { req_id,
-  share, path }` answered by `share_result` with `thumb` (base64 JPEG,
-  ≤ 320 px, ≤ 32 KiB, made by the owner with `thumbs::make` and cached
-  by path and mtime) behind a new cap `share_thumb`, so 1.2 peers
-  without it just show icons; golden fixtures and docs/PROTOCOL.md.
-  Local files get thumbnails the same way without the network. UI:
-  asked only for visible rows (lazy, a few at a time), cached per
-  location, a grid/list view switch in each pane. A setting turns them
-  off (Settings → Sharing, "Show thumbnails in Files", `files.thumbs`,
-  on by default): then no `share_thumb` is sent and no local thumbnail
-  is made, and panes show icons only.
+  for thumbnails of images. Protocol: `share_thumb { req_id, share,
+  path }` answered by `share_result` with `thumb` (base64 JPEG, ≤ 320
+  px, ≤ 32 KiB) and the original `width`/`height`, behind a new cap
+  `share_thumb`, so 1.2 peers without it just show icons; golden
+  fixtures and docs/PROTOCOL.md. Owner: the same path rules as other
+  requests, needs the **download** right (a thumbnail shows the
+  picture), made with `thumbs::make` off the async runtime, at most two
+  at a time, cached in memory by path, mtime and size; not written to
+  the Event log (the listing already is). Local files get thumbnails the
+  same way without the network. UI: a grid/list switch in each pane
+  (remembered); thumbnails only in the **grid** (in the list a tiny one
+  would show nothing, so the list keeps icons), asked only for visible
+  tiles (at most four in flight), cached per location. A setting turns
+  them off (Settings → **Files**, "Show thumbnails", `files.thumbs`, on
+  by default): then no `share_thumb` is sent, no local thumbnail is
+  made, and the grid shows icons.
 - [ ] **T-1510 Copy and move between two folders of this device** —
   in the Files section, F5/F6 between two panes on this device copy or
   move files and folders (recursively) instead of being disabled: core

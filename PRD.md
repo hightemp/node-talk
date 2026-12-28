@@ -278,7 +278,9 @@ see it.
   deleted, moved or replaced.
 - FR-SH4: **Files** section in the rail: a two-pane file manager. Each
   pane shows "This device" or a share of an online peer: breadcrumbs,
-  list with name, size, date, sort, file icons and image thumbnails.
+  list with name, size, date, sort and file icons, or a grid with image
+  thumbnails (the download right is needed for a peer's; they can be
+  turned off in Settings → Files).
   Copy and move between panes with buttons, keys (F5/F6) and drag and
   drop; new folder, rename, delete where rights allow.
 - FR-SH5: Downloads and uploads run in Transfers with progress, pause,
