@@ -204,6 +204,22 @@ pub struct ShareResult {
     /// `share_put`: the path the file is stored at (after `keep_both`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// `share_thumb`: a JPEG (≤ 320 px, ≤ 32 KiB), base64.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumb: Option<String>,
+    /// `share_thumb`: the size of the original picture.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt_u32"
+    )]
+    pub width: Option<u32>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient::opt_u32"
+    )]
+    pub height: Option<u32>,
 }
 
 impl ShareResult {

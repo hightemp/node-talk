@@ -296,6 +296,18 @@ impl NodeTalk {
         })
     }
 
+    /// A thumbnail of a picture in a peer's share (T-1509).
+    pub async fn remote_thumb(
+        &self,
+        peer_id: &str,
+        share: &str,
+        path: &str,
+    ) -> Result<super::Thumbnail, ApiError> {
+        self.thumbs_on().await?;
+        let t = self.shares.thumb(peer_id, share, path).await?;
+        Ok(super::Thumbnail::of_jpeg(&t.jpeg, t.width, t.height))
+    }
+
     pub async fn remote_stat(
         &self,
         peer_id: &str,

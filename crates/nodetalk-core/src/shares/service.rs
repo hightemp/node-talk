@@ -29,6 +29,55 @@ use tokio::sync::{Semaphore, mpsc, oneshot};
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Requests served at the same time (file system work runs blocking).
 const PARALLEL_REQUESTS: usize = 8;
+/// Thumbnails decoded at the same time: decoding a big picture is the
+/// costliest thing a peer can ask for (T-1509).
+const PARALLEL_THUMBS: usize = 2;
+/// Thumbnails kept in memory (≤ 32 KiB each).
+const THUMB_CACHE: usize = 500;
+
+/// A thumbnail of a picture in a peer's share (T-1509).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShareThumb {
+    pub jpeg: Vec<u8>,
+    /// Size of the original picture.
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Recently made thumbnails, keyed by file, mtime and size so an edited
+/// picture is made again.
+#[derive(Default)]
+struct ThumbCache {
+    map: HashMap<(PathBuf, i128, u64), Arc<crate::thumbs::Thumb>>,
+    order: std::collections::VecDeque<(PathBuf, i128, u64)>,
+}
+
+impl ThumbCache {
+    fn get(&self, key: &(PathBuf, i128, u64)) -> Option<Arc<crate::thumbs::Thumb>> {
+        self.map.get(key).cloned()
+    }
+
+    fn put(&mut self, key: (PathBuf, i128, u64), thumb: Arc<crate::thumbs::Thumb>) {
+        if self.map.insert(key.clone(), thumb).is_none() {
+            self.order.push_back(key);
+        }
+        while self.order.len() > THUMB_CACHE {
+            if let Some(old) = self.order.pop_front() {
+                self.map.remove(&old);
+            }
+        }
+    }
+}
+
+fn thumb_key(path: &Path) -> Option<(PathBuf, i128, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos() as i128);
+    Some((path.to_path_buf(), mtime, meta.len()))
+}
 
 /// Moves a path to the system trash (injected so tests never touch the
 /// user's real trash).
@@ -133,6 +182,8 @@ impl ShareService {
             trash,
             transfers: transfers.clone(),
             slots: Semaphore::new(PARALLEL_REQUESTS),
+            thumb_slots: Semaphore::new(PARALLEL_THUMBS),
+            thumbs: std::sync::Mutex::new(ThumbCache::default()),
         });
         let actor = Actor {
             server,
@@ -486,6 +537,37 @@ impl ShareService {
         r.entry.ok_or(ShareError::Remote(ShareErrorCode::Other))
     }
 
+    /// A thumbnail of a picture in a peer's share (T-1509); needs the
+    /// `share_thumb` cap on both sides and the download right.
+    pub async fn thumb(
+        &self,
+        peer_id: &str,
+        share: &str,
+        path: &str,
+    ) -> Result<ShareThumb, ShareError> {
+        if !self.peer_has(peer_id, caps::SHARE_THUMB).await {
+            return Err(ShareError::Unsupported(peer_id.to_owned()));
+        }
+        let r = self
+            .ask(peer_id, |req_id| Message::ShareThumb {
+                req_id,
+                share: share.to_owned(),
+                path: path.to_owned(),
+            })
+            .await?;
+        use base64::Engine;
+        let jpeg = r
+            .thumb
+            .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
+            .filter(|j| !j.is_empty() && j.len() <= crate::thumbs::MAX_BYTES)
+            .ok_or(ShareError::Remote(ShareErrorCode::Other))?;
+        Ok(ShareThumb {
+            jpeg,
+            width: r.width.unwrap_or(0),
+            height: r.height.unwrap_or(0),
+        })
+    }
+
     pub async fn mkdir(&self, peer_id: &str, share: &str, path: &str) -> Result<(), ShareError> {
         self.ask(peer_id, |req_id| Message::ShareMkdir {
             req_id,
@@ -567,8 +649,13 @@ impl ShareService {
 
     /// An encrypted session with a peer that lists the `share` cap.
     async fn usable(&self, peer_id: &str) -> bool {
+        self.peer_has(peer_id, caps::SHARE).await
+    }
+
+    /// An encrypted session with a peer that lists `cap` (ours too).
+    async fn peer_has(&self, peer_id: &str, cap: &'static str) -> bool {
         if !self.sessions.get(peer_id).is_some_and(|s| s.is_encrypted())
-            || !caps::LOCAL.contains(&caps::SHARE)
+            || !caps::LOCAL.contains(&cap)
         {
             return false;
         }
@@ -578,7 +665,7 @@ impl ShareService {
             .await
             .ok()
             .flatten()
-            .is_some_and(|p| p.caps.iter().any(|c| c == caps::SHARE))
+            .is_some_and(|p| p.caps.iter().any(|c| c == cap))
     }
 }
 
@@ -674,6 +761,8 @@ struct Server {
     trash: TrashFn,
     transfers: TransferService,
     slots: Semaphore,
+    thumb_slots: Semaphore,
+    thumbs: std::sync::Mutex<ThumbCache>,
 }
 
 impl Server {
@@ -705,6 +794,23 @@ impl Server {
         let Ok(mut outcome) = outcome else {
             return;
         };
+        if let Some(Start::Thumb { path }) = &outcome.start {
+            match self.thumbnail(path).await {
+                Some(t) => {
+                    use base64::Engine;
+                    outcome.result.thumb =
+                        Some(base64::engine::general_purpose::STANDARD.encode(&t.jpeg));
+                    outcome.result.width = Some(t.width);
+                    outcome.result.height = Some(t.height);
+                }
+                // Not a picture we can read, or too big.
+                None => {
+                    outcome.result =
+                        ShareResult::error(outcome.result.req_id, ShareErrorCode::Invalid);
+                }
+            }
+            outcome.start = None;
+        }
         // The transfer is set up before the answer: the asker's offer
         // (upload) may follow it at once.
         if let Some(start) = outcome.start.take()
@@ -724,8 +830,31 @@ impl Server {
         }
     }
 
+    /// A thumbnail of `path`, from the cache or made off the async
+    /// threads, at most [`PARALLEL_THUMBS`] at a time.
+    async fn thumbnail(&self, path: &Path) -> Option<Arc<crate::thumbs::Thumb>> {
+        let key = thumb_key(path)?;
+        if let Some(t) = self.thumbs.lock().ok()?.get(&key) {
+            return Some(t);
+        }
+        let _slot = self.thumb_slots.acquire().await.ok()?;
+        // Made while this request waited for a slot?
+        if let Some(t) = self.thumbs.lock().ok()?.get(&key) {
+            return Some(t);
+        }
+        let file = path.to_path_buf();
+        let made = tokio::task::spawn_blocking(move || crate::thumbs::make(&file))
+            .await
+            .ok()
+            .flatten()
+            .map(Arc::new)?;
+        self.thumbs.lock().ok()?.put(key, made.clone());
+        Some(made)
+    }
+
     async fn start(&self, peer_id: &str, start: Start) -> Result<(), ShareError> {
         match start {
+            Start::Thumb { .. } => {}
             Start::Send {
                 share_id,
                 xfer_id,
@@ -797,5 +926,30 @@ impl Server {
                 to: a.to.clone(),
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_thumbnail_cache_drops_the_oldest() {
+        let mut c = ThumbCache::default();
+        let t = Arc::new(crate::thumbs::Thumb {
+            jpeg: vec![1],
+            width: 1,
+            height: 1,
+        });
+        let key = |i: usize| (PathBuf::from(format!("/p{i}")), 0, 0);
+        for i in 0..=THUMB_CACHE {
+            c.put(key(i), t.clone());
+        }
+        assert!(c.get(&key(0)).is_none(), "the first one went");
+        assert!(c.get(&key(1)).is_some());
+        assert!(c.get(&key(THUMB_CACHE)).is_some());
+        // Putting a known key again does not grow the queue.
+        c.put(key(1), t.clone());
+        assert_eq!(c.order.len(), THUMB_CACHE);
     }
 }

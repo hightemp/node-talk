@@ -463,3 +463,52 @@ async fn a_file_is_copied_between_two_peers_through_the_facade() {
     b.shutdown().await;
     c.shutdown().await;
 }
+
+fn picture(path: &Path, w: u32, h: u32) {
+    image::RgbImage::from_fn(w, h, |x, y| {
+        image::Rgb([(x % 256) as u8, (y % 256) as u8, 90])
+    })
+    .save_with_format(path, image::ImageFormat::Png)
+    .unwrap();
+}
+
+/// T-1509: thumbnails through the facade; `files.thumbs` turns them off
+/// (then nothing is asked from the peer).
+#[tokio::test]
+async fn thumbnails_of_a_peers_pictures_follow_the_setting() {
+    let (ra, rb) = (
+        support::TempDir::new("nt-thumbs-api-a"),
+        support::TempDir::new("nt-thumbs-api-b"),
+    );
+    let (a, b, a_id, b_id) = pair(ra.path(), rb.path()).await;
+    let docs = ra.path().join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    picture(&docs.join("cat.png"), 640, 480);
+    let share = a
+        .save_share(folder(
+            "Docs",
+            &docs,
+            vec![rights(&b_id, &["list", "download"])],
+        ))
+        .await
+        .unwrap();
+    a.set_setting("share.enabled", "1").await.unwrap();
+
+    let t = b.remote_thumb(&a_id, &share.id, "cat.png").await.unwrap();
+    assert_eq!((t.width, t.height), (640, 480));
+    assert!(
+        t.data_url.starts_with("data:image/jpeg;base64,"),
+        "{}",
+        &t.data_url[..30]
+    );
+
+    b.set_setting("files.thumbs", "0").await.unwrap();
+    assert_eq!(
+        b.remote_thumb(&a_id, &share.id, "cat.png")
+            .await
+            .unwrap_err()
+            .kind,
+        ApiErrorKind::InvalidState
+    );
+    assert!(b.set_setting("files.thumbs", "maybe").await.is_err());
+}

@@ -4,7 +4,7 @@
 
 mod files;
 mod shares;
-pub use files::LocalRoot;
+pub use files::{LocalRoot, Thumbnail};
 pub use shares::{RemoteEntry, RemoteListing, RemoteShare, ShareConfig, SharePeerConfig};
 
 use crate::chat::{ChatError, ChatService};

@@ -321,6 +321,13 @@ pub enum Message {
         #[serde(default)]
         conflict: Conflict,
     },
+    /// v2 (`share_thumb` cap): a thumbnail of a picture (needs the
+    /// download right).
+    ShareThumb {
+        req_id: String,
+        share: String,
+        path: String,
+    },
     /// v2 (`share` cap): the answer to any `share_*` request.
     ShareResult(ShareResult),
     /// A message type this version does not know. Ignored, for forward

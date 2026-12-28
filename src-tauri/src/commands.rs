@@ -4,7 +4,7 @@
 use crate::state::AppState;
 use nodetalk_core::api::{
     ApiError, ApiErrorKind, IdentityInfo, LegacyStatus, LocalRoot, RemoteEntry, RemoteListing,
-    RemoteShare, ShareConfig, UnreadCount,
+    RemoteShare, ShareConfig, Thumbnail, UnreadCount,
 };
 use nodetalk_core::import::ImportReport;
 use nodetalk_core::model::{
@@ -149,6 +149,13 @@ pub async fn local_ls(state: State<'_, AppState>, path: String) -> Result<Vec<Re
     state.node.local_ls(Path::new(&path)).await
 }
 
+/// A thumbnail of a picture on this device (T-1509).
+#[tauri::command]
+#[specta::specta]
+pub async fn local_thumb(state: State<'_, AppState>, path: String) -> Result<Thumbnail> {
+    state.node.local_thumb(Path::new(&path)).await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn local_mkdir(state: State<'_, AppState>, path: String) -> Result<()> {
@@ -177,6 +184,18 @@ pub async fn remote_shares(
     peer_id: String,
 ) -> Result<Vec<RemoteShare>> {
     state.node.remote_shares(&peer_id).await
+}
+
+/// A thumbnail of a picture in a peer's share (T-1509).
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_thumb(
+    state: State<'_, AppState>,
+    peer_id: String,
+    share: String,
+    path: String,
+) -> Result<Thumbnail> {
+    state.node.remote_thumb(&peer_id, &share, &path).await
 }
 
 #[tauri::command]

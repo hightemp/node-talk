@@ -106,6 +106,29 @@ fn requests_match_the_fixtures() {
 }
 
 #[test]
+fn thumbnails_match_the_fixtures() {
+    // T-1509: behind the `share_thumb` cap.
+    assert!(caps::LOCAL.contains(&caps::SHARE_THUMB));
+    golden(
+        "thumb.json",
+        &Message::ShareThumb {
+            req_id: REQ.into(),
+            share: SHARE.into(),
+            path: "photos/cat.jpg".into(),
+        },
+    );
+    golden(
+        "result-thumb.json",
+        &Message::ShareResult(ShareResult {
+            thumb: Some("/9j/4AAQSkZJRg==".into()),
+            width: Some(4032),
+            height: Some(3024),
+            ..ok()
+        }),
+    );
+}
+
+#[test]
 fn results_match_the_fixtures() {
     golden(
         "result-list.json",
@@ -197,6 +220,7 @@ fn ids_and_paths_are_required() {
         r#"{"type":"share_list"}"#,
         r#"{"type":"share_ls","req_id":"r","path":""}"#,
         r#"{"type":"share_get","req_id":"r","share":"s","path":"a"}"#,
+        r#"{"type":"share_thumb","req_id":"r","share":"s"}"#,
         r#"{"type":"share_result","ok":true}"#,
     ] {
         assert!(Message::from_json(json.as_bytes()).is_err(), "{json}");

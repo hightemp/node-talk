@@ -119,6 +119,9 @@ keys! {
     // Shared folders (1.2, PRD §5.4.1)
     /// Master switch; nothing is served while off (FR-SH9).
     SHARING_ENABLED: bool = "share.enabled", false;
+    /// Thumbnails of pictures in the Files section (T-1509): off, no
+    /// `share_thumb` is sent and no local thumbnail is made.
+    FILES_THUMBS: bool = "files.thumbs", true;
     /// JSON of the last 0.1.x import report (T-1001); empty = never.
     IMPORT_LAST: String = "import.last", String::new();
     // Updates (T-1203, PRD §5.12)
@@ -167,7 +170,7 @@ pub fn validate(key: &str, value: &str) -> Result<(), String> {
             Err(format!("expected one of: {}", allowed.join(", ")))
         }
     }
-    const BOOLS: [&str; 12] = [
+    const BOOLS: [&str; 13] = [
         CHAT_MARKDOWN.name,
         START_IN_TRAY.name,
         MINIMIZE_TO_TRAY.name,
@@ -180,6 +183,7 @@ pub fn validate(key: &str, value: &str) -> Result<(), String> {
         CHAT_READ_RECEIPTS.name,
         COMPAT_V1_ENABLED.name,
         SHARING_ENABLED.name,
+        FILES_THUMBS.name,
     ];
     match key {
         k if k == DISCOVERY_PORT.name || k == MULTICAST_PORT.name => range(value, 1u16, u16::MAX),

@@ -14,10 +14,22 @@ pub const READ_UPTO: &str = "read_upto";
 pub const PROFILE: &str = "profile";
 /// Shared folders (PRD §5.4.1).
 pub const SHARE: &str = "share";
+/// Thumbnails of pictures in shares (`share_thumb`, T-1509).
+pub const SHARE_THUMB: &str = "share_thumb";
 
 /// Capabilities this build implements; grows as M9 features land.
 pub const LOCAL: &[&str] = &[
-    NOISE, REPLY, EDIT, DELETE, REACT, MD, THUMB, READ_UPTO, PROFILE, SHARE,
+    NOISE,
+    REPLY,
+    EDIT,
+    DELETE,
+    REACT,
+    MD,
+    THUMB,
+    READ_UPTO,
+    PROFILE,
+    SHARE,
+    SHARE_THUMB,
 ];
 
 /// What both sides can use: the local caps that the peer also lists.

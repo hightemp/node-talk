@@ -79,6 +79,9 @@ pub enum Start {
         share_path: String,
         replace: bool,
     },
+    /// `share_thumb`: answer with a thumbnail of this picture (the
+    /// service makes and caches it).
+    Thumb { path: PathBuf },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -239,6 +242,11 @@ enum Request<'a> {
         size: u64,
         conflict: Conflict,
     },
+    Thumb {
+        req_id: &'a str,
+        share: &'a str,
+        path: &'a str,
+    },
 }
 
 impl<'a> Request<'a> {
@@ -324,6 +332,15 @@ impl<'a> Request<'a> {
                 size: *size,
                 conflict: *conflict,
             },
+            Message::ShareThumb {
+                req_id,
+                share,
+                path,
+            } => Request::Thumb {
+                req_id,
+                share,
+                path,
+            },
             _ => return None,
         })
     }
@@ -337,14 +354,17 @@ impl<'a> Request<'a> {
             | Request::Rename { req_id, share, .. }
             | Request::Delete { req_id, share, .. }
             | Request::Get { req_id, share, .. }
-            | Request::Put { req_id, share, .. } => (req_id, share),
+            | Request::Put { req_id, share, .. }
+            | Request::Thumb { req_id, share, .. } => (req_id, share),
         }
     }
 
     /// The logged operation, its path and the rename target.
     fn op(&self) -> Option<(ShareOp, &'a str, Option<&'a str>)> {
         Some(match *self {
-            Request::Ls { path, .. } | Request::Stat { path, .. } => (ShareOp::Browse, path, None),
+            Request::Ls { path, .. } | Request::Stat { path, .. } | Request::Thumb { path, .. } => {
+                (ShareOp::Browse, path, None)
+            }
             Request::Mkdir { path, .. } => (ShareOp::Mkdir, path, None),
             Request::Rename { path, to, .. } => (ShareOp::Rename, path, Some(to)),
             Request::Delete { path, .. } => (ShareOp::Delete, path, None),
@@ -358,7 +378,7 @@ impl<'a> Request<'a> {
     fn quiet(&self) -> bool {
         match *self {
             Request::Ls { offset, .. } => offset > 0,
-            Request::Stat { .. } => true,
+            Request::Stat { .. } | Request::Thumb { .. } => true,
             _ => false,
         }
     }
@@ -371,7 +391,8 @@ impl<'a> Request<'a> {
             Request::Mkdir { .. } => vec![Right::Upload],
             Request::Rename { .. } => vec![Right::Rename],
             Request::Delete { .. } => vec![Right::Delete],
-            Request::Get { .. } => vec![Right::Download],
+            // A thumbnail shows the picture (T-1509).
+            Request::Get { .. } | Request::Thumb { .. } => vec![Right::Download],
             Request::Put { .. } => vec![Right::Upload],
             Request::List { .. } => Vec::new(),
         }
@@ -445,6 +466,16 @@ impl Ctx<'_> {
                     ..ShareResult::ok("")
                 };
                 Ok((result, Some(start)))
+            }
+            Request::Thumb { path, .. } => {
+                let Located::Path(file) = self.resolver.existing(path)? else {
+                    return Err(ShareErrorCode::Invalid);
+                };
+                let name = file.file_name().map(|n| n.to_string_lossy().into_owned());
+                if !file.is_file() || !name.is_some_and(|n| crate::thumbs::is_image_name(&n)) {
+                    return Err(ShareErrorCode::Invalid);
+                }
+                Ok((ShareResult::ok(""), Some(Start::Thumb { path: file })))
             }
             _ => self.simple(req).map(|r| (r, None)),
         }
@@ -522,9 +553,10 @@ impl Ctx<'_> {
                 self.delete(path)?;
                 Ok(ok)
             }
-            Request::List { .. } | Request::Get { .. } | Request::Put { .. } => {
-                Err(ShareErrorCode::Invalid)
-            }
+            Request::List { .. }
+            | Request::Get { .. }
+            | Request::Put { .. }
+            | Request::Thumb { .. } => Err(ShareErrorCode::Invalid),
         }
     }
 

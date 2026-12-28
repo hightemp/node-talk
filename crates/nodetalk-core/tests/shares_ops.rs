@@ -509,3 +509,49 @@ fn uploads_resolve_the_target_and_the_conflict() {
     let (r, _) = f.start(P, put("home", Conflict::Replace));
     assert_ne!(err(&r), None, "never over NodeTalk's data");
 }
+
+fn thumb(path: &str) -> Message {
+    Message::ShareThumb {
+        req_id: "r".into(),
+        share: "s".into(),
+        path: path.into(),
+    }
+}
+
+/// T-1509: a thumbnail shows the picture, so it needs the download
+/// right; it is not logged (opening the folder already is).
+#[test]
+fn thumbnails_need_the_download_right_and_a_picture() {
+    let f = fx(Rights::from([Right::List]));
+    fs::write(f.root.join("docs/cat.jpg"), "not really").unwrap();
+    assert_eq!(
+        err(&f.result(P, thumb("docs/cat.jpg"))),
+        Some(ShareErrorCode::Denied)
+    );
+    assert_eq!(
+        err(&f.result(Q, thumb("docs/cat.jpg"))),
+        Some(ShareErrorCode::NotFound)
+    );
+
+    let f = fx(Rights::from([Right::List, Right::Download]));
+    fs::write(f.root.join("docs/cat.jpg"), "not really").unwrap();
+    let (r, start) = f.start(P, thumb("docs/cat.jpg"));
+    assert_eq!(err(&r), None);
+    assert_eq!(
+        start,
+        Some(Start::Thumb {
+            path: fs::canonicalize(f.root.join("docs/cat.jpg")).unwrap(),
+        })
+    );
+    let (_, activity) = f.ask(P, thumb("docs/cat.jpg"));
+    assert_eq!(activity, None, "thumbnails are not logged");
+    for (path, code) in [
+        ("docs/a.txt", ShareErrorCode::Invalid),
+        ("docs", ShareErrorCode::Invalid),
+        ("docs/none.jpg", ShareErrorCode::NotFound),
+        ("../x.jpg", ShareErrorCode::Invalid),
+        ("home/nodetalk/identity.key", ShareErrorCode::NotFound),
+    ] {
+        assert_eq!(err(&f.result(P, thumb(path))), Some(code), "{path}");
+    }
+}

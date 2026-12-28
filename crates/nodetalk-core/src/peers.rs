@@ -1218,6 +1218,7 @@ fn is_share_message(m: &Message) -> bool {
             | Message::ShareDelete { .. }
             | Message::ShareGet { .. }
             | Message::SharePut { .. }
+            | Message::ShareThumb { .. }
             | Message::ShareResult(_)
     )
 }

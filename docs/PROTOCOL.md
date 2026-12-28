@@ -422,6 +422,7 @@ rest of the time the v1 behaviour (or nothing) is used.
 | `read_upto` | `read_upto` | one `text_ack{read}` per message |
 | `profile` | `profile` | nick changes seen on reconnect |
 | `share` | `share_*` (§14.8) | shared folders not offered |
+| `share_thumb` | `share_thumb` (§14.8) | icons instead of thumbnails |
 
 Readers ignore unknown caps, so new ones can be added freely.
 
@@ -614,6 +615,21 @@ asker's job: it sends `fail` first and asks on `exists`.
 
 ```json v2-frame
 {"ok":true,"path":"inbox/report (1).pdf","req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","type":"share_result"}
+```
+
+**Thumbnails** (cap `share_thumb`, NodeTalk 1.2): `share_thumb` asks
+for a picture's thumbnail and needs the `download` right, since it shows
+the picture. The owner answers with `thumb` (a base64 JPEG of at most
+320 px and 32 KiB) and the original `width` and `height`; a file that
+is not a picture it can read is `invalid`. Thumbnails are not written
+to the owner's event log (opening the folder already is).
+
+```json v2-frame
+{"path":"photos/cat.jpg","req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","share":"3f2e1d0c-9b8a-4765-a432-10fedcba9876","type":"share_thumb"}
+```
+
+```json v2-frame
+{"height":3024,"ok":true,"req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","thumb":"/9j/4AAQSkZJRg==","type":"share_result","width":4032}
 ```
 
 **Copying between two peers' shares** needs nothing new on the wire.

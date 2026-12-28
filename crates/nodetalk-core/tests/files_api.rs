@@ -87,3 +87,40 @@ async fn local_folders_are_listed_and_changed() {
     );
     node.shutdown().await;
 }
+
+/// T-1509: thumbnails of this device's pictures, without the network.
+#[tokio::test]
+async fn local_pictures_have_thumbnails_unless_turned_off() {
+    let dir = support::TempDir::new("nt-files-thumbs");
+    let node = NodeTalk::start(config(dir.path(), Arc::new(Mutex::new(Vec::new()))))
+        .await
+        .unwrap();
+    let pic = dir.path().join("cat.png");
+    image::RgbImage::from_fn(500, 1000, |x, _| image::Rgb([(x % 256) as u8, 10, 10]))
+        .save_with_format(&pic, image::ImageFormat::Png)
+        .unwrap();
+    std::fs::write(dir.path().join("a.txt"), "abc").unwrap();
+
+    let t = node.local_thumb(&pic).await.unwrap();
+    assert_eq!((t.width, t.height), (500, 1000));
+    assert!(t.data_url.starts_with("data:image/jpeg;base64,"));
+    assert_eq!(
+        node.local_thumb(&dir.path().join("a.txt"))
+            .await
+            .unwrap_err()
+            .kind,
+        ApiErrorKind::InvalidInput
+    );
+    assert_eq!(
+        node.local_thumb(Path::new("relative.png"))
+            .await
+            .unwrap_err()
+            .kind,
+        ApiErrorKind::InvalidInput
+    );
+    node.set_setting("files.thumbs", "0").await.unwrap();
+    assert_eq!(
+        node.local_thumb(&pic).await.unwrap_err().kind,
+        ApiErrorKind::InvalidState
+    );
+}

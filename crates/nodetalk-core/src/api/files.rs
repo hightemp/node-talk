@@ -6,6 +6,31 @@ use super::{ApiError, ApiErrorKind, NodeTalk, RemoteEntry};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
+/// A thumbnail for the Files grid (T-1509), ready for an `<img src>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Thumbnail {
+    /// `data:image/jpeg;base64,…`
+    pub data_url: String,
+    /// Size of the original picture.
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Thumbnail {
+    pub(crate) fn of_jpeg(jpeg: &[u8], width: u32, height: u32) -> Self {
+        use base64::Engine;
+        Self {
+            data_url: format!(
+                "data:image/jpeg;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(jpeg)
+            ),
+            width,
+            height,
+        }
+    }
+}
+
 /// A starting point for browsing this device.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -164,6 +189,47 @@ impl NodeTalk {
         tokio::task::spawn_blocking(move || std::fs::rename(&f, &t).map_err(|e| io(&f, &e)))
             .await
             .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?
+    }
+
+    /// Fails while thumbnails are turned off (`files.thumbs`).
+    pub(crate) async fn thumbs_on(&self) -> Result<(), ApiError> {
+        use crate::store::settings;
+        let on = self
+            .store
+            .call(|c| settings::get(c, &settings::FILES_THUMBS))
+            .await?;
+        if on {
+            Ok(())
+        } else {
+            Err(ApiError::new(
+                ApiErrorKind::InvalidState,
+                "thumbnails are turned off",
+            ))
+        }
+    }
+
+    /// A thumbnail of a picture on this device (T-1509).
+    pub async fn local_thumb(&self, path: &Path) -> Result<Thumbnail, ApiError> {
+        absolute(path)?;
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+        if !name.is_some_and(|n| crate::thumbs::is_image_name(&n)) {
+            return Err(ApiError::new(
+                ApiErrorKind::InvalidInput,
+                format!("{} is not a picture", path.display()),
+            ));
+        }
+        self.thumbs_on().await?;
+        let p = path.to_path_buf();
+        let t = tokio::task::spawn_blocking(move || crate::thumbs::make(&p))
+            .await
+            .map_err(|e| ApiError::new(ApiErrorKind::Io, e))?
+            .ok_or_else(|| {
+                ApiError::new(
+                    ApiErrorKind::InvalidInput,
+                    format!("{}: no thumbnail", path.display()),
+                )
+            })?;
+        Ok(Thumbnail::of_jpeg(&t.jpeg, t.width, t.height))
     }
 
     /// Moves a file or folder to the trash.

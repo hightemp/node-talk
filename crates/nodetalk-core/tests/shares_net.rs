@@ -184,3 +184,76 @@ async fn plain_v1_sessions_cannot_use_shares() {
     a.shutdown().await;
     b.shutdown().await;
 }
+
+fn picture(path: &std::path::Path, w: u32, h: u32) {
+    let img = image::RgbImage::from_fn(w, h, |x, y| {
+        image::Rgb([(x % 256) as u8, (y % 256) as u8, 90])
+    });
+    img.save_with_format(path, image::ImageFormat::Png).unwrap();
+}
+
+/// T-1509: thumbnails of pictures in a share, made by the owner.
+#[tokio::test]
+async fn pictures_have_thumbnails_with_the_download_right() {
+    let (a, b) = v2_pair().await;
+    let (_dir, root) = share(&a, Rights::from([Right::List, Right::Download])).await;
+    picture(&root.join("docs/cat.png"), 800, 600);
+
+    let t = b.shares.thumb("a", "s", "docs/cat.png").await.unwrap();
+    assert_eq!((t.width, t.height), (800, 600));
+    assert!(t.jpeg.len() <= nodetalk_core::thumbs::MAX_BYTES);
+    let small = image::load_from_memory_with_format(&t.jpeg, image::ImageFormat::Jpeg).unwrap();
+    assert!(small.width().max(small.height()) <= nodetalk_core::thumbs::MAX_SIDE);
+
+    // A changed picture is made again (the cache keys on mtime and size).
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    picture(&root.join("docs/cat.png"), 400, 300);
+    let t = b.shares.thumb("a", "s", "docs/cat.png").await.unwrap();
+    assert_eq!((t.width, t.height), (400, 300));
+
+    assert!(matches!(
+        b.shares.thumb("a", "s", "docs/a.txt").await,
+        Err(ShareError::Remote(ShareErrorCode::Invalid))
+    ));
+    // A file named like a picture that is none.
+    std::fs::write(root.join("docs/fake.jpg"), "text").unwrap();
+    assert!(matches!(
+        b.shares.thumb("a", "s", "docs/fake.jpg").await,
+        Err(ShareError::Remote(ShareErrorCode::Invalid))
+    ));
+    let log = events(&a).await;
+    assert!(
+        !log.iter()
+            .any(|(_, t)| t.as_deref().is_some_and(|t| t.contains("cat.png"))),
+        "thumbnails are not logged: {log:?}"
+    );
+    a.shutdown().await;
+    b.shutdown().await;
+}
+
+#[tokio::test]
+async fn thumbnails_need_the_right_and_the_cap() {
+    let (a, b) = v2_pair().await;
+    let (_dir, root) = share(&a, Rights::from([Right::List])).await;
+    picture(&root.join("docs/cat.png"), 64, 64);
+    assert!(matches!(
+        b.shares.thumb("a", "s", "docs/cat.png").await,
+        Err(ShareError::Remote(ShareErrorCode::Denied))
+    ));
+
+    // A 1.2 peer without `share_thumb`: nothing is sent.
+    b.store
+        .call(|c| {
+            let mut p = repo::peers::get(c, "a")?.unwrap();
+            p.caps.retain(|c| c != "share_thumb");
+            repo::peers::upsert(c, &p)
+        })
+        .await
+        .unwrap();
+    assert!(matches!(
+        b.shares.thumb("a", "s", "docs/cat.png").await,
+        Err(ShareError::Unsupported(_))
+    ));
+    a.shutdown().await;
+    b.shutdown().await;
+}

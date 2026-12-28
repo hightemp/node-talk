@@ -34,11 +34,15 @@ export const commands = {
 	 */
 	pickShareFolder: (options?: InvokeOptions) => typedError<string | null, ApiError>(__TAURI_INVOKE("pick_share_folder", undefined, options)),
 	localLs: (path: string, options?: InvokeOptions) => typedError<RemoteEntry[], ApiError>(__TAURI_INVOKE("local_ls", { path }, options)),
+	/**  A thumbnail of a picture on this device (T-1509). */
+	localThumb: (path: string, options?: InvokeOptions) => typedError<Thumbnail, ApiError>(__TAURI_INVOKE("local_thumb", { path }, options)),
 	localMkdir: (path: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("local_mkdir", { path }, options)),
 	localRename: (from: string, to: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("local_rename", { from, to }, options)),
 	localDelete: (path: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("local_delete", { path }, options)),
 	remoteShares: (peerId: string, options?: InvokeOptions) => typedError<RemoteShare[], ApiError>(__TAURI_INVOKE("remote_shares", { peerId }, options)),
 	remoteLs: (peerId: string, share: string, path: string, offset: number, options?: InvokeOptions) => typedError<RemoteListing, ApiError>(__TAURI_INVOKE("remote_ls", { peerId, share, path, offset }, options)),
+	/**  A thumbnail of a picture in a peer's share (T-1509). */
+	remoteThumb: (peerId: string, share: string, path: string, options?: InvokeOptions) => typedError<Thumbnail, ApiError>(__TAURI_INVOKE("remote_thumb", { peerId, share, path }, options)),
 	remoteMkdir: (peerId: string, share: string, path: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("remote_mkdir", { peerId, share, path }, options)),
 	remoteRename: (peerId: string, share: string, path: string, to: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("remote_rename", { peerId, share, path, to }, options)),
 	remoteDelete: (peerId: string, share: string, path: string, options?: InvokeOptions) => typedError<null, ApiError>(__TAURI_INVOKE("remote_delete", { peerId, share, path }, options)),
@@ -773,6 +777,15 @@ export type SharePeerConfig = {
 
 /**  Something was shared with the app; call `take_share`. */
 export type ShareReceived = null;
+
+/**  A thumbnail for the Files grid (T-1509), ready for an `<img src>`. */
+export type Thumbnail = {
+	/**  `data:image/jpeg;base64,…` */
+	data_url: string,
+	/**  Size of the original picture. */
+	width: number,
+	height: number,
+};
 
 /**  What the UI needs to lay out its titlebar. */
 export type TitlebarInfo = {
