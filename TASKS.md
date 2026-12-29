@@ -1136,7 +1136,7 @@ T-301 is done.
   search field brought up the keyboard. Fixed: search also covers the
   system language and English (`searchLocales`), and on touch screens
   the popover opens without focusing the field (`Popover autofocus`)._
-- [ ] **T-1404 Flaky `paused_download_resumes_after_receiver_restart`**
+- [x] **T-1404 Flaky `paused_download_resumes_after_receiver_restart`**
   — failed once on macOS CI (2026-12-05, release commit of 1.1.0):
   "expected event within 3 s" after the receiver restart; the suite
   normally takes 0.2 s there and passed on rerun. Find which wait hangs
@@ -1150,7 +1150,13 @@ T-301 is done.
   again": after the restart, `a` gets the new announce but no session
   comes up within 10 s. Likely `a` still holds the old session (the
   closed socket not noticed yet) and ignores the announce of a peer it
-  thinks is connected; look at the reconnect path together with T-B06._
+  thinks is connected; look at the reconnect path together with T-B06.
+  2026-12-29: reproduced locally with 8 runs in parallel (3 of 80
+  failed): `a` dialled `b`'s old port while it restarted and went into
+  backoff, and the announce from the restarted `b` was skipped (old
+  session not yet closed, then backoff). Fixed with T-B06: the sweep
+  redials, and an announce with a new address clears the backoff.
+  0 of 160 failed after the fix._
 
 - [x] **T-1405 Fixes after 1.1.0 phone testing** (1.1.1)
   - [x] Camera photos at full resolution: the preview asks for the
@@ -1398,12 +1404,21 @@ everything is v2 messages behind the `share` cap.
 - [ ] **T-B03 Add peer by QR code** (Android).
 - [ ] **T-B04 OS keychain for the identity key**.
 - [ ] **T-B05 `cargo fuzz` targets** for the v1/v2 decoders (nightly CI job).
-- [ ] **T-B06 Reconnect peers added by IP after a restart** — with LAN
+- [x] **T-B06 Reconnect peers added by IP after a restart** — with LAN
   discovery off (or blocked), peers added by IP stay offline after the
   app restarts until they are added again (seen in the T-1508 Windows
   pass and on the Android emulator). Keep their last addresses (PRD §12
   "cache of last addresses") and dial them on start and with backoff;
   a test that restarts a node and finds the peer connected again.
+  _Done: the peer actor's sweep redials trusted peers without a session
+  at their last address, with the usual backoff (announcing peers keep
+  the "lower id dials" rule; others are dialled by whoever knows the
+  port). One dial per address: a manual connect joins a dial under way
+  and returns the live peer if it is already connected there. Crossed
+  dials (both sides at once) keep the session the lower id dialled on
+  both sides. A new announced address clears the backoff. Tests in
+  `tests/reconnect.rs`: restart of the dialling side, the dialled side
+  coming back on its port, crossed dials keeping one working session._
 
 ## Maintenance
 

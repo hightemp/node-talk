@@ -123,10 +123,13 @@ enum Internal {
     Pending(PendingSession),
     Connected {
         session: Session,
+        addr: SocketAddr,
         reply: Option<Reply<Result<PeerView, PeerError>>>,
     },
     ConnectFailed {
-        peer_id: String,
+        peer_id: Option<String>,
+        addr: SocketAddr,
+        error: String,
     },
     Session {
         peer_id: String,
@@ -225,6 +228,7 @@ impl PeerManager {
             peers,
             sessions: HashMap::new(),
             connecting: HashSet::new(),
+            dialing: HashMap::new(),
             downgraded: HashSet::new(),
             v1_enabled,
             conflicts: HashMap::new(),
@@ -359,7 +363,14 @@ struct Live {
     encrypted: bool,
     /// SessionUp was delivered to the services.
     up: bool,
+    /// We dialled (or the peer did).
+    outgoing: bool,
+    since: std::time::Instant,
 }
+
+/// A second session with a peer within this time of the first is a
+/// crossed dial (both sides called at once), not a reconnect (T-B06).
+const CROSSED_DIAL: Duration = Duration::from_secs(5);
 
 struct Actor {
     config: PeerManagerConfig,
@@ -373,6 +384,10 @@ struct Actor {
     presence: Presence,
     sessions: HashMap<String, Live>,
     connecting: HashSet<String>,
+    /// Addresses being dialled, with the callers that asked again while
+    /// the dial was under way: one dial per address, so a manual connect
+    /// and a redial never open two sessions to one peer (T-B06).
+    dialing: HashMap<SocketAddr, Vec<Reply<Result<PeerView, PeerError>>>>,
     /// Peers whose last connection was refused as a downgrade.
     downgraded: HashSet<String>,
     /// `compat.v1_enabled` (FR-X3).
@@ -592,7 +607,21 @@ impl Actor {
             Cmd::Sender(id, r) => {
                 let _ = r.send(self.sessions.get(&id).map(|l| l.sender.clone()));
             }
-            Cmd::ConnectManual(addr, r) => self.spawn_connect(addr, None, Some(r)),
+            Cmd::ConnectManual(addr, r) => {
+                // Already connected there (a redial got there first).
+                let ip = addr.ip().to_string();
+                let live = self.peers.values().find(|p| {
+                    p.last_ip.as_deref() == Some(ip.as_str())
+                        && p.last_port == Some(addr.port())
+                        && self.sessions.contains_key(&p.id)
+                });
+                match live.and_then(|p| self.view(&p.id)) {
+                    Some(view) => {
+                        let _ = r.send(Ok(view));
+                    }
+                    None => self.spawn_connect(addr, None, Some(r)),
+                }
+            }
         }
     }
 
@@ -708,6 +737,11 @@ impl Actor {
         expected: Option<String>,
         reply: Option<Reply<Result<PeerView, PeerError>>>,
     ) {
+        if let Some(waiters) = self.dialing.get_mut(&addr) {
+            waiters.extend(reply);
+            return;
+        }
+        self.dialing.insert(addr, Vec::new());
         if let Some(id) = &expected {
             self.connecting.insert(id.clone());
         }
@@ -717,16 +751,27 @@ impl Actor {
         tokio::spawn(async move {
             match Session::connect(addr, local, config).await {
                 Ok(session) => {
-                    let _ = internal.send(Internal::Connected { session, reply }).await;
+                    let _ = internal
+                        .send(Internal::Connected {
+                            session,
+                            addr,
+                            reply,
+                        })
+                        .await;
                 }
                 Err(e) => {
                     tracing::debug!(%addr, error = %e, "connect failed");
-                    if let Some(peer_id) = expected {
-                        let _ = internal.send(Internal::ConnectFailed { peer_id }).await;
-                    }
+                    let error = e.to_string();
                     if let Some(r) = reply {
                         let _ = r.send(Err(e.into()));
                     }
+                    let _ = internal
+                        .send(Internal::ConnectFailed {
+                            peer_id: expected,
+                            addr,
+                            error,
+                        })
+                        .await;
                 }
             }
         });
@@ -769,13 +814,31 @@ impl Actor {
                     Err(e) => tracing::debug!(error = %e, "accept failed"),
                 }
             }
-            Internal::Connected { session, reply } => {
+            Internal::Connected {
+                session,
+                addr,
+                reply,
+            } => {
                 let result = self.on_session(session, true).await;
+                for w in self.dialing.remove(&addr).unwrap_or_default() {
+                    let _ = w.send(match &result {
+                        Ok(v) => Ok(v.clone()),
+                        Err(e) => Err(HandshakeError::Rejected(Some(e.to_string())).into()),
+                    });
+                }
                 if let Some(r) = reply {
                     let _ = r.send(result);
                 }
             }
-            Internal::ConnectFailed { peer_id } => {
+            Internal::ConnectFailed {
+                peer_id,
+                addr,
+                error,
+            } => {
+                for w in self.dialing.remove(&addr).unwrap_or_default() {
+                    let _ = w.send(Err(HandshakeError::Rejected(Some(error.clone())).into()));
+                }
+                let Some(peer_id) = peer_id else { return };
                 self.connecting.remove(&peer_id);
                 let now = self.clock.now_secs();
                 let entry = self
@@ -935,6 +998,18 @@ impl Actor {
             ))));
         }
 
+        // Crossed dials: both sides keep the session the lower id dialled,
+        // whichever came first. A late one replaces a stale old session.
+        let lower_dials = |outgoing: bool, own: &str| outgoing == (own < rid.as_str());
+        let own = self.own_id();
+        if let Some(old) = self.sessions.get(&rid)
+            && old.since.elapsed() < CROSSED_DIAL
+            && lower_dials(old.outgoing, &own)
+            && !lower_dials(outgoing, &own)
+        {
+            session.sender().close(Some("duplicate".into())).await;
+            return Ok(self.view(&rid).expect("peer known"));
+        }
         if let Some(old) = self.sessions.remove(&rid) {
             if old.up {
                 self.registry.remove(&rid);
@@ -970,6 +1045,8 @@ impl Actor {
                 sender,
                 encrypted,
                 up,
+                outgoing,
+                since: std::time::Instant::now(),
             },
         );
         if up {
@@ -1142,6 +1219,11 @@ impl Actor {
                     p.proto_max = proto_max;
                     caps_changed = true;
                 }
+                if moved {
+                    // A new address (restart, new port): the failures at
+                    // the old one say nothing about it.
+                    self.backoff.remove(&id);
+                }
                 if moved || renamed || caps_changed {
                     self.persist(&id).await;
                     changed = true;
@@ -1188,6 +1270,41 @@ impl Actor {
                     .await;
             }
             self.publish(&id);
+        }
+        self.redial();
+    }
+
+    /// Dials trusted peers without a session at their last address, with
+    /// backoff (PRD §12 "cache of last addresses", T-B06): peers added by
+    /// IP have no announces to bring them back after a restart, and an
+    /// announce that came while an old session was closing is not
+    /// repeated. Announcing peers keep the tie-break (the lower id dials).
+    fn redial(&mut self) {
+        let now = self.clock.now_secs();
+        let own = self.own_id();
+        let due: Vec<(String, SocketAddr)> = self
+            .peers
+            .values()
+            .filter(|p| p.trust == Trust::Trusted)
+            .filter(|p| !self.presence.is_online(&p.id) || own.as_str() < p.id.as_str())
+            .filter_map(|p| {
+                let ip: IpAddr = p.last_ip.as_deref()?.parse().ok()?;
+                Some((p.id.clone(), SocketAddr::new(ip, p.last_port?)))
+            })
+            .collect();
+        for (id, addr) in due {
+            let waiting = self.backoff.get(&id).is_some_and(|(_, next)| now < *next);
+            let v1_only = !self.v1_enabled && self.peers.get(&id).is_none_or(|p| p.proto_max < 2);
+            if waiting
+                || v1_only
+                || id == own
+                || self.dialing.contains_key(&addr)
+                || self.sessions.contains_key(&id)
+                || self.connecting.contains(&id)
+            {
+                continue;
+            }
+            self.spawn_connect(addr, Some(id), None);
         }
     }
 }

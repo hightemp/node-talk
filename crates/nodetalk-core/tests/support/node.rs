@@ -65,14 +65,26 @@ pub async fn start_v2_seeded(
     seed: Vec<Peer>,
 ) -> TestNode {
     let dir = TempDir::new(&format!("nt-node2-{id}"));
-    let mut node = start_with(dir.path(), id, trusted, Some(keys), seed).await;
+    let mut node = start_with(dir.path(), id, trusted, Some(keys), seed, 0).await;
     node._dir = Some(dir);
     node
 }
 
 /// Starts (or restarts) a node whose data lives in `root`.
 pub async fn start_in(root: &Path, id: &str, trusted: &[&str]) -> TestNode {
-    start_with(root, id, trusted, None, Vec::new()).await
+    start_with(root, id, trusted, None, Vec::new(), 0).await
+}
+
+/// Like [`start_in`], listening on `port` (0: any) and with extra peer
+/// rows (T-B06).
+pub async fn start_on(
+    root: &Path,
+    id: &str,
+    trusted: &[&str],
+    seed: Vec<Peer>,
+    port: u16,
+) -> TestNode {
+    start_with(root, id, trusted, None, seed, port).await
 }
 
 async fn start_with(
@@ -81,6 +93,7 @@ async fn start_with(
     trusted: &[&str],
     keys: Option<Arc<StaticKeys>>,
     seed: Vec<Peer>,
+    port: u16,
 ) -> TestNode {
     let downloads = root.join("dl");
     let core = Core::start(
@@ -131,7 +144,7 @@ async fn start_with(
     let clock = Arc::new(ManualClock::new(START_TS));
     let events = core.subscribe();
     let config = PeerManagerConfig {
-        listen: SocketAddr::new(LOCALHOST, 0),
+        listen: SocketAddr::new(LOCALHOST, port),
         session: SessionConfig {
             handshake_timeout: Duration::from_secs(2),
             keys,
