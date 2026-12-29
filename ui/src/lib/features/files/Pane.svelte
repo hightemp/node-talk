@@ -241,6 +241,8 @@
 	>
 		{#if pane.error}
 			<p class="note error" role="alert">{pane.error}</p>
+		{:else if !pane.loading && !pane.entries.length && pane.loc?.kind === 'peer'}
+			<p class="note">{t('files_screen.no_shares', { peer: pane.loc.peerName })}</p>
 		{:else if !pane.loading && !pane.entries.length}
 			<p class="note">{t('files_screen.empty')}</p>
 		{/if}

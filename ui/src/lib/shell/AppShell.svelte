@@ -333,6 +333,7 @@
 						{watchLocal}
 						{storage}
 						trash={detectPlatform() !== 'android'}
+						sharesVersion={(id: string) => app.peers.sharesVersion(id)}
 					/>
 				{:else if nav.section === 'transfers'}
 					<TransfersScreen

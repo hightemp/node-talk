@@ -275,6 +275,11 @@ export type CoreEvent_Deserialize =
  *  ended (T-1510, ≤ 10 Hz while running).
  */
 { kind: "local_job_updated"; job: LocalJob_Deserialize } | 
+/**
+ *  A peer says the shares it lets us open may have changed (it
+ *  trusts us now, or edited them): list them again (T-1511).
+ */
+{ kind: "remote_shares_changed"; peer_id: string } | 
 /**  A newer version is available (T-1203; checks are scheduled). */
 { kind: "update_available"; offer: UpdateOffer_Deserialize };
 
@@ -315,6 +320,11 @@ export type CoreEvent_Serialize =
  *  ended (T-1510, ≤ 10 Hz while running).
  */
 { kind: "local_job_updated"; job: LocalJob_Serialize } | 
+/**
+ *  A peer says the shares it lets us open may have changed (it
+ *  trusts us now, or edited them): list them again (T-1511).
+ */
+{ kind: "remote_shares_changed"; peer_id: string } | 
 /**  A newer version is available (T-1203; checks are scheduled). */
 { kind: "update_available"; offer: UpdateOffer_Serialize };
 

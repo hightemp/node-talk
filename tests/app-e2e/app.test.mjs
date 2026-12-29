@@ -166,21 +166,24 @@ describe('NodeTalk app', { timeout: 180_000 }, () => {
 		cli = startCli(['--connect', `127.0.0.1:${net.tcp_port}`, '--share', `Team=${theirs}`], 'cli4');
 		await (await s.find('button', 'Files')).click();
 		const home = (await s.invoke('local_roots'))[0].path;
-		// The right pane: pick the peer (a native select). The CLI opens its
-		// share only once it trusts us, so pick again until the share shows.
+		// The right pane: pick the peer once (a native select). The CLI
+		// opens its share only once it trusts us; until then the pane says
+		// so, then reloads by itself on `share_changed` (T-1511).
 		await s.waitFor(
 			`const sel = document.querySelector('[aria-label="Right pane"] select');
 			const opt = sel && [...sel.options].find((o) => o.textContent.trim() === 'cli-peer');
 			if (!opt) return false;
-			const shown = [...document.querySelectorAll('[aria-label="Right pane"] [role="option"]')]
-				.some((o) => o.textContent.trim().startsWith('Team'));
-			if (shown) return true;
-			sel.value = '';
 			sel.value = opt.value;
 			sel.dispatchEvent(new Event('change', { bubbles: true }));
-			return false;`,
+			return true;`,
 			[],
-			{ timeout: 30_000, what: "cli-peer's share in the right pane" }
+			{ timeout: 30_000, what: 'cli-peer in the right pane' }
+		);
+		await s.waitFor(
+			`return [...document.querySelectorAll('[aria-label="Right pane"] [role="option"]')]
+				.some((o) => o.textContent.trim().startsWith('Team'));`,
+			[],
+			{ timeout: 30_000, what: "cli-peer's share appearing without a refresh" }
 		);
 		const row = (name) =>
 			s.waitFor(

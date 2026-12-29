@@ -57,6 +57,10 @@ memory cards on Android) or the shares of an online trusted peer. Pick
 the place in the list at the top of a pane, then open folders with a
 double click or Enter; Backspace goes up.
 
+A peer you trust but that has not trusted you yet shows nothing: the
+pane says it shares nothing with you yet. The list fills in by itself
+once the peer trusts you or changes its shares; no need to refresh.
+
 - **Copy** (F5) and **Move** (F6) put the selection into the other pane:
   a download, an upload, or, between two peers' shares, a copy that
   streams through this device (the two peers need not know each other,
@@ -92,7 +96,8 @@ On phones the panes are shown one at a time: switch with **Left pane** /
   even inside a shared folder or the whole computer. A folder that
   contains it can be listed but not deleted, moved or replaced.
 - **Only to trusted peers over an encrypted session.** Unencrypted
-  (0.1.x) sessions, untrusted and blocked peers get nothing. A changed
+  (0.1.x) sessions, untrusted and blocked peers get nothing (an
+untrusted peer is told, at once, that there are no shares). A changed
   key makes the peer untrusted until you trust it again.
 - **Only what you allowed.** Requests that need a right the peer lacks
   are refused and logged.

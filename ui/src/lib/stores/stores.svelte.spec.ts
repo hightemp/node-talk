@@ -56,6 +56,14 @@ describe('stores', () => {
 		expect(backend.calls.setTrust).toEqual([['z', 'trusted']]);
 	});
 
+	it("counts changes to a peer's shares (T-1511)", () => {
+		expect(stores.peers.sharesVersion('a')).toBe(0);
+		backend.emit({ kind: 'remote_shares_changed', peer_id: 'a' });
+		backend.emit({ kind: 'remote_shares_changed', peer_id: 'a' });
+		expect(stores.peers.sharesVersion('a')).toBe(2);
+		expect(stores.peers.sharesVersion('b')).toBe(0);
+	});
+
 	it('pins, mutes and removes peers', async () => {
 		await stores.peers.setFlags('b', { pinned: true });
 		expect(backend.calls.setPeerFlags).toEqual([['b', true, false]]);

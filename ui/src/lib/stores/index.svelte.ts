@@ -33,6 +33,7 @@ const shownName = (p: PeerView) => p.display_name || p.nickname;
 export class PeersStore {
 	#byId = new SvelteMap<string, PeerView>();
 	#unread = new SvelteMap<string, number>();
+	#sharesChanged = new SvelteMap<string, number>();
 	trustRequests = $state<{ peer: PeerView; reason: TrustReason }[]>([]);
 	#refresh: ReturnType<typeof setTimeout> | undefined;
 
@@ -111,7 +112,14 @@ export class PeersStore {
 		return this.backend.connectManual(address);
 	}
 
+	/** Grows each time a peer says its shares for us changed (T-1511). */
+	sharesVersion(id: string): number {
+		return this.#sharesChanged.get(id) ?? 0;
+	}
+
 	handle(e: CoreEvent): void {
+		if (e.kind === 'remote_shares_changed')
+			this.#sharesChanged.set(e.peer_id, this.sharesVersion(e.peer_id) + 1);
 		if (e.kind === 'peer_updated') this.#byId.set(e.peer.id, e.peer);
 		if (e.kind === 'peer_removed') {
 			this.#byId.delete(e.peer_id);

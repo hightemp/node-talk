@@ -328,6 +328,9 @@ pub enum Message {
         share: String,
         path: String,
     },
+    /// v2 (`share` cap): the sender's shares or our rights in them may
+    /// have changed (or it trusts us now); list them again (T-1511).
+    ShareChanged {},
     /// v2 (`share` cap): the answer to any `share_*` request.
     ShareResult(ShareResult),
     /// A message type this version does not know. Ignored, for forward

@@ -663,6 +663,26 @@ not deleted, moved or replaced. Deletes go to the system trash unless
 the share turns that off. `share_*` messages are honoured only from
 trusted peers in encrypted sessions, and only while sharing is on.
 
+A peer we do not trust (yet) is still answered, so it does not wait for
+its request to time out, but the answer reveals nothing: `share_list`
+gets an empty list and every other request `not_found`:
+
+```json v2-frame
+{"ok":true,"req_id":"7d0a3c1e-2b4f-4c5d-8e6f-1a2b3c4d5e6f","shares":[],"type":"share_result"}
+```
+
+**Changes.** `share_changed` (no fields, no answer) tells a peer that
+the shares it may open, or its rights in them, may have changed: the
+owner sends it when the session with a trusted peer comes up (this is
+how a peer that was waiting for our trust learns of it) and after the
+user edits shares or turns sharing on or off. The peer lists the shares
+again if it shows them. It carries no detail and needs only the
+`share` cap.
+
+```json v2-frame
+{"type":"share_changed"}
+```
+
 ## 15. Limits (v2)
 
 | What | Limit |

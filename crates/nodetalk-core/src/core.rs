@@ -61,6 +61,9 @@ pub enum CoreEvent {
     /// A copy or move between two folders of this device progressed or
     /// ended (T-1510, ≤ 10 Hz while running).
     LocalJobUpdated { job: crate::localcopy::LocalJob },
+    /// A peer says the shares it lets us open may have changed (it
+    /// trusts us now, or edited them): list them again (T-1511).
+    RemoteSharesChanged { peer_id: String },
     /// A newer version is available (T-1203; checks are scheduled).
     UpdateAvailable { offer: crate::update::UpdateOffer },
 }

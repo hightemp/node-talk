@@ -259,6 +259,8 @@ impl NodeTalk {
             })
             .await?;
         self.transfers.cancel_shares(keep).await?;
+        // Open views of our shares on other devices reload (T-1511).
+        self.shares.changed().await;
         Ok(())
     }
 

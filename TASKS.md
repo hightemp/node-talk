@@ -1355,7 +1355,7 @@ everything is v2 messages behind the `share` cap.
   disabled), Transfers has an "On this device" section with progress,
   errors and cancel, "Clear finished" hides finished jobs. Tests: core
   (`local_copy.rs`), store, Files and Transfers components, app E2E._
-- [ ] **T-1511 Shares of a peer that has not trusted us yet** — today
+- [x] **T-1511 Shares of a peer that has not trusted us yet** — today
   the owner's core drops `share_*` from a peer it does not trust (like
   all messages), so the Files section waits the full 30 s request
   timeout and then shows a timeout error (found in T-1508). Answer
@@ -1367,6 +1367,13 @@ everything is v2 messages behind the `share` cap.
   instead of waiting for Refresh (seen in the T-1509 Windows E2E).
   Golden fixtures, a core test (untrusted asker gets an answer within
   1 s), UI tests for the hint and the reload.
+  _Done: the peer actor answers `share_*` from an untrusted encrypted
+  session itself (`shares::ops::stranger`), so nothing reaches the share
+  service or the log. New v2 message `share_changed` (no fields, `share`
+  cap; docs/PROTOCOL.md §14.8): the owner sends it when a trusted
+  session comes up and after edits to shares or the sharing switch; the
+  asker emits `RemoteSharesChanged` and Files reloads panes on that
+  peer. Fixtures `changed.json`, `result-list-empty.json`._
 
 - [ ] **T-1508 Docs and QA** — user docs, `docs/PROTOCOL.md`, security
   notes (what a share exposes); QA on Linux, Windows, macOS and Android,

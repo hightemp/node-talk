@@ -364,4 +364,25 @@ describe('FilesScreen (T-1506)', () => {
 			.element(page.getByRole('alert'))
 			.toHaveTextContent('a.txt was not copied. See Transfers.');
 	});
+
+	it('says a peer may not have trusted us and reloads when it does (T-1511)', async () => {
+		api = createMockFilesApi({ home: { me: {} } }, [{ id: 'p', shares: [] }]);
+		const versions = $state<Record<string, number>>({});
+		await render(FilesScreen, {
+			api,
+			peers: [pat],
+			watch: () => Promise.resolve(true),
+			sharesVersion: (id: string) => versions[id] ?? 0
+		});
+		await left().getByRole('combobox', { name: 'Location' }).selectOptions('pat');
+		await expect
+			.element(
+				left().getByText('pat shares nothing with you yet. They may not have trusted you.')
+			)
+			.toBeVisible();
+		// pat trusts us and says its shares changed.
+		api.peers[0].shares.push({ id: 's', name: 'Team', rights: ['list'], files: {} });
+		versions.p = 1;
+		await expect.element(row(left(), 'Team')).toBeVisible();
+	});
 });

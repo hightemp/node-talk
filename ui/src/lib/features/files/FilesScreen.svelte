@@ -28,6 +28,8 @@
 		storage?: StorageAccess;
 		/** Local deletes go to the trash (Android has none). */
 		trash?: boolean;
+		/** Grows when a peer says its shares for us changed (T-1511). */
+		sharesVersion?: (peerId: string) => number;
 	}
 
 	let {
@@ -36,7 +38,8 @@
 		watch,
 		watchLocal = () => Promise.resolve(true),
 		storage,
-		trash = true
+		trash = true,
+		sharesVersion = () => 0
 	}: Props = $props();
 
 	const panes = untrack(() => [new PaneState(api), new PaneState(api)] as const);
@@ -80,6 +83,19 @@
 	]);
 
 	let thumbsOn = $state(true);
+
+	// A pane on a peer reloads when the peer's shares for us change: it
+	// trusts us now, or edited them (T-1511).
+	for (const p of panes) {
+		let seen: { peer: string; version: number } | null = null;
+		$effect(() => {
+			const peer = p.loc && p.loc.kind !== 'local' ? p.loc.peer : null;
+			const version = peer ? sharesVersion(peer) : 0;
+			const changed = !!peer && seen?.peer === peer && seen.version !== version;
+			seen = peer ? { peer, version } : null;
+			if (changed) untrack(() => void p.load());
+		});
+	}
 
 	onMount(() => {
 		void api.thumbsOn().then((on) => (thumbsOn = on));

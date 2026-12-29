@@ -866,6 +866,7 @@
 	"files_screen.sort_by": "Сортировать по столбцу «{column}»",
 	"files_screen.items": "Файлы и папки",
 	"files_screen.empty": "Папка пуста",
+	"files_screen.no_shares": "{peer} пока ничем с вами не делится. Возможно, вам ещё не доверяют.",
 	"files_screen.home": "Домашняя папка",
 	"files_screen.file_system": "Файловая система",
 	"files_screen.exists": "{name} там уже есть",

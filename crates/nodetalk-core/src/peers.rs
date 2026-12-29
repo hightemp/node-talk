@@ -146,6 +146,16 @@ impl SessionRegistry {
         self.0.read().expect("registry lock").get(peer_id).cloned()
     }
 
+    /// The peers with a ready session now.
+    pub fn ids(&self) -> Vec<String> {
+        self.0
+            .read()
+            .expect("registry lock")
+            .keys()
+            .cloned()
+            .collect()
+    }
+
     fn insert(&self, peer_id: &str, sender: SessionSender) {
         self.0
             .write()
@@ -1016,8 +1026,21 @@ impl Actor {
             SessionEvent::Binary(data) if live.up => {
                 self.deliver(&peer_id, InboundEvent::Binary(data)).await
             }
-            // Untrusted peers: nothing beyond the handshake (FR-I3).
-            SessionEvent::Message(_) | SessionEvent::Binary(_) => {}
+            // Untrusted peers: nothing beyond the handshake (FR-I3), but
+            // share requests get an empty answer so the asker stops
+            // waiting (T-1511). v2 messages count only when encrypted.
+            SessionEvent::Message(msg) => {
+                if live.encrypted
+                    && let Some(answer) = crate::shares::ops::stranger(&msg)
+                    && !answer.req_id.is_empty()
+                {
+                    let sender = live.sender.clone();
+                    tokio::spawn(async move {
+                        let _ = sender.send(Message::ShareResult(answer)).await;
+                    });
+                }
+            }
+            SessionEvent::Binary(_) => {}
         }
     }
 
@@ -1219,6 +1242,7 @@ fn is_share_message(m: &Message) -> bool {
             | Message::ShareGet { .. }
             | Message::SharePut { .. }
             | Message::ShareThumb { .. }
+            | Message::ShareChanged {}
             | Message::ShareResult(_)
     )
 }

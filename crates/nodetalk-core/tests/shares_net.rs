@@ -257,3 +257,83 @@ async fn thumbnails_need_the_right_and_the_cap() {
     a.shutdown().await;
     b.shutdown().await;
 }
+
+/// T-1511: `a` shares with `b` but has not trusted it yet. `b` gets an
+/// answer at once that reveals nothing, instead of waiting for the
+/// request timeout.
+#[tokio::test]
+async fn an_untrusted_asker_is_answered_at_once_with_nothing() {
+    let mut a = node::start_v2("a", &[], keys(1)).await;
+    let mut b = node::start_v2("b", &["a"], keys(2)).await;
+    a.discovery.send(b.announce()).await.unwrap();
+    a.wait_peer("b", |p| p.connected && p.encrypted).await;
+    b.wait_peer("a", |p| p.connected && p.encrypted).await;
+    let (_dir, _root) = share(&a, Rights::all()).await;
+
+    let started = std::time::Instant::now();
+    assert!(b.shares.list("a").await.unwrap().is_empty());
+    for result in [
+        b.shares.ls("a", "s", "docs", 0).await.map(|_| ()),
+        b.shares.stat("a", "s", "docs/a.txt").await.map(|_| ()),
+        b.shares.mkdir("a", "s", "docs/new").await,
+    ] {
+        assert!(
+            matches!(result, Err(ShareError::Remote(ShareErrorCode::NotFound))),
+            "{result:?}"
+        );
+    }
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(!_root.join("docs/new").exists());
+    // Nothing reached the share service: no log rows for b.
+    assert!(
+        !events(&a)
+            .await
+            .iter()
+            .any(|(k, _)| k.starts_with("share_")),
+        "{:?}",
+        events(&a).await
+    );
+
+    // Once a trusts b, the share is there.
+    a.peers
+        .set_trust("b", nodetalk_core::model::Trust::Trusted)
+        .await
+        .unwrap();
+    let from = b
+        .wait_for(|e| match e {
+            CoreEvent::RemoteSharesChanged { peer_id } => Some(peer_id.clone()),
+            _ => None,
+        })
+        .await;
+    assert_eq!(from, "a");
+    assert_eq!(b.shares.list("a").await.unwrap().len(), 1);
+    a.shutdown().await;
+    b.shutdown().await;
+}
+
+/// T-1511: edits to our shares reach the peers' open views.
+#[tokio::test]
+async fn peers_hear_that_our_shares_changed() {
+    let (a, mut b) = v2_pair().await;
+    let changed = |e: &CoreEvent| match e {
+        CoreEvent::RemoteSharesChanged { peer_id } => Some(peer_id.clone()),
+        _ => None,
+    };
+    // Said once when the session comes up …
+    assert_eq!(b.wait_for(changed).await, "a");
+    // … and after each edit.
+    a.shares.changed().await;
+    let from = b
+        .wait_for(|e| match e {
+            CoreEvent::RemoteSharesChanged { peer_id } => Some(peer_id.clone()),
+            _ => None,
+        })
+        .await;
+    assert_eq!(from, "a");
+    a.shutdown().await;
+    b.shutdown().await;
+}

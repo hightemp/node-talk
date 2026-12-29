@@ -828,6 +828,7 @@
 	"files_screen.sort_by": "Sort by {column}",
 	"files_screen.items": "Files and folders",
 	"files_screen.empty": "This folder is empty",
+	"files_screen.no_shares": "{peer} shares nothing with you yet. They may not have trusted you.",
 	"files_screen.home": "Home",
 	"files_screen.file_system": "File system",
 	"files_screen.exists": "{name} already exists there",

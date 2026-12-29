@@ -647,6 +647,14 @@ impl ShareService {
         }
     }
 
+    /// Tells every connected peer that our shares changed, so open
+    /// views of them reload (T-1511). Only "something changed" is sent.
+    pub async fn changed(&self) {
+        for peer in self.sessions.ids() {
+            tell_changed(&self.sessions, &self.store, &peer).await;
+        }
+    }
+
     /// An encrypted session with a peer that lists the `share` cap.
     async fn usable(&self, peer_id: &str) -> bool {
         self.peer_has(peer_id, caps::SHARE).await
@@ -715,6 +723,18 @@ impl Actor {
     fn inbound(&mut self, msg: Inbound) {
         let Inbound { peer_id, event } = msg;
         match event {
+            InboundEvent::Message(Message::ShareChanged {}) => {
+                self.server
+                    .core
+                    .emit(crate::CoreEvent::RemoteSharesChanged { peer_id });
+            }
+            InboundEvent::SessionUp => {
+                // The peer may have waited for our trust (T-1511).
+                let server = self.server.clone();
+                tokio::spawn(async move {
+                    tell_changed(&server.sessions, &server.store, &peer_id).await;
+                });
+            }
             InboundEvent::Message(Message::ShareResult(r)) => {
                 if let Some(reply) = self.pending.remove(&(peer_id, r.req_id.clone())) {
                     let _ = reply.send(Ok(r));
@@ -737,8 +757,25 @@ impl Actor {
                     }
                 }
             }
-            InboundEvent::SessionUp | InboundEvent::Binary(_) => {}
+            InboundEvent::Binary(_) => {}
         }
+    }
+}
+
+/// Sends `share_changed` to a peer that can use shares (T-1511).
+async fn tell_changed(sessions: &SessionRegistry, store: &Store, peer_id: &str) {
+    let Some(session) = sessions.get(peer_id).filter(|s| s.is_encrypted()) else {
+        return;
+    };
+    let id = peer_id.to_owned();
+    let can = store
+        .call(move |c| repo::peers::get(c, &id))
+        .await
+        .ok()
+        .flatten()
+        .is_some_and(|p| p.caps.iter().any(|c| c == caps::SHARE));
+    if can {
+        let _ = session.send(Message::ShareChanged {}).await;
     }
 }
 

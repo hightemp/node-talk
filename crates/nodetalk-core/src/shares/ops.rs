@@ -194,6 +194,18 @@ fn list(shares: &[Share], peer_id: &str, req_id: &str) -> ShareResult {
     }
 }
 
+/// The answer to a `share_*` request from a peer we do not trust (yet):
+/// no shares, and `not_found` for everything else, so the asker stops
+/// waiting without learning anything (T-1511, FR-SH3). `None` for other
+/// messages.
+pub fn stranger(msg: &Message) -> Option<ShareResult> {
+    let req = Request::of(msg)?;
+    Some(match req {
+        Request::List { req_id } => list(&[], "", req_id),
+        _ => ShareResult::error(req.ids().0, ShareErrorCode::NotFound),
+    })
+}
+
 /// A `share_*` request, borrowed from the message.
 enum Request<'a> {
     List {

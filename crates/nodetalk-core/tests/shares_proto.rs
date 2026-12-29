@@ -129,6 +129,17 @@ fn thumbnails_match_the_fixtures() {
 }
 
 #[test]
+fn strangers_and_changes_match_the_fixtures() {
+    // T-1511: the owner's lists changed; no cap of its own (1.2 peers
+    // ignore an unknown type).
+    golden("changed.json", &Message::ShareChanged {});
+    // The answer to a peer we do not trust yet.
+    let list = Message::ShareList { req_id: REQ.into() };
+    let empty = Message::ShareResult(nodetalk_core::shares::ops::stranger(&list).unwrap());
+    golden("result-list-empty.json", &empty);
+}
+
+#[test]
 fn results_match_the_fixtures() {
     golden(
         "result-list.json",
