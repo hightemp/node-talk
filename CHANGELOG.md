@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.2.0-beta.1] - 2026-12-29
+## [1.2.0] - 2026-12-29
 
 Shared folders: open chosen folders, or the whole computer, to trusted
 peers and work in theirs from a new two-pane Files section. Off by
