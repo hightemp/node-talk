@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0-beta.1] - 2026-12-29
+
+Shared folders: open chosen folders, or the whole computer, to trusted
+peers and work in theirs from a new two-pane Files section. Off by
+default. Peers added by IP now come back after a restart.
+
+### Added
+- Shared folders (Settings → Sharing, off by default): share a folder or
+  the whole computer with chosen trusted peers, each with its own rights
+  (list, download, upload, overwrite, rename, delete). NodeTalk's own data
+  is never exposed; deletes go to the trash unless the share turns that
+  off. Every access is in the event log, and writes notify the owner.
+  Turning sharing off, removing a share or a peer stops open browsing and
+  running transfers at once.
+- Files section (Ctrl/⌘+4): a two-pane file manager over this device and
+  the shares of online trusted peers. Copy (F5), move (F6), new folder
+  (F7), rename (F2) and delete, drag and drop between panes, "replace /
+  keep both / skip" on name clashes. Copies between two peers' shares
+  stream through this device. A move deletes the source only after the
+  copy arrived.
+- Copy and move between two folders of this device in Files, with
+  progress and cancel in Transfers ("On this device"). An unfinished copy
+  never takes the final name.
+- Grid view with picture thumbnails in Files (Settings → Files → "Show
+  thumbnails in Files"); peers' thumbnails need the download right.
+- Android: shared folders and Files with "All files access", internal
+  storage and memory cards, one pane at a time with a switch.
+- A peer that has not trusted you yet answers at once ("shares nothing
+  with you yet"), and its shares appear by themselves once it does.
+- `nodetalk-cli --share NAME=DIR` and `--share-op` for testing shares.
+- User guide: [docs/SHARING.md](docs/SHARING.md).
+
+### Changed
+- Protocol v2 gains `share_*` messages, the `share` and `share_thumb`
+  caps and `share_changed` (docs/PROTOCOL.md §14.8). Protocol v1 is
+  unchanged; peers without the caps see no shares.
+
+### Fixed
+- Peers added by IP (LAN discovery off or blocked) are dialled again at
+  their last address after either side restarts, with backoff.
+- Two peers dialling each other at once keep one session; a manual
+  connect no longer opens a second session to a peer being dialled.
+- A peer that restarted on a new port is dialled at once instead of
+  after the backoff from its old address.
+
 ## [1.1.1] - 2026-12-07
 
 Fixes found while testing 1.1.0 on phones, a tablet and the Linux
