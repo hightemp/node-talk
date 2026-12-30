@@ -1475,10 +1475,14 @@ each starts with a failing test.
   bridges (docker, br-, virbr, veth, vmnet, vboxnet, WSL, VirtualBox,
   VMware…) go to other_addresses, shown behind "N more (virtual
   adapters)". Tests: core unit test, network-diagnostics._
-- [ ] **T-1610 Add by IP: wrong and raw errors** — `127.0.0.1:99999` says
+- [x] **T-1610 Add by IP: wrong and raw errors** — `127.0.0.1:99999` says
   "Add the port" (the port is there, out of range); a refused connection
   shows the OS text in English ("i/o error: Connection refused (os error
   111)") in every language.
+  _Done: a port out of range says "Ports go from 1 to 65535."; a network
+  failure says "Could not reach {address}. Check that NodeTalk runs
+  there, the port is right and no firewall blocks it." in the app's
+  language. UI tests._
 - [ ] **T-1611 A deleted message still says "edited"**.
 - [ ] **T-1612 Share errors shown as codes** — "the peer answered:
   Exists" (rename to a taken name) and the like: translated text with

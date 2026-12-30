@@ -3,7 +3,7 @@
 // (peers listen on a random port unless configured).
 
 export type AddressResult =
-	{ ok: true; address: string } | { ok: false; error: 'empty' | 'host' | 'port' };
+	{ ok: true; address: string } | { ok: false; error: 'empty' | 'host' | 'port' | 'port_range' };
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
@@ -34,6 +34,7 @@ export function parseAddress(input: string): AddressResult {
 		if (!IPV4.test(host)) return { ok: false, error: 'host' };
 	}
 	const n = Number(port);
-	if (!/^\d+$/.test(port) || n < 1 || n > 65535) return { ok: false, error: 'port' };
+	if (!/^\d+$/.test(port)) return { ok: false, error: 'port' };
+	if (n < 1 || n > 65535) return { ok: false, error: 'port_range' };
 	return { ok: true, address: v6 ? `[${host}]:${n}` : `${host}:${n}` };
 }

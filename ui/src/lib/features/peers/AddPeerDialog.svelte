@@ -4,6 +4,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import type { PeerView } from '#lib/ipc/backend.ts';
 	import type { PeersStore } from '#lib/stores/index.svelte.ts';
+	import { ApiErrorException } from '#lib/ipc/index.ts';
 	import { Button, Dialog, Input } from '#lib/ui/index.ts';
 	import { parseAddress } from './address.ts';
 
@@ -18,7 +19,8 @@
 	const ERRORS = {
 		empty: 'add_peer.error_empty',
 		host: 'add_peer.error_host',
-		port: 'add_peer.error_port'
+		port: 'add_peer.error_port',
+		port_range: 'add_peer.error_port_range'
 	} as const;
 
 	let value = $state('');
@@ -48,10 +50,15 @@
 			open = false;
 			onconnected(peer);
 		} catch (err) {
-			error = t('add_peer.failed', {
-				address: parsed.address,
-				error: String((err as Error)?.message ?? err)
-			});
+			// The OS text ("os error 111") is neither translated nor useful
+			// (T-1610); other kinds keep the core's words.
+			error =
+				err instanceof ApiErrorException && err.kind === 'network'
+					? t('add_peer.unreachable', { address: parsed.address })
+					: t('add_peer.failed', {
+							address: parsed.address,
+							error: String((err as Error)?.message ?? err)
+						});
 		} finally {
 			busy = false;
 		}

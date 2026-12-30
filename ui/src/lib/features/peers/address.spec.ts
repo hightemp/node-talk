@@ -15,8 +15,10 @@ describe('parseAddress', () => {
 		expect(parseAddress('')).toEqual({ ok: false, error: 'empty' });
 		expect(parseAddress('192.168.1.20')).toEqual({ ok: false, error: 'port' });
 		expect(parseAddress('fe80::1')).toEqual({ ok: false, error: 'port' });
-		expect(parseAddress('192.168.1.20:0')).toEqual({ ok: false, error: 'port' });
-		expect(parseAddress('192.168.1.20:70000')).toEqual({ ok: false, error: 'port' });
+		// T-1610: a port that is there but out of range is told apart.
+		expect(parseAddress('192.168.1.20:0')).toEqual({ ok: false, error: 'port_range' });
+		expect(parseAddress('192.168.1.20:70000')).toEqual({ ok: false, error: 'port_range' });
+		expect(parseAddress('192.168.1.20:')).toEqual({ ok: false, error: 'port' });
 		expect(parseAddress('192.168.1.300:80')).toEqual({ ok: false, error: 'host' });
 		expect(parseAddress('desk.local:80')).toEqual({ ok: false, error: 'host' });
 		expect(parseAddress('[zz::1]:80')).toEqual({ ok: false, error: 'host' });

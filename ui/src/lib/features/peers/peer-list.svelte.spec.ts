@@ -152,8 +152,15 @@ describe('AddPeerDialog', () => {
 		await render(AddPeerDialog, { open: true, peers: stores.peers, onconnected: vi.fn() });
 		await page.getByRole('textbox', { name: 'Address' }).fill('10.0.0.2:5000');
 		await page.getByRole('button', { name: 'Connect' }).click();
-		await expect.element(page.getByText(/connection refused/)).toBeVisible();
+		// T-1610: in words of the app, not the OS text.
+		await expect
+			.element(page.getByText(/Could not reach 10\.0\.0\.2:5000\. Check that NodeTalk runs/))
+			.toBeVisible();
+		expect(page.getByText(/connection refused/).query()).toBeNull();
 		await expect.element(page.getByRole('textbox', { name: 'Address' })).toBeVisible();
+		await page.getByRole('textbox', { name: 'Address' }).fill('10.0.0.2:99999');
+		await page.getByRole('button', { name: 'Connect' }).click();
+		await expect.element(page.getByText('Ports go from 1 to 65535.')).toBeVisible();
 		stores.stop();
 	});
 
