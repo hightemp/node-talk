@@ -1090,6 +1090,13 @@ impl Actor {
             SessionEvent::Closed(reason) => {
                 let up = live.up;
                 self.sessions.remove(&peer_id);
+                // "Last seen" is when the peer left, not when it came
+                // (T-1607).
+                let now = self.clock.now_secs();
+                if let Some(p) = self.peers.get_mut(&peer_id) {
+                    p.last_seen = Some(now);
+                    self.persist(&peer_id).await;
+                }
                 if up {
                     self.registry.remove(&peer_id);
                     self.deliver(&peer_id, InboundEvent::SessionDown).await;

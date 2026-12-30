@@ -1457,9 +1457,11 @@ each starts with a failing test.
   and the file offers it never answered; duplicates were already ignored
   and acked. Peers before 1.2.1 behave as before. Left: edits, reactions
   and deletes sent while untrusted are not repeated. Tests: late_trust._
-- [ ] **T-1607 "Last seen" counts from the start of the session** — a
+- [x] **T-1607 "Last seen" counts from the start of the session** — a
   peer gone 10 s ago shows "5 minutes ago": `last_seen` is not updated
   while connected or when the session ends.
+  _Done: last_seen is set (and stored) when a session closes. Test in
+  reconnect.rs._
 - [ ] **T-1608 Copy temp file can overwrite a user's file** — a copy on
   this device writes `<name>.part` in the target folder with
   `File::create`, truncating (and on failure deleting) an existing file

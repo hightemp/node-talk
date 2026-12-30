@@ -122,3 +122,21 @@ async fn two_peers_dialling_each_other_keep_one_session() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn last_seen_is_when_the_session_ended() {
+    // T-1607: it stayed at the start of the session ("5 minutes ago" for
+    // a peer gone a moment ago).
+    let mut a = node::start("a", &["b"]).await;
+    let mut b = node::start("b", &["a"]).await;
+    a.discovery.send(b.announce()).await.unwrap();
+    a.wait_peer("b", |p| p.connected).await;
+    b.wait_peer("a", |p| p.connected).await;
+    a.clock.advance(300);
+    b.shutdown().await;
+    let gone = a.wait_peer("b", |p| !p.connected).await;
+    assert_eq!(gone.peer.last_seen, Some(START_TS + 300));
+    let stored = a.peers.get("b").await.unwrap().unwrap();
+    assert_eq!(stored.peer.last_seen, Some(START_TS + 300));
+    a.shutdown().await;
+}
