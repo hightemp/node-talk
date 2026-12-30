@@ -141,6 +141,33 @@ describe('stores', () => {
 		expect(m?.reactions).toEqual([{ msg_id: 'fast', author: 'a', emoji: '👍', ts: 3002 }]);
 	});
 
+	it('keeps events that arrive while a chat loads (T-1617)', async () => {
+		const real = backend.messages.bind(backend);
+		let release = () => {};
+		backend.messages = (...args) =>
+			new Promise((resolve) => {
+				release = () => void real(...args).then(resolve);
+			});
+		const opening = stores.chats.open('a');
+		backend.emit({
+			kind: 'message_upserted',
+			message: makeMessage({ id: 'during', peer_id: 'a', ts: 5000 })
+		});
+		release();
+		await opening;
+		expect(stores.chats.messages('a').at(-1)?.id).toBe('during');
+	});
+
+	it('forgets the history of a removed peer (T-1617)', async () => {
+		await stores.chats.open('a');
+		expect(stores.chats.messages('a').length).toBe(50);
+		backend.emit({ kind: 'peer_removed', peer_id: 'a' });
+		expect(stores.chats.messages('a')).toEqual([]);
+		backend.messages = () => Promise.resolve([]);
+		await stores.chats.open('a');
+		expect(stores.chats.messages('a')).toEqual([]);
+	});
+
 	it('cancels queued messages', async () => {
 		const b = createMockBackend({
 			peers: [makePeer({ id: 'a', nickname: 'a' })],

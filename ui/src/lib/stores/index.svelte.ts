@@ -148,6 +148,11 @@ export class ChatStore {
 	#messages = new SvelteMap<string, Message[]>();
 	#more = new SvelteMap<string, boolean>();
 	#typing = new SvelteMap<string, boolean>();
+	// Chats whose first page is loading, and events for them meanwhile.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	#opening = new Map<string, Promise<void>>();
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	#early = new Map<string, Message[]>();
 	// Timer handles are bookkeeping, not UI state: a plain Map is intended.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	#typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -169,9 +174,32 @@ export class ChatStore {
 	/** Loads the latest page (once per peer). */
 	async open(peerId: string): Promise<void> {
 		if (this.#messages.has(peerId)) return;
-		const page = await this.backend.messages(peerId, null, PAGE);
-		this.#messages.set(peerId, page);
-		this.#more.set(peerId, page.length === PAGE);
+		let loading = this.#opening.get(peerId);
+		if (!loading) {
+			loading = this.#load(peerId).finally(() => this.#opening.delete(peerId));
+			this.#opening.set(peerId, loading);
+		}
+		await loading;
+	}
+
+	/** The first page, with what changed while it loaded (T-1617). */
+	async #load(peerId: string): Promise<void> {
+		const early: Message[] = [];
+		this.#early.set(peerId, early);
+		try {
+			const page = await this.backend.messages(peerId, null, PAGE);
+			if (this.#early.get(peerId) !== early) return; // removed meanwhile
+			const merged = [...page];
+			for (const m of early) {
+				const i = merged.findIndex((x) => x.id === m.id);
+				if (i >= 0) merged[i] = m;
+				else merged.push(m);
+			}
+			this.#messages.set(peerId, merged.sort(byTime));
+			this.#more.set(peerId, page.length === PAGE);
+		} finally {
+			if (this.#early.get(peerId) === early) this.#early.delete(peerId);
+		}
 	}
 
 	async loadOlder(peerId: string, size = PAGE): Promise<void> {
@@ -254,7 +282,11 @@ export class ChatStore {
 
 	#upsert(m: Message): void {
 		const list = this.#messages.get(m.peer_id);
-		if (!list) return; // not opened yet: loaded on demand
+		if (!list) {
+			// Not opened yet (loaded on demand), or its first page is loading.
+			this.#early.get(m.peer_id)?.push(m);
+			return;
+		}
 		const i = list.findIndex((x) => x.id === m.id);
 		const next = i >= 0 ? list.with(i, m) : [...list, m].sort(byTime);
 		this.#messages.set(m.peer_id, next);
@@ -285,6 +317,12 @@ export class ChatStore {
 			if (e.message.direction === 'incoming') this.#setTyping(e.message.peer_id, false);
 		}
 		if (e.kind === 'typing') this.#setTyping(e.peer_id, e.active);
+		if (e.kind === 'peer_removed') {
+			// Its history is gone; a peer coming back starts afresh (T-1617).
+			this.#messages.delete(e.peer_id);
+			this.#more.delete(e.peer_id);
+			this.#early.delete(e.peer_id);
+		}
 		if (e.kind === 'message_removed') {
 			const list = this.#messages.get(e.peer_id);
 			if (list)

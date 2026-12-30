@@ -1519,10 +1519,13 @@ each starts with a failing test.
   events that can notify (new incoming texts, offers, finished or failed
   files, trust prompts, share writes) read the settings and peers. A
   lagged receiver logs how many events it missed. Unit test._
-- [ ] **T-1617 Chat cache survives a removed peer** — `ChatStore` ignores
+- [x] **T-1617 Chat cache survives a removed peer** — `ChatStore` ignores
   `peer_removed`, so a peer that comes back in the same session shows its
   deleted history; events that arrive while a chat's first page loads
   are lost.
+  _Done: ChatStore drops a removed peer's history; events that arrive
+  while a chat's first page loads are kept and merged into it, and two
+  opens share one load. Store tests._
 - [ ] **T-1618 Release 1.2.1** — CHANGELOG, tag, the owner tests.
   Not checked in the audit (needs real hardware or a desktop session):
   tray, autostart, system notifications, window size after a restart,
