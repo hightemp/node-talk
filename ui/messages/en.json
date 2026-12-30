@@ -310,6 +310,7 @@
 	"transfers.no_match": "No transfers match the filters.",
 	"events.title": "Event log",
 	"events.search": "Search events",
+	"events.removed_peer": "Removed peer",
 	"events.level": "Level",
 	"events.level_all": "All levels",
 	"events.level_info": "Info",

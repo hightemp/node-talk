@@ -100,6 +100,15 @@ pub fn numbered(name: &str, n: u32) -> String {
     }
 }
 
+/// The log text of a file the peer could not take (T-1615).
+fn failure_text(name: &str, sha256_ok: bool) -> String {
+    if sha256_ok {
+        format!("{name}: the peer could not save it")
+    } else {
+        format!("{name}: checksum mismatch")
+    }
+}
+
 pub(crate) fn part_path(path: &Path) -> PathBuf {
     let mut s = path.as_os_str().to_owned();
     s.push(".part");
@@ -2056,8 +2065,9 @@ impl Actor {
             return;
         };
         let expected = i.t.sha256.clone().unwrap_or_default();
-        let ok =
+        let sums_match =
             matches!(&actual, Ok(h) if expected.is_empty() || h.eq_ignore_ascii_case(&expected));
+        let ok = sums_match;
         let target = PathBuf::from(&i.t.local_path);
         let part = part_path(&target);
         let ok = ok && {
@@ -2087,7 +2097,8 @@ impl Actor {
             Wire::FileComplete {
                 xfer_id: id.to_owned(),
                 ok,
-                sha256_ok: ok,
+                // The sender can then say why it failed (T-1615).
+                sha256_ok: sums_match,
             },
         )
         .await;
@@ -2266,7 +2277,11 @@ impl Actor {
                 self.changed(&xfer_id).await;
                 self.request_next(&xfer_id).await;
             }
-            Wire::FileComplete { xfer_id, ok, .. } if mine_out(self, &xfer_id) => {
+            Wire::FileComplete {
+                xfer_id,
+                ok,
+                sha256_ok,
+            } if mine_out(self, &xfer_id) => {
                 let o = self.outgoing.get_mut(&xfer_id).expect("checked");
                 o.t.state = if ok {
                     TransferState::Done
@@ -2277,7 +2292,11 @@ impl Actor {
                 if ok {
                     o.t.bytes_done = o.t.file_size;
                 }
-                let name = o.t.file_name.clone();
+                let name = if ok {
+                    o.t.file_name.clone()
+                } else {
+                    failure_text(&o.t.file_name, sha256_ok)
+                };
                 let kind = if ok {
                     EventKind::FileCompleted
                 } else {
@@ -2447,6 +2466,16 @@ mod tests {
         assert_eq!(sanitize_file_name(".hidden"), "hidden");
         assert_eq!(sanitize_file_name("отчёт 2026.pdf"), "отчёт 2026.pdf");
         assert_eq!(sanitize_file_name(&"x".repeat(500)).len(), 200);
+    }
+
+    #[test]
+    fn a_failure_says_why() {
+        // T-1615: the sender's log said nothing but the name.
+        assert_eq!(failure_text("a.txt", false), "a.txt: checksum mismatch");
+        assert_eq!(
+            failure_text("a.txt", true),
+            "a.txt: the peer could not save it"
+        );
     }
 
     #[test]

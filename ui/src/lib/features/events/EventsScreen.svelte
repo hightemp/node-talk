@@ -214,7 +214,7 @@
 						</span>
 						<span class="kind">{kindLabel(e.kind)}</span>
 						<span class="peer" title={e.peer_id ?? ''}>
-							{e.peer_id ? (peerName(e.peer_id) ?? e.peer_id) : ''}
+							{e.peer_id ? (peerName(e.peer_id) ?? t('events.removed_peer')) : ''}
 						</span>
 						<span class="details" dir="auto">{e.text ?? ''}</span>
 					</div>

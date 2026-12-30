@@ -1503,9 +1503,14 @@ each starts with a failing test.
   back puts both panes back on Home.
   _Done: the shell keeps a PaneMemory; Files saves each pane's place
   when it closes and opens them there again. UI test._
-- [ ] **T-1615 Event log gaps** — failed outgoing transfers have no
+- [x] **T-1615 Event log gaps** — failed outgoing transfers have no
   reason (`error` is null; the receiver knows "checksum mismatch");
   events of a removed peer show its id instead of the name.
+  _Done: the receiver reports the checksum result in
+  file_complete.sha256_ok (it was a copy of ok), and the sender logs
+  "<name>: checksum mismatch" or "<name>: the peer could not save it";
+  events of a removed peer say "Removed peer" (the id stays in the
+  tooltip). Tests: unit test, events-screen._
 - [ ] **T-1616 Notifications read the database on every event** —
   `notify.rs` loads four settings and all peers for each event,
   `TransferUpdated` included (~10 Hz per transfer); a lagged receiver

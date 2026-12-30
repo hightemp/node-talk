@@ -55,6 +55,13 @@ describe('EventsScreen', () => {
 		await expect.element(page.getByRole('list', { name: 'Events' })).toBeVisible();
 	});
 
+	it('names a removed peer instead of showing its id (T-1615)', async () => {
+		backend.emit({ kind: 'peer_removed', peer_id: 'p2' });
+		await render(EventsScreen, { stores });
+		await expect.element(page.getByText('Removed peer')).toBeVisible();
+		expect(page.getByText('p2', { exact: true }).query()).toBeNull();
+	});
+
 	it('filters by level in the core and by text locally', async () => {
 		await render(EventsScreen, { stores });
 		await vi.waitFor(() => expect(kinds()).toHaveLength(3));

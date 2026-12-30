@@ -330,6 +330,7 @@
 	"transfers.no_match": "Нет передач, подходящих под фильтры.",
 	"events.title": "Журнал событий",
 	"events.search": "Поиск по событиям",
+	"events.removed_peer": "Удалённый пир",
 	"events.level": "Уровень",
 	"events.level_all": "Все уровни",
 	"events.level_info": "Инфо",
