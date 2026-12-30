@@ -215,7 +215,9 @@
 				</span>
 			{/if}
 			<span class="foot">
-				{#if message.edited_at}<span class="edited">{t('chat.edited')}</span>{/if}
+				{#if message.edited_at && message.deleted_at === null}<span class="edited">
+						{t('chat.edited')}
+					</span>{/if}
 				{#if style === 'bubbles'}<time datetime={new Date(message.ts * 1000).toISOString()}>
 						{time}
 					</time>{/if}

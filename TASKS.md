@@ -1483,7 +1483,9 @@ each starts with a failing test.
   failure says "Could not reach {address}. Check that NodeTalk runs
   there, the port is right and no firewall blocks it." in the app's
   language. UI tests._
-- [ ] **T-1611 A deleted message still says "edited"**.
+- [x] **T-1611 A deleted message still says "edited"**.
+  _Done: the edited label shows only on messages not deleted. UI test in
+  chat-view._
 - [ ] **T-1612 Share errors shown as codes** — "the peer answered:
   Exists" (rename to a taken name) and the like: translated text with
   the item's name.

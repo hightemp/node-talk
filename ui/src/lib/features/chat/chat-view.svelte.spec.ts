@@ -401,6 +401,11 @@ describe('ChatView', () => {
 		await page.getByRole('menuitem', { name: 'Delete…' }).click();
 		await page.getByRole('button', { name: 'Delete for everyone' }).click();
 		await expect.element(page.getByText('Message deleted')).toBeVisible();
+		// T-1611: an edited message, once deleted, is no longer "edited".
+		const gone = stores.chats.messages('a').find((m) => m.deleted_at !== null)!;
+		backend.emit({ kind: 'message_upserted', message: { ...gone, edited_at: gone.ts + 1 } });
+		await expect.element(page.getByText('Message deleted')).toBeVisible();
+		expect(page.getByText('edited', { exact: true }).query()).toBeNull();
 	});
 
 	it('adds reactions from the menu and toggles chips (T-907)', async () => {
