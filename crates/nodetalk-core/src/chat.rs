@@ -686,6 +686,7 @@ impl Actor {
                 }
                 Ok(())
             }
+            InboundEvent::Message(Wire::Trusted {}) => self.resend(&peer_id).await,
             InboundEvent::Message(Wire::ReadUpto { ts }) => {
                 // v2 only (an encrypted session), like other v2 messages.
                 if !self
@@ -989,6 +990,26 @@ impl Actor {
             .await
             .ok()
             .flatten()
+    }
+
+    /// The peer trusts us now (T-1606): texts it dropped before (sent, no
+    /// ack) go again. It ignores ones it has and acks them.
+    async fn resend(&mut self, peer_id: &str) -> Result<(), ChatError> {
+        let Some(s) = self.sessions.get(peer_id) else {
+            return Ok(());
+        };
+        let pid = peer_id.to_owned();
+        let unacked = self
+            .store
+            .call(move |c| repo::messages::unacked(c, &pid))
+            .await?;
+        for m in unacked {
+            let wire = self.wire_text(&m, &s, true).await;
+            if s.send(wire).await.is_err() {
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// Sends queued messages oldest first; expired ones fail (TTL).

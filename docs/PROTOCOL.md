@@ -423,6 +423,7 @@ rest of the time the v1 behaviour (or nothing) is used.
 | `profile` | `profile` | nick changes seen on reconnect |
 | `share` | `share_*` (§14.8) | shared folders not offered |
 | `share_thumb` | `share_thumb` (§14.8) | icons instead of thumbnails |
+| `trusted` | `trusted` (§14.9) | what an untrusting peer dropped stays lost |
 
 Readers ignore unknown caps, so new ones can be added freely.
 
@@ -682,6 +683,21 @@ again if it shows them. It carries no detail and needs only the
 ```json v2-frame
 {"type":"share_changed"}
 ```
+
+### 14.9 `trusted`
+
+```json v2-frame
+{"type":"trusted"}
+```
+
+The sender trusts us now (cap `trusted`, NodeTalk 1.2.1). A node drops
+every message from a peer it does not trust yet, so texts and file
+offers sent before then are lost. The node that starts trusting sends
+`trusted` once the session is up for chat; the other side then sends
+again, oldest first, its texts to it that have no `text_ack` yet and its
+file offers it never answered. Receivers already ignore a `text` or a
+`file_offer` whose id they have (and ack the text), so a repeat is
+harmless. Only on encrypted sessions; no fields.
 
 ## 15. Limits (v2)
 

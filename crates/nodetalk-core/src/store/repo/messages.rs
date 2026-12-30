@@ -1,5 +1,5 @@
 use super::non_empty;
-use crate::model::{Message, MessageStatus};
+use crate::model::{Direction, Message, MessageKind, MessageStatus};
 use crate::store::StoreError;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -124,6 +124,26 @@ pub fn queued(c: &Connection, peer_id: &str) -> Result<Vec<Message>, StoreError>
         "SELECT {COLUMNS} FROM messages WHERE peer_id=?1 AND status=?2 ORDER BY ts, rowid"
     ))?;
     let rows = stmt.query_map(params![peer_id, MessageStatus::Queued], from_row)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Texts to `peer_id` that went out but were never acknowledged, oldest
+/// first: a peer that did not trust us yet dropped them (T-1606).
+pub fn unacked(c: &Connection, peer_id: &str) -> Result<Vec<Message>, StoreError> {
+    let mut stmt = c.prepare(&format!(
+        "SELECT {COLUMNS} FROM messages
+         WHERE peer_id=?1 AND direction=?2 AND status=?3 AND kind=?4 AND deleted_at IS NULL
+         ORDER BY ts, rowid"
+    ))?;
+    let rows = stmt.query_map(
+        params![
+            peer_id,
+            Direction::Outgoing,
+            MessageStatus::Sent,
+            MessageKind::Text
+        ],
+        from_row,
+    )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 

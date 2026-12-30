@@ -16,6 +16,9 @@ pub const PROFILE: &str = "profile";
 pub const SHARE: &str = "share";
 /// Thumbnails of pictures in shares (`share_thumb`, T-1509).
 pub const SHARE_THUMB: &str = "share_thumb";
+/// The peer says `trusted` when it starts trusting us, so what it dropped
+/// before is sent again (T-1606).
+pub const TRUSTED: &str = "trusted";
 
 /// Capabilities this build implements; grows as M9 features land.
 pub const LOCAL: &[&str] = &[
@@ -30,6 +33,7 @@ pub const LOCAL: &[&str] = &[
     PROFILE,
     SHARE,
     SHARE_THUMB,
+    TRUSTED,
 ];
 
 /// What both sides can use: the local caps that the peer also lists.

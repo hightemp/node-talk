@@ -333,6 +333,9 @@ pub enum Message {
     ShareChanged {},
     /// v2 (`share` cap): the answer to any `share_*` request.
     ShareResult(ShareResult),
+    /// v2 (`trusted` cap): the sender trusts us now; texts and file offers
+    /// it dropped before may be sent again (T-1606).
+    Trusted {},
     /// A message type this version does not know. Ignored, for forward
     /// compatibility (v2 peers may send new types).
     #[serde(other)]

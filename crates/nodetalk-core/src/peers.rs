@@ -474,6 +474,22 @@ impl Actor {
         self.events.log(level, kind, Some(peer_id), text).await;
     }
 
+    /// Tells a peer we trust it now (T-1606): it sends again what we
+    /// dropped before. Only on encrypted sessions with the `trusted` cap.
+    fn say_trusted(&self, id: &str) {
+        let Some(live) = self.sessions.get(id).filter(|l| l.encrypted) else {
+            return;
+        };
+        if !self
+            .view(id)
+            .is_some_and(|v| v.shared_caps.iter().any(|c| c == caps::TRUSTED))
+        {
+            return;
+        }
+        let sender = live.sender.clone();
+        tokio::spawn(async move { sender.send(Message::Trusted {}).await });
+    }
+
     async fn deliver(&self, peer_id: &str, event: InboundEvent) {
         let _ = self
             .inbound
@@ -686,6 +702,7 @@ impl Actor {
                     live.up = true;
                     self.registry.insert(id, live.sender.clone());
                     self.deliver(id, InboundEvent::SessionUp).await;
+                    self.say_trusted(id);
                 }
             }
             Trust::Unknown => {
@@ -1051,6 +1068,7 @@ impl Actor {
         );
         if up {
             self.deliver(&rid, InboundEvent::SessionUp).await;
+            self.say_trusted(&rid);
         }
         let view = self.view(&rid).expect("peer just inserted");
         self.core
@@ -1322,6 +1340,10 @@ pub fn route_inbound(mut rx: mpsc::Receiver<Inbound>) -> Routed {
                 InboundEvent::SessionUp | InboundEvent::SessionDown => {
                     let _ = chat_tx.send(msg.clone()).await;
                     let _ = share_tx.send(msg.clone()).await;
+                    &xfer_tx
+                }
+                InboundEvent::Message(Message::Trusted {}) => {
+                    let _ = chat_tx.send(msg.clone()).await;
                     &xfer_tx
                 }
                 InboundEvent::Binary(_) => &xfer_tx,

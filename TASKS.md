@@ -1445,12 +1445,18 @@ each starts with a failing test.
   share; one that lost trust keeps its place and rights but cannot open
   the share until trusted again (it is answered as a stranger). The list
   counts trusted peers only. Tests: shares_api, sharing-settings._
-- [ ] **T-1606 Messages to a peer that has not trusted us yet are lost**
+- [x] **T-1606 Messages to a peer that has not trusted us yet are lost**
   — the core sends them and marks them `sent`; the peer drops them; when
   it trusts us later nothing is sent again. Likely the same for edits,
   reactions, deletes and file offers. Keep them queued until the peer
   accepts us (a v2 signal of its trust; protocol v1 unchanged) and say
   so in the chat.
+  _Done: new v2 cap and message trusted (docs/PROTOCOL.md §14.9, fixture
+  v2/trusted.json): a node that starts trusting a peer sends it on the
+  session; the peer then sends again its texts with no ack (status sent)
+  and the file offers it never answered; duplicates were already ignored
+  and acked. Peers before 1.2.1 behave as before. Left: edits, reactions
+  and deletes sent while untrusted are not repeated. Tests: late_trust._
 - [ ] **T-1607 "Last seen" counts from the start of the session** — a
   peer gone 10 s ago shows "5 minutes ago": `last_seen` is not updated
   while connected or when the session ends.

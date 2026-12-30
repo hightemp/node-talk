@@ -2110,6 +2110,19 @@ impl Actor {
 
     async fn inbound(&mut self, Inbound { peer_id, event }: Inbound) {
         match event {
+            InboundEvent::Message(Wire::Trusted {}) => {
+                // The peer trusts us now (T-1606): offers it dropped before
+                // (never answered) go again; it ignores ones it has.
+                for o in self.outgoing.values_mut().filter(|o| {
+                    o.t.peer_id == peer_id
+                        && o.offered
+                        && o.t.state == TransferState::Pending
+                        && o.t.share_id.is_none()
+                }) {
+                    o.offered = false;
+                }
+                self.offer_pending(&peer_id).await;
+            }
             InboundEvent::SessionUp => {
                 let resumable: Vec<String> = self
                     .incoming
