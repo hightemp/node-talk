@@ -555,3 +555,24 @@ fn thumbnails_need_the_download_right_and_a_picture() {
         assert_eq!(err(&f.result(P, thumb(path))), Some(code), "{path}");
     }
 }
+
+#[test]
+fn a_name_handed_to_one_upload_is_not_handed_to_another() {
+    // T-1603: a folder with `a.txt` and `a (1).txt` uploaded with "keep
+    // both" got the same free name for both files.
+    let f = fx(Rights::from([Right::Upload]));
+    let (r, _) = f.start(P, put("docs/a.txt", Conflict::KeepBoth));
+    assert_eq!(r.path.as_deref(), Some("docs/a (1).txt"));
+    let (r, _) = f.start(P, put("docs/a (1).txt", Conflict::KeepBoth));
+    assert_eq!(r.path.as_deref(), Some("docs/a (1) (1).txt"));
+    let (r, _) = f.start(P, put("docs/a (1).txt", Conflict::Fail));
+    assert_eq!(err(&r), Some(ShareErrorCode::Exists));
+    let (r, _) = f.start(P, put("docs/n.txt", Conflict::Fail));
+    assert_eq!(err(&r), None);
+    let (r, _) = f.start(P, put("docs/n.txt", Conflict::Fail));
+    assert_eq!(
+        err(&r),
+        Some(ShareErrorCode::Exists),
+        "a second upload to a name being received"
+    );
+}

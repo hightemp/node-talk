@@ -1420,10 +1420,14 @@ each starts with a failing test.
   failed (and the reason when known).
   _Done: each item copied by transfers is watched on its own; one that
   does not arrive says "{name} was not copied. See Transfers." UI test._
-- [ ] **T-1603 Folder upload with "keep both" fails** — with `a.txt` and
+- [x] **T-1603 Folder upload with "keep both" fails** — with `a.txt` and
   `a (1).txt` in the folder the owner picks the same free name for both;
   they write at once and all transfers fail with "checksum mismatch".
   A free name must be reserved when it is handed out.
+  _Done: the owner reserves an upload's name with an empty <file>.part
+  created with create_new (the transfer then fills it; removed if the
+  transfer cannot start), so the next free name differs. Tests:
+  shares_ops (names), shares_xfer (two keep-both uploads arrive)._
 - [ ] **T-1604 "Keep both" for a folder merges into it** — downloading or
   uploading a folder over an existing one renames every file inside
   (`a (1).txt`, `sub/b (1).txt`) instead of making `dir (1)` like a copy

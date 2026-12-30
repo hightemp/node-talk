@@ -99,7 +99,7 @@ pub fn unique_save_path(dir: &Path, name: &str) -> PathBuf {
         .expect("infinite candidates")
 }
 
-fn part_path(path: &Path) -> PathBuf {
+pub(crate) fn part_path(path: &Path) -> PathBuf {
     let mut s = path.as_os_str().to_owned();
     s.push(".part");
     PathBuf::from(s)

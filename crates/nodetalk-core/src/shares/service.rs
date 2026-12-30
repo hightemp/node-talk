@@ -850,12 +850,20 @@ impl Server {
         }
         // The transfer is set up before the answer: the asker's offer
         // (upload) may follow it at once.
-        if let Some(start) = outcome.start.take()
-            && let Err(e) = self.start(&peer_id, start).await
-        {
-            tracing::warn!(error = %e, "share transfer could not start");
-            outcome.result = ShareResult::error(outcome.result.req_id, ShareErrorCode::Io);
-            outcome.activity = None;
+        if let Some(start) = outcome.start.take() {
+            // The empty `.part` that reserved an upload's name (T-1603).
+            let reserved = match &start {
+                Start::Receive { dest, .. } => Some(crate::transfers::part_path(dest)),
+                _ => None,
+            };
+            if let Err(e) = self.start(&peer_id, start).await {
+                tracing::warn!(error = %e, "share transfer could not start");
+                if let Some(part) = reserved {
+                    let _ = std::fs::remove_file(part);
+                }
+                outcome.result = ShareResult::error(outcome.result.req_id, ShareErrorCode::Io);
+                outcome.activity = None;
+            }
         }
         // Logged before answering, so the log is complete when the peer
         // sees the result.

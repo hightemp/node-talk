@@ -360,3 +360,55 @@ async fn an_upload_cannot_be_accepted_elsewhere_by_hand() {
     a.shutdown().await;
     b.shutdown().await;
 }
+
+#[tokio::test]
+async fn keep_both_uploads_never_share_a_name() {
+    // T-1603: `a.txt` (taken) and `a (1).txt` with "keep both" were both
+    // sent to `a (1).txt`, wrote at once and failed their checksums.
+    let (a, b) = v2_pair().await;
+    let s = share(&a, Rights::from([Right::List, Right::Upload])).await;
+    let up = s.dir.path().join("up");
+    std::fs::create_dir_all(&up).unwrap();
+    std::fs::write(up.join("a.txt"), "first").unwrap();
+    std::fs::write(up.join("a (1).txt"), "second").unwrap();
+    let one = b
+        .shares
+        .upload(
+            "a",
+            "s",
+            "docs/a.txt",
+            &up.join("a.txt"),
+            Conflict::KeepBoth,
+        )
+        .await
+        .unwrap();
+    let two = b
+        .shares
+        .upload(
+            "a",
+            "s",
+            "docs/a (1).txt",
+            &up.join("a (1).txt"),
+            Conflict::KeepBoth,
+        )
+        .await
+        .unwrap();
+    assert_ne!(one.share_path, two.share_path);
+    for t in [&one, &two] {
+        assert_eq!(settled(&a, &t.id).await.state, TransferState::Done);
+    }
+    let docs = s.root.join("docs");
+    assert_eq!(read(&docs.join("a.txt")), "alpha");
+    assert_eq!(read(&docs.join("a (1).txt")), "first");
+    assert_eq!(read(&docs.join("a (1) (1).txt")), "second");
+    assert!(
+        std::fs::read_dir(&docs).unwrap().all(|e| !e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".part")),
+        "no reservation is left behind"
+    );
+    a.shutdown().await;
+    b.shutdown().await;
+}

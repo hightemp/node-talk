@@ -439,6 +439,19 @@ fn io_code(e: &io::Error) -> ShareErrorCode {
     }
 }
 
+/// Creates `<file>.part` if nobody has: `false` when it exists.
+fn reserve(file: &Path) -> Result<bool, ShareErrorCode> {
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(crate::transfers::part_path(file))
+    {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(io_code(&e)),
+    }
+}
+
 impl Ctx<'_> {
     fn run(&self, req: &Request<'_>) -> Started {
         match *req {
@@ -493,7 +506,9 @@ impl Ctx<'_> {
         }
     }
 
-    /// Where an upload goes: (file, its path in the share, replace?).
+    /// Where an upload goes: (file, its path in the share, replace?). The
+    /// name is reserved with an empty `<file>.part` (which the transfer
+    /// then fills), so the next upload cannot get it too (T-1603).
     fn upload_target(
         &self,
         path: &str,
@@ -501,32 +516,43 @@ impl Ctx<'_> {
     ) -> Result<(PathBuf, String, bool), ShareErrorCode> {
         let parts = self.resolver.parts(path)?;
         let target = self.resolver.target(path)?;
-        let Ok(meta) = target.symlink_metadata() else {
+        let taken = target.symlink_metadata().ok();
+        if taken.is_none() && reserve(&target)? {
             return Ok((target, parts.join("/"), false));
-        };
+        }
         match conflict {
             Conflict::Fail => Err(ShareErrorCode::Exists),
             Conflict::Replace => {
                 if !self.overwrite_right || self.guarded(&target) {
                     Err(ShareErrorCode::Denied)
-                } else if meta.is_dir() {
+                } else if taken.is_none_or(|m| m.is_dir()) {
+                    // A folder, or a name another upload is receiving.
                     Err(ShareErrorCode::Exists)
-                } else {
+                } else if reserve(&target)? {
                     Ok((target, parts.join("/"), true))
+                } else {
+                    Err(ShareErrorCode::Exists)
                 }
             }
             Conflict::KeepBoth => {
                 let (name, parent) = parts.split_last().ok_or(ShareErrorCode::Invalid)?;
                 let dir = target.parent().ok_or(ShareErrorCode::Invalid)?;
-                let free = crate::transfers::unique_save_path(dir, name);
-                let new_name = free
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .ok_or(ShareErrorCode::Io)?
-                    .to_owned();
-                let mut rel: Vec<&str> = parent.to_vec();
-                rel.push(&new_name);
-                Ok((free.clone(), rel.join("/"), false))
+                // `unique_save_path` skips names with a `.part`; retry if
+                // another upload reserved this one meanwhile.
+                loop {
+                    let free = crate::transfers::unique_save_path(dir, name);
+                    if !reserve(&free)? {
+                        continue;
+                    }
+                    let new_name = free
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .ok_or(ShareErrorCode::Io)?
+                        .to_owned();
+                    let mut rel: Vec<&str> = parent.to_vec();
+                    rel.push(&new_name);
+                    return Ok((free.clone(), rel.join("/"), false));
+                }
             }
         }
     }
