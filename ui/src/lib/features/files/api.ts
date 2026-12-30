@@ -1,11 +1,14 @@
 // What the Files section needs (T-1506): this device's folders, peers'
 // shares, and moving files between them. The core inside Tauri; an
 // in-memory file tree in tests and the browser demo.
-import { call, commands } from '#lib/ipc/index.ts';
-import type { LocalRoot, RemoteShare, Transfer } from '#lib/ipc/bindings.ts';
+import { ApiErrorException, call, commands } from '#lib/ipc/index.ts';
+import type { ApiErrorKind, LocalRoot, RemoteShare, Transfer } from '#lib/ipc/bindings.ts';
 import { makeTransfer } from '#lib/ipc/mock.ts';
 import { isTauri } from '#lib/stores/app.ts';
 import { joinLocal, type Entry, type Location, type Plan } from './location.ts';
+
+/** Mock failures carry a kind, like the core's (T-1612). */
+const apiError = (kind: ApiErrorKind, message: string) => new ApiErrorException({ kind, message });
 
 export type { LocalRoot };
 export type Conflict = 'fail' | 'replace' | 'keep_both';
@@ -217,10 +220,12 @@ export function createMockFilesApi(
 			api.calls.push(`local ${e.name} ${conflict} ${move ? 'move' : 'copy'}`);
 			const a = folder(from);
 			const b = folder(to);
-			if (!a || !b || !(e.name in a)) return Promise.reject(new Error('not found'));
+			if (!a || !b || !(e.name in a))
+				return Promise.reject(apiError('not_found', 'not found'));
 			let name = e.name;
 			if (name in b) {
-				if (conflict === 'fail') return Promise.reject(new Error(`${name} already exists`));
+				if (conflict === 'fail')
+					return Promise.reject(apiError('exists', 'the peer answered: Exists'));
 				if (conflict === 'keep_both') name = `${name} (1)`;
 			}
 			b[name] = structuredClone(a[e.name]);
@@ -248,7 +253,7 @@ export function createMockFilesApi(
 				);
 			}
 			const dir = folder(loc);
-			if (!dir) return Promise.reject(new Error('not found'));
+			if (!dir) return Promise.reject(apiError('not_found', 'not found'));
 			return Promise.resolve(
 				Object.entries(dir).map(([name, v]) => ({
 					name,
@@ -261,8 +266,8 @@ export function createMockFilesApi(
 		mkdir: (loc, name) => {
 			api.calls.push(`mkdir ${name}`);
 			const dir = folder(loc);
-			if (!dir) return Promise.reject(new Error('not found'));
-			if (name in dir) return Promise.reject(new Error(`${name} already exists`));
+			if (!dir) return Promise.reject(apiError('not_found', 'not found'));
+			if (name in dir) return Promise.reject(apiError('exists', 'the peer answered: Exists'));
 			dir[name] = {};
 			return Promise.resolve();
 		},
@@ -270,8 +275,9 @@ export function createMockFilesApi(
 			api.calls.push(`rename ${name} -> ${newName}`);
 			const a = folder(from);
 			const b = folder(to);
-			if (!a || !b || !(name in a)) return Promise.reject(new Error('not found'));
-			if (newName in b) return Promise.reject(new Error(`${newName} already exists`));
+			if (!a || !b || !(name in a)) return Promise.reject(apiError('not_found', 'not found'));
+			if (newName in b)
+				return Promise.reject(apiError('exists', 'the peer answered: Exists'));
 			b[newName] = a[name];
 			delete a[name];
 			return Promise.resolve();
@@ -279,7 +285,7 @@ export function createMockFilesApi(
 		remove: (loc, name) => {
 			api.calls.push(`remove ${name}`);
 			const dir = folder(loc);
-			if (!dir || !(name in dir)) return Promise.reject(new Error('not found'));
+			if (!dir || !(name in dir)) return Promise.reject(apiError('not_found', 'not found'));
 			delete dir[name];
 			return Promise.resolve();
 		},
@@ -287,10 +293,12 @@ export function createMockFilesApi(
 			api.calls.push(`${how} ${e.name} ${conflict}`);
 			const a = folder(from);
 			const b = folder(to);
-			if (!a || !b || !(e.name in a)) return Promise.reject(new Error('not found'));
+			if (!a || !b || !(e.name in a))
+				return Promise.reject(apiError('not_found', 'not found'));
 			let name = e.name;
 			if (name in b) {
-				if (conflict === 'fail') return Promise.reject(new Error(`${name} already exists`));
+				if (conflict === 'fail')
+					return Promise.reject(apiError('exists', 'the peer answered: Exists'));
 				if (conflict === 'keep_both') name = `${name} (1)`;
 			}
 			b[name] = structuredClone(a[e.name]);

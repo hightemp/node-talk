@@ -1486,9 +1486,13 @@ each starts with a failing test.
 - [x] **T-1611 A deleted message still says "edited"**.
   _Done: the edited label shows only on messages not deleted. UI test in
   chat-view._
-- [ ] **T-1612 Share errors shown as codes** — "the peer answered:
+- [x] **T-1612 Share errors shown as codes** — "the peer answered:
   Exists" (rename to a taken name) and the like: translated text with
   the item's name.
+  _Done: Files turns error kinds into words with the item's name
+  (exists, denied, not found, no answer); other errors keep the core's
+  text. The mock files API now fails with kinds, like the core. Tests:
+  errors.spec, files-screen._
 - [ ] **T-1613 "Select a chat" empty state is stretched** — icon at the
   top, title in the middle, text at the bottom.
 - [ ] **T-1614 Files forgets its panes** — leaving the section and coming

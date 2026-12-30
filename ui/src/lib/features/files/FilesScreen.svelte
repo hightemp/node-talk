@@ -12,6 +12,7 @@
 	import { Button, Checkbox, Dialog, Input } from '#lib/ui/index.ts';
 	import type { Conflict, FilesApi, LocalRoot, View } from './api.ts';
 	import { plan, type Entry, type Location } from './location.ts';
+	import { fileError } from './errors.ts';
 	import { PaneState } from './pane.svelte.ts';
 	import Pane from './Pane.svelte';
 	import { watchStorage, type StorageAccess } from './storage.ts';
@@ -220,7 +221,7 @@
 						})
 					);
 			} catch (err) {
-				error = message(err);
+				error = fileError(err, e.name);
 			}
 		}
 		void from.load();
@@ -245,7 +246,7 @@
 		try {
 			await api.remove(src, name);
 		} catch (err) {
-			error = message(err);
+			error = fileError(err, name);
 		}
 		void from.load();
 	}
@@ -273,7 +274,7 @@
 			await active.load();
 			active.click(name);
 		} catch (err) {
-			nameError = message(err);
+			nameError = fileError(err, name);
 		}
 	}
 
@@ -287,7 +288,7 @@
 			try {
 				await api.remove(loc, e.name);
 			} catch (err) {
-				error = message(err);
+				error = fileError(err, e.name);
 			}
 		}
 		await active.load();

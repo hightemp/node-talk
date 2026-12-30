@@ -130,6 +130,17 @@ describe('FilesScreen (T-1506)', () => {
 		await expect.element(row(right(), 'a.txt')).toBeVisible();
 	});
 
+	it('names the item when a peer refuses a rename (T-1612)', async () => {
+		await setup();
+		await openPeer(left());
+		await row(left(), 'a.txt').click();
+		await page.getByRole('button', { name: 'Rename' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Rename' });
+		await dialog.getByRole('textbox').fill('Old');
+		await dialog.getByRole('button', { name: 'Rename' }).click();
+		await expect.element(dialog.getByText('Old already exists there')).toBeVisible();
+	});
+
 	it('says when a copy from a share fails (T-1602)', async () => {
 		await setup();
 		watch.mockResolvedValue(false);

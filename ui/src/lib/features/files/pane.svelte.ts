@@ -2,6 +2,7 @@
 // what is selected and how it is sorted.
 import { SvelteSet } from 'svelte/reactivity';
 import type { FilesApi, View } from './api.ts';
+import { fileError } from './errors.ts';
 import { ThumbLoader } from './thumbs.ts';
 import { child, parent, sortEntries, type Entry, type Location, type SortKey } from './location.ts';
 
@@ -54,7 +55,7 @@ export class PaneState {
 		} catch (e) {
 			if (gen !== this.#generation) return;
 			this.entries = [];
-			this.error = e instanceof Error ? e.message : String(e);
+			this.error = fileError(e);
 		} finally {
 			if (gen === this.#generation) this.loading = false;
 		}
