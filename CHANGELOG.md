@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-30
+
+Fixes found walking through every feature of 1.2.0.
+
+### Fixed
+- Messages sent to a peer that had not trusted you yet were lost; they
+  now arrive once it does (with file offers). Needs 1.2.1 on both sides.
+- A sent message could stay at "Sent" although it was delivered.
+- Settings → Sharing: the edit button did nothing after Save or Cancel,
+  and a share could not be saved after a peer on it lost your trust.
+- Files: uploading a folder with "keep both" could fail all its files;
+  "keep both" on a folder now makes "name (1)" instead of merging; a
+  failed copy now says so; peers' errors are in words and name the item;
+  the panes stay where they were when you come back.
+- "Last seen" counts from when the peer left, not when it came.
+- A copy on this device no longer touches a file of yours named
+  "<name>.part".
+- "Your address" hides Docker, libvirt and VM adapters behind "more".
+- Adding a peer by IP: a port out of range and an unreachable peer are
+  explained in your language.
+- A deleted message no longer says "edited"; the empty chat view stays
+  centred after removing its peer; the event log says why a sent file
+  failed and names removed peers.
+- Notifications no longer read the database on every transfer update.
+
+### Security
+- zbus 5.19.2 / 6.11.1 and zvariant 5.15.2 (RUSTSEC-2026-0740, -0741).
+
 ## [1.2.0] - 2026-12-29
 
 Shared folders: open chosen folders, or the whole computer, to trusted
