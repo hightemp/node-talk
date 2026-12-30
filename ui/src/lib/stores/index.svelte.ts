@@ -197,7 +197,7 @@ export class ChatStore {
 
 	async send(peerId: string, body: string, replyTo: string | null = null): Promise<Message> {
 		const m = await this.backend.sendText(peerId, body, replyTo);
-		this.#upsert(m);
+		this.#reply(m);
 		return m;
 	}
 
@@ -226,13 +226,13 @@ export class ChatStore {
 
 	async edit(msgId: string, body: string): Promise<Message> {
 		const m = await this.backend.editMessage(msgId, body);
-		this.#upsert(m);
+		this.#reply(m);
 		return m;
 	}
 
 	async react(msgId: string, emoji: string, add: boolean): Promise<Message> {
 		const m = await this.backend.react(msgId, emoji, add);
-		this.#upsert(m);
+		this.#reply(m);
 		return m;
 	}
 
@@ -258,6 +258,15 @@ export class ChatStore {
 		const i = list.findIndex((x) => x.id === m.id);
 		const next = i >= 0 ? list.with(i, m) : [...list, m].sort(byTime);
 		this.#messages.set(m.peer_id, next);
+	}
+
+	/**
+	 * A command's reply: the core also sends an event for every change, so
+	 * a reply only adds a message the UI does not have yet. One that
+	 * arrives after a newer event must not undo it (T-1601).
+	 */
+	#reply(m: Message): void {
+		if (!this.messages(m.peer_id).some((x) => x.id === m.id)) this.#upsert(m);
 	}
 
 	#setTyping(peerId: string, active: boolean): void {

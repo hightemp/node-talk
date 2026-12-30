@@ -112,6 +112,35 @@ describe('stores', () => {
 		expect(stores.peers.unread('a')).toBe(3);
 	});
 
+	it('a command reply never replaces a newer event (T-1601)', async () => {
+		await stores.chats.open('a');
+		const sent = makeMessage({ id: 'fast', peer_id: 'a', ts: 3000, status: 'sent' });
+		// The peer acks before the reply to send_text reaches the UI.
+		backend.sendText = () => {
+			backend.emit({ kind: 'message_upserted', message: { ...sent, status: 'delivered' } });
+			return Promise.resolve(sent);
+		};
+		await stores.chats.send('a', 'hello');
+		expect(stores.chats.messages('a').find((m) => m.id === 'fast')?.status).toBe('delivered');
+
+		const edited = { ...sent, status: 'read' as const, body: 'new', edited_at: 3001 };
+		backend.editMessage = () => {
+			backend.emit({ kind: 'message_upserted', message: { ...edited, reactions: [] } });
+			backend.emit({
+				kind: 'message_upserted',
+				message: {
+					...edited,
+					reactions: [{ msg_id: 'fast', author: 'a', emoji: '👍', ts: 3002 }]
+				}
+			});
+			return Promise.resolve({ ...edited, status: 'delivered' as const });
+		};
+		await stores.chats.edit('fast', 'new');
+		const m = stores.chats.messages('a').find((x) => x.id === 'fast');
+		expect(m?.status).toBe('read');
+		expect(m?.reactions).toEqual([{ msg_id: 'fast', author: 'a', emoji: '👍', ts: 3002 }]);
+	});
+
 	it('cancels queued messages', async () => {
 		const b = createMockBackend({
 			peers: [makePeer({ id: 'a', nickname: 'a' })],

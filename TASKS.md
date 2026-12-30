@@ -1406,11 +1406,15 @@ each starts with a failing test.
   _Done: setting the dialog's `open` does not fire its `onclose`, so the
   closed editor stayed mounted; ShareEditor now calls `onclose` itself.
   UI test: the editor opens again after Save and after Cancel._
-- [ ] **T-1601 Message status falls back to "Sent"** — `ChatStore.send()`
+- [x] **T-1601 Message status falls back to "Sent"** — `ChatStore.send()`
   upserts the `send_text` reply (`sent`) after the `delivered` event has
   already arrived, so the status goes back and stays there until a
   restart; on a LAN almost always. `edit()`/`react()` have the same risk.
   An upsert must not replace a newer state (status rank, edit time).
+  _Done: a command's reply (send, edit, react) only adds a message the
+  UI does not have yet; the core sends an event for every change, so
+  events alone update it. UI test: an ack and a reaction that arrive
+  before the reply stay._
 - [ ] **T-1602 Files: a failed copy says nothing** — `send()` ignores the
   result of `watch(copies)`; only a move reports. Show which items
   failed (and the reason when known).
