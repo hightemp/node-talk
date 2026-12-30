@@ -1381,13 +1381,6 @@ everything is v2 messages behind the `share` cap.
   asker emits `RemoteSharesChanged` and Files reloads panes on that
   peer. Fixtures `changed.json`, `result-list-empty.json`._
 
-- [x] **T-1512 Edit button does nothing after Save or Cancel** (1.2.1) —
-  in Settings → Sharing the pencil opened no editor once any editor had
-  been closed with Save or Cancel (found testing the 1.2.0 AppImage).
-  _Done: setting the dialog's `open` does not fire its `onclose`, so the
-  closed editor stayed mounted; ShareEditor now calls `onclose` itself.
-  UI test: the editor opens again after Save and after Cancel._
-
 - [ ] **T-1508 Docs and QA** — user docs, `docs/PROTOCOL.md`, security
   notes (what a share exposes); QA on Linux, Windows, macOS and Android,
   including "whole computer" and share to share.
@@ -1400,6 +1393,82 @@ everything is v2 messages behind the `share` cap.
   (new CLI flags `--share-op` and `--share`). Windows 10 VM: items
   32–37 passed, including "whole computer" after fixing its drive paths
   (see QA results). Left: macOS, after the release (owner)._
+
+## M16 — Fixes after the 1.2.0 audit (1.2.1)
+
+Found walking through every feature of 1.2.0 (the real app on Xvfb with
+`nodetalk-cli` peers, the code, the browser E2E). Fixed in this order;
+each starts with a failing test.
+
+- [x] **T-1512 Edit button does nothing after Save or Cancel** (1.2.1) —
+  in Settings → Sharing the pencil opened no editor once any editor had
+  been closed with Save or Cancel (found testing the 1.2.0 AppImage).
+  _Done: setting the dialog's `open` does not fire its `onclose`, so the
+  closed editor stayed mounted; ShareEditor now calls `onclose` itself.
+  UI test: the editor opens again after Save and after Cancel._
+- [ ] **T-1601 Message status falls back to "Sent"** — `ChatStore.send()`
+  upserts the `send_text` reply (`sent`) after the `delivered` event has
+  already arrived, so the status goes back and stays there until a
+  restart; on a LAN almost always. `edit()`/`react()` have the same risk.
+  An upsert must not replace a newer state (status rank, edit time).
+- [ ] **T-1602 Files: a failed copy says nothing** — `send()` ignores the
+  result of `watch(copies)`; only a move reports. Show which items
+  failed (and the reason when known).
+- [ ] **T-1603 Folder upload with "keep both" fails** — with `a.txt` and
+  `a (1).txt` in the folder the owner picks the same free name for both;
+  they write at once and all transfers fail with "checksum mismatch".
+  A free name must be reserved when it is handed out.
+- [ ] **T-1604 "Keep both" for a folder merges into it** — downloading or
+  uploading a folder over an existing one renames every file inside
+  (`a (1).txt`, `sub/b (1).txt`) instead of making `dir (1)` like a copy
+  on this device (T-1510).
+- [ ] **T-1605 A share cannot be saved after a peer loses trust** — the
+  peer stays in `share_peers`; the editor keeps it (but hides it) and
+  `save_share` answers "… is not a trusted peer"; the list counts it.
+  Drop or ignore such peers (and show them as "no longer trusted").
+- [ ] **T-1606 Messages to a peer that has not trusted us yet are lost**
+  — the core sends them and marks them `sent`; the peer drops them; when
+  it trusts us later nothing is sent again. Likely the same for edits,
+  reactions, deletes and file offers. Keep them queued until the peer
+  accepts us (a v2 signal of its trust; protocol v1 unchanged) and say
+  so in the chat.
+- [ ] **T-1607 "Last seen" counts from the start of the session** — a
+  peer gone 10 s ago shows "5 minutes ago": `last_seen` is not updated
+  while connected or when the session ends.
+- [ ] **T-1608 Copy temp file can overwrite a user's file** — a copy on
+  this device writes `<name>.part` in the target folder with
+  `File::create`, truncating (and on failure deleting) an existing file
+  of that name. Use a name of our own that does not exist.
+- [ ] **T-1609 "Your address" lists every interface** — docker, libvirt
+  and other bridges (about 25 addresses here) hide the useful one. Put
+  LAN addresses first and hide virtual bridges behind "more".
+- [ ] **T-1610 Add by IP: wrong and raw errors** — `127.0.0.1:99999` says
+  "Add the port" (the port is there, out of range); a refused connection
+  shows the OS text in English ("i/o error: Connection refused (os error
+  111)") in every language.
+- [ ] **T-1611 A deleted message still says "edited"**.
+- [ ] **T-1612 Share errors shown as codes** — "the peer answered:
+  Exists" (rename to a taken name) and the like: translated text with
+  the item's name.
+- [ ] **T-1613 "Select a chat" empty state is stretched** — icon at the
+  top, title in the middle, text at the bottom.
+- [ ] **T-1614 Files forgets its panes** — leaving the section and coming
+  back puts both panes back on Home.
+- [ ] **T-1615 Event log gaps** — failed outgoing transfers have no
+  reason (`error` is null; the receiver knows "checksum mismatch");
+  events of a removed peer show its id instead of the name.
+- [ ] **T-1616 Notifications read the database on every event** —
+  `notify.rs` loads four settings and all peers for each event,
+  `TransferUpdated` included (~10 Hz per transfer); a lagged receiver
+  drops notices silently.
+- [ ] **T-1617 Chat cache survives a removed peer** — `ChatStore` ignores
+  `peer_removed`, so a peer that comes back in the same session shows its
+  deleted history; events that arrive while a chat's first page loads
+  are lost.
+- [ ] **T-1618 Release 1.2.1** — CHANGELOG, tag, the owner tests.
+  Not checked in the audit (needs real hardware or a desktop session):
+  tray, autostart, system notifications, window size after a restart,
+  camera, Android, macOS, `.ntupdate` from a file, identity conflict.
 
 ## Backlog (post-1.0)
 
