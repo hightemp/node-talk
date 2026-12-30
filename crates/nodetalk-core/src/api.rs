@@ -631,15 +631,16 @@ impl NodeTalk {
         } else {
             PathBuf::from(configured)
         };
-        let (addresses, writable) = {
+        let ((addresses, other_addresses), writable) = {
             let dir = downloads.clone();
             tokio::task::spawn_blocking(move || {
-                let addrs = unique_addresses(
-                    crate::discovery::lan_interfaces()
-                        .into_iter()
-                        .map(|(ip, _)| ip.to_string()),
-                );
-                (addrs, dir_writable(&dir))
+                let (virt, real): (Vec<_>, Vec<_>) = crate::discovery::named_addresses()
+                    .into_iter()
+                    .partition(|(name, _)| crate::discovery::is_virtual_interface(name));
+                let ips = |v: Vec<(String, std::net::Ipv4Addr)>| {
+                    unique_addresses(v.into_iter().map(|(_, ip)| ip.to_string()))
+                };
+                ((ips(real), ips(virt)), dir_writable(&dir))
             })
             .await
             .unwrap_or_default()
@@ -648,6 +649,7 @@ impl NodeTalk {
             discovery: self.discovery_status.clone(),
             tcp_port: self.tcp_port,
             addresses,
+            other_addresses,
             downloads_dir: downloads.to_string_lossy().into_owned(),
             downloads_writable: writable,
             identity_conflicts: self.peers.identity_conflicts().await?,
@@ -1575,6 +1577,26 @@ fn update_channel(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn virtual_bridges_are_told_apart_by_name() {
+        use crate::discovery::is_virtual_interface as v;
+        for name in [
+            "docker0",
+            "br-3f2a1b",
+            "virbr0",
+            "vboxnet0",
+            "vmnet8",
+            "vEthernet (WSL)",
+            "VirtualBox Host-Only Network",
+            "VMware Network Adapter VMnet1",
+        ] {
+            assert!(v(name), "{name}");
+        }
+        for name in ["eth0", "enp3s0", "wlan0", "wlp2s0", "en0", "Wi-Fi", "Ethernet"] {
+            assert!(!v(name), "{name}");
+        }
+    }
+
     #[test]
     fn own_addresses_are_listed_once() {
         let got =

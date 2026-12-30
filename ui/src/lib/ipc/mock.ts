@@ -457,6 +457,7 @@ export function createMockBackend(seed: MockSeed = {}): MockBackend {
 			discovery: { state: 'active' },
 			tcp_port: 45823,
 			addresses: ['192.168.1.5'],
+			other_addresses: [],
 			downloads_dir: '/home/me/Downloads',
 			downloads_writable: true,
 			identity_conflicts: [],

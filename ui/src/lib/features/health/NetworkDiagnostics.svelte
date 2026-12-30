@@ -9,6 +9,11 @@
 
 	let { status }: { status: NetworkStatus } = $props();
 	const addresses = $derived(ownAddresses(status));
+	// Docker, libvirt, VM adapters: rarely what a peer can reach (T-1609).
+	const others = $derived(
+		ownAddresses({ addresses: status.other_addresses, tcp_port: status.tcp_port })
+	);
+	let more = $state(false);
 </script>
 
 <dl class="diag">
@@ -21,9 +26,9 @@
 	<dd class={status.discovery.state}>{discoveryLabel(status.discovery)}</dd>
 	<dt>{t('health.your_address')}</dt>
 	<dd class="addresses">
-		{#if addresses.length}
+		{#if addresses.length || others.length}
 			<ul>
-				{#each addresses as a (a)}
+				{#each more ? [...addresses, ...others] : addresses as a (a)}
 					<li>
 						<code>{a}</code>
 						<IconButton
@@ -35,6 +40,11 @@
 					</li>
 				{/each}
 			</ul>
+			{#if others.length && !more}
+				<button type="button" class="more" onclick={() => (more = true)}>
+					{t('health.more_addresses', { count: others.length })}
+				</button>
+			{/if}
 		{:else}
 			{t('health.no_address')}
 		{/if}
@@ -52,6 +62,14 @@
 	}
 	dt {
 		color: var(--text-muted);
+	}
+	.more {
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--accent);
+		font: inherit;
+		cursor: pointer;
 	}
 	dd {
 		margin: 0;

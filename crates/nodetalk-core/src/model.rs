@@ -251,8 +251,12 @@ pub struct NetworkStatus {
     pub discovery: DiscoveryStatus,
     /// TCP port this node listens on.
     pub tcp_port: u16,
-    /// Own non-loopback IPv4 addresses (to give to a peer for "add by IP").
+    /// Own non-loopback IPv4 addresses (to give to a peer for "add by IP"),
+    /// without those of virtual bridges.
     pub addresses: Vec<String>,
+    /// Addresses of virtual bridges (Docker, libvirt, VirtualBox, VMware,
+    /// WSL…): rarely the one a peer can reach (T-1609).
+    pub other_addresses: Vec<String>,
     /// Effective downloads folder.
     pub downloads_dir: String,
     /// The folder exists (or can be created) and accepts new files.

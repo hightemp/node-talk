@@ -8,6 +8,7 @@ const status = (o: Partial<NetworkStatus> = {}): NetworkStatus => ({
 	discovery: { state: 'active' },
 	tcp_port: 45823,
 	addresses: ['192.168.1.5'],
+	other_addresses: [],
 	downloads_dir: '/dl',
 	downloads_writable: true,
 	identity_conflicts: [],
@@ -29,6 +30,17 @@ describe('NetworkDiagnostics', () => {
 		});
 		await expect.element(page.getByText('10.0.0.2:45823')).toBeVisible();
 		expect(page.getByText('192.168.1.5:45823').elements()).toHaveLength(1);
+	});
+
+	it('keeps virtual bridges behind "more" (T-1609)', async () => {
+		await render(NetworkDiagnostics, {
+			status: status({ other_addresses: ['172.17.0.1', '192.168.122.1'] })
+		});
+		await expect.element(page.getByText('192.168.1.5:45823')).toBeVisible();
+		expect(page.getByText('172.17.0.1:45823').query()).toBeNull();
+		await page.getByRole('button', { name: '2 more (virtual adapters)' }).click();
+		await expect.element(page.getByText('172.17.0.1:45823')).toBeVisible();
+		await expect.element(page.getByText('192.168.122.1:45823')).toBeVisible();
 	});
 
 	it('says nothing about Wi-Fi where it is unknown or fine', async () => {

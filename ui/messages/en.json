@@ -500,6 +500,10 @@
 	"health.discovery_failed": "Not working: {error}",
 	"health.your_address": "Your address",
 	"health.copy_address": "Copy {address}",
+	"health.more_addresses": {
+		"one": "{count} more (virtual adapter)",
+		"other": "{count} more (virtual adapters)"
+	},
 	"health.no_address": "No network connection",
 	"health.discovery_down_title": "Peers can’t be found automatically",
 	"health.discovery_down_hint": "LAN discovery could not start ({error}). Another program may be using the discovery port. You can still add peers by IP address.",

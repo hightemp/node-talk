@@ -106,6 +106,31 @@ fn is_local(ip: IpAddr) -> bool {
             .any(|i| i.ip() == ip)
 }
 
+/// Own non-loopback IPv4 addresses with their interface names.
+pub(crate) fn named_addresses() -> Vec<(String, Ipv4Addr)> {
+    if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|i| !i.is_loopback())
+        .filter_map(|i| match i.addr {
+            if_addrs::IfAddr::V4(v4) => Some((i.name, v4.ip)),
+            if_addrs::IfAddr::V6(_) => None,
+        })
+        .collect()
+}
+
+/// An interface of a virtual machine or container host, by its name
+/// (T-1609): peers on the LAN cannot reach these addresses.
+pub fn is_virtual_interface(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    const PREFIXES: &[&str] = &[
+        "docker", "br-", "virbr", "veth", "vmnet", "vboxnet", "lxcbr", "lxdbr", "podman",
+        "cni", "flannel", "cali", "vnet", "kube",
+    ];
+    const PARTS: &[&str] = &["virtualbox", "vmware", "hyper-v", "(wsl", "vethernet"];
+    PREFIXES.iter().any(|p| n.starts_with(p)) || PARTS.iter().any(|p| n.contains(p))
+}
+
 pub(crate) fn lan_interfaces() -> Vec<(Ipv4Addr, Option<Ipv4Addr>)> {
     if_addrs::get_if_addrs()
         .unwrap_or_default()

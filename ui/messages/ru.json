@@ -524,6 +524,12 @@
 	"health.discovery_failed": "Не работает: {error}",
 	"health.your_address": "Ваш адрес",
 	"health.copy_address": "Копировать {address}",
+	"health.more_addresses": {
+		"one": "Ещё {count} (виртуальный адаптер)",
+		"few": "Ещё {count} (виртуальных адаптера)",
+		"many": "Ещё {count} (виртуальных адаптеров)",
+		"other": "Ещё {count} (виртуальных адаптера)"
+	},
 	"health.no_address": "Нет подключения к сети",
 	"health.discovery_down_title": "Пиры не находятся автоматически",
 	"health.discovery_down_hint": "Не удалось запустить поиск в сети ({error}). Возможно, порт обнаружения занят другой программой. Пиров по-прежнему можно добавить по IP-адресу.",

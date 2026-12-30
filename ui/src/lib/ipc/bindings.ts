@@ -656,8 +656,16 @@ export type NetworkStatus_Deserialize = {
 	discovery: DiscoveryStatus,
 	/**  TCP port this node listens on. */
 	tcp_port: number,
-	/**  Own non-loopback IPv4 addresses (to give to a peer for "add by IP"). */
+	/**
+	 *  Own non-loopback IPv4 addresses (to give to a peer for "add by IP"),
+	 *  without those of virtual bridges.
+	 */
 	addresses: string[],
+	/**
+	 *  Addresses of virtual bridges (Docker, libvirt, VirtualBox, VMware,
+	 *  WSL…): rarely the one a peer can reach (T-1609).
+	 */
+	other_addresses: string[],
 	/**  Effective downloads folder. */
 	downloads_dir: string,
 	/**  The folder exists (or can be created) and accepts new files. */
@@ -676,8 +684,16 @@ export type NetworkStatus_Serialize = {
 	discovery: DiscoveryStatus,
 	/**  TCP port this node listens on. */
 	tcp_port: number,
-	/**  Own non-loopback IPv4 addresses (to give to a peer for "add by IP"). */
+	/**
+	 *  Own non-loopback IPv4 addresses (to give to a peer for "add by IP"),
+	 *  without those of virtual bridges.
+	 */
 	addresses: string[],
+	/**
+	 *  Addresses of virtual bridges (Docker, libvirt, VirtualBox, VMware,
+	 *  WSL…): rarely the one a peer can reach (T-1609).
+	 */
+	other_addresses: string[],
 	/**  Effective downloads folder. */
 	downloads_dir: string,
 	/**  The folder exists (or can be created) and accepts new files. */

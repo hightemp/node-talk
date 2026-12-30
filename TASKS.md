@@ -1468,9 +1468,13 @@ each starts with a failing test.
   of that name. Use a name of our own that does not exist.
   _Done: files are written to a hidden .nodetalk-<job>-<name>, like
   folders. Test in local_copy.rs._
-- [ ] **T-1609 "Your address" lists every interface** — docker, libvirt
+- [x] **T-1609 "Your address" lists every interface** — docker, libvirt
   and other bridges (about 25 addresses here) hide the useful one. Put
   LAN addresses first and hide virtual bridges behind "more".
+  _Done: network_status splits own addresses by interface name: virtual
+  bridges (docker, br-, virbr, veth, vmnet, vboxnet, WSL, VirtualBox,
+  VMware…) go to other_addresses, shown behind "N more (virtual
+  adapters)". Tests: core unit test, network-diagnostics._
 - [ ] **T-1610 Add by IP: wrong and raw errors** — `127.0.0.1:99999` says
   "Add the port" (the port is there, out of range); a refused connection
   shows the OS text in English ("i/o error: Connection refused (os error
