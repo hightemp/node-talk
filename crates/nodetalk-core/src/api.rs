@@ -1592,7 +1592,9 @@ mod tests {
         ] {
             assert!(v(name), "{name}");
         }
-        for name in ["eth0", "enp3s0", "wlan0", "wlp2s0", "en0", "Wi-Fi", "Ethernet"] {
+        for name in [
+            "eth0", "enp3s0", "wlan0", "wlp2s0", "en0", "Wi-Fi", "Ethernet",
+        ] {
             assert!(!v(name), "{name}");
         }
     }

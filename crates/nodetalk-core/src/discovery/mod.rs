@@ -124,8 +124,8 @@ pub(crate) fn named_addresses() -> Vec<(String, Ipv4Addr)> {
 pub fn is_virtual_interface(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     const PREFIXES: &[&str] = &[
-        "docker", "br-", "virbr", "veth", "vmnet", "vboxnet", "lxcbr", "lxdbr", "podman",
-        "cni", "flannel", "cali", "vnet", "kube",
+        "docker", "br-", "virbr", "veth", "vmnet", "vboxnet", "lxcbr", "lxdbr", "podman", "cni",
+        "flannel", "cali", "vnet", "kube",
     ];
     const PARTS: &[&str] = &["virtualbox", "vmware", "hyper-v", "(wsl", "vethernet"];
     PREFIXES.iter().any(|p| n.starts_with(p)) || PARTS.iter().any(|p| n.contains(p))
