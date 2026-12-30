@@ -133,6 +133,18 @@ fn preview(text: &str) -> String {
     }
 }
 
+/// Whether `event` could notify at all, before reading the settings and
+/// peers (T-1616): transfer progress, message status changes and the like
+/// cannot, and arrive many times a second.
+pub fn may_notify(event: &CoreEvent) -> bool {
+    let open = NoticeContext {
+        enabled: true,
+        when_focused: true,
+        ..NoticeContext::default()
+    };
+    notice_for(event, &open, "en", |_| String::new(), |_| false).is_some()
+}
+
 /// Decides whether `event` deserves a notification. `peer_name` resolves a
 /// display name and `muted` tells whether the peer is muted.
 pub fn notice_for(
@@ -282,7 +294,10 @@ pub fn spawn(app: tauri::AppHandle<crate::AppRuntime>, state: &crate::state::App
         loop {
             let event = match rx.recv().await {
                 Ok(e) => e,
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    tracing::warn!(missed = n, "notifications fell behind the core's events");
+                    continue;
+                }
                 Err(_) => break,
             };
             #[cfg(mobile)]
@@ -290,13 +305,7 @@ pub fn spawn(app: tauri::AppHandle<crate::AppRuntime>, state: &crate::state::App
                 use tauri_plugin_nodetalk_android::NodeTalkAndroidExt;
                 let _ = app.nodetalk_android().cancel_peer(peer);
             }
-            if !matches!(
-                event,
-                CoreEvent::MessageUpserted { .. }
-                    | CoreEvent::TransferUpdated { .. }
-                    | CoreEvent::TrustRequested { .. }
-                    | CoreEvent::ShareActivity { .. }
-            ) {
+            if !may_notify(&event) {
                 continue;
             }
             let Some(state) = app.try_state::<AppState>() else {
@@ -612,6 +621,29 @@ mod tests {
         );
         node.shutdown().await;
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn only_events_that_can_notify_reach_the_database() {
+        // T-1616: progress and status changes are filtered out cheaply.
+        let t = |state| CoreEvent::TransferUpdated {
+            transfer: Transfer {
+                direction: Direction::Incoming,
+                state,
+                ..Transfer::default()
+            },
+        };
+        assert!(!may_notify(&t(TransferState::Active)));
+        assert!(may_notify(&t(TransferState::Pending)));
+        assert!(may_notify(&incoming("hi")));
+        let read = CoreEvent::MessageUpserted {
+            message: Message {
+                direction: Direction::Outgoing,
+                status: MessageStatus::Read,
+                ..Message::default()
+            },
+        };
+        assert!(!may_notify(&read));
     }
 
     #[test]

@@ -1511,10 +1511,14 @@ each starts with a failing test.
   "<name>: checksum mismatch" or "<name>: the peer could not save it";
   events of a removed peer say "Removed peer" (the id stays in the
   tooltip). Tests: unit test, events-screen._
-- [ ] **T-1616 Notifications read the database on every event** —
+- [x] **T-1616 Notifications read the database on every event** —
   `notify.rs` loads four settings and all peers for each event,
   `TransferUpdated` included (~10 Hz per transfer); a lagged receiver
   drops notices silently.
+  _Done: may_notify runs the notice rules on the event alone first; only
+  events that can notify (new incoming texts, offers, finished or failed
+  files, trust prompts, share writes) read the settings and peers. A
+  lagged receiver logs how many events it missed. Unit test._
 - [ ] **T-1617 Chat cache survives a removed peer** — `ChatStore` ignores
   `peer_removed`, so a peer that comes back in the same session shows its
   deleted history; events that arrive while a chat's first page loads
