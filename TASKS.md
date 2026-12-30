@@ -1526,10 +1526,11 @@ each starts with a failing test.
   _Done: ChatStore drops a removed peer's history; events that arrive
   while a chat's first page loads are kept and merged into it, and two
   opens share one load. Store tests._
-- [ ] **T-1618 Release 1.2.1** — CHANGELOG, tag, the owner tests.
+- [x] **T-1618 Release 1.2.1** — CHANGELOG, tag, the owner tests.
   Not checked in the audit (needs real hardware or a desktop session):
   tray, autostart, system notifications, window size after a restart,
   camera, Android, macOS, `.ntupdate` from a file, identity conflict.
+  _Done: tag v1.2.1, release published (35 assets), updater stable.json at 1.2.1; the owner tests it._
 
 ## Backlog (post-1.0)
 
