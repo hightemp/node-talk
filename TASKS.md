@@ -1381,6 +1381,13 @@ everything is v2 messages behind the `share` cap.
   asker emits `RemoteSharesChanged` and Files reloads panes on that
   peer. Fixtures `changed.json`, `result-list-empty.json`._
 
+- [x] **T-1512 Edit button does nothing after Save or Cancel** (1.2.1) —
+  in Settings → Sharing the pencil opened no editor once any editor had
+  been closed with Save or Cancel (found testing the 1.2.0 AppImage).
+  _Done: setting the dialog's `open` does not fire its `onclose`, so the
+  closed editor stayed mounted; ShareEditor now calls `onclose` itself.
+  UI test: the editor opens again after Save and after Cancel._
+
 - [ ] **T-1508 Docs and QA** — user docs, `docs/PROTOCOL.md`, security
   notes (what a share exposes); QA on Linux, Windows, macOS and Android,
   including "whole computer" and share to share.

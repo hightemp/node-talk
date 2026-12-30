@@ -144,6 +144,24 @@ describe('SharingSettings (T-1505)', () => {
 		await expect.element(page.getByText('No shared folders yet')).toBeVisible();
 	});
 
+	it('the editor opens again after Save and after Cancel', async () => {
+		const { api } = await setup();
+		await page.getByRole('button', { name: 'Share a folder…' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Shared folder' });
+		await dialog.getByRole('button', { name: 'Save' }).click();
+		await vi.waitFor(() => expect(api.saved).toHaveLength(1));
+		await vi.waitFor(() => expect(dialog.query()).toBeNull());
+
+		const list = page.getByRole('list', { name: 'Shared folders' });
+		await list.getByRole('button', { name: 'Edit Photos' }).click();
+		await expect.element(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Photos');
+		await dialog.getByRole('button', { name: 'Cancel' }).click();
+		await vi.waitFor(() => expect(dialog.query()).toBeNull());
+
+		await list.getByRole('button', { name: 'Edit Photos' }).click();
+		await expect.element(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Photos');
+	});
+
 	it('shows why the core refused a folder', async () => {
 		await setup({ reject: "NodeTalk's own data cannot be shared" });
 		await page.getByRole('button', { name: 'Share a folder…' }).click();

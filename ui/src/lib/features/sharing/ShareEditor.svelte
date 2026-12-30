@@ -32,6 +32,13 @@
 	let open = $state(true);
 	const formId = $props.id();
 
+	// Setting `open` does not fire the dialog's onclose, so the parent
+	// would keep this editor mounted and the next Edit would not open it.
+	function close(): void {
+		open = false;
+		onclose();
+	}
+
 	const shown = (p: PeerView) => p.display_name || p.nickname;
 
 	function allow(peer: string, on: boolean): void {
@@ -59,7 +66,7 @@
 					rights
 				}))
 			});
-			open = false;
+			close();
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -123,7 +130,7 @@
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 	</form>
 	{#snippet footer()}
-		<Button onclick={() => (open = false)}>{t('common.cancel')}</Button>
+		<Button onclick={close}>{t('common.cancel')}</Button>
 		<Button variant="primary" type="submit" form={formId} loading={busy}>
 			{t('common.save')}
 		</Button>
