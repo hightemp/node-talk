@@ -278,6 +278,33 @@ async fn folders_are_copied_recursively() {
 }
 
 #[tokio::test]
+async fn keep_both_for_a_folder_makes_a_numbered_folder() {
+    // T-1604, between two peers' shares.
+    let (a, b, c) = trio().await;
+    let s = setup(&a, &c, Rights::from([Right::List, Right::Upload])).await;
+    for _ in 0..2 {
+        let ts = b
+            .shares
+            .copy_dir(
+                ("a", "share-a", "pics"),
+                ("c", "share-c", ""),
+                Conflict::KeepBoth,
+            )
+            .await
+            .unwrap();
+        for t in &ts {
+            assert_eq!(settled(&c, &t.id).await.state, TransferState::Done);
+        }
+    }
+    assert!(s.dst.join("pics/sub/s.txt").is_file());
+    assert!(s.dst.join("pics (1)/sub/s.txt").is_file());
+    assert!(!s.dst.join("pics/sub/s (1).txt").exists());
+    a.shutdown().await;
+    b.shutdown().await;
+    c.shutdown().await;
+}
+
+#[tokio::test]
 async fn cancelling_the_copy_stops_both_sides() {
     let (a, mut b, mut c) = trio().await;
     small_chunks(&a).await;

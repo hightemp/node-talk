@@ -1428,10 +1428,15 @@ each starts with a failing test.
   created with create_new (the transfer then fills it; removed if the
   transfer cannot start), so the next free name differs. Tests:
   shares_ops (names), shares_xfer (two keep-both uploads arrive)._
-- [ ] **T-1604 "Keep both" for a folder merges into it** — downloading or
+- [x] **T-1604 "Keep both" for a folder merges into it** — downloading or
   uploading a folder over an existing one renames every file inside
   (`a (1).txt`, `sub/b (1).txt`) instead of making `dir (1)` like a copy
   on this device (T-1510).
+  _Done: with keep both the folder itself gets the first free name: dir
+  (1) locally (unique_save_path), and in a peer's share by trying mkdir
+  on dir (1), dir (2)… (mkdir refuses a taken name, so two copies never
+  share one). Download, upload and relay. Tests in shares_xfer and
+  shares_copy._
 - [ ] **T-1605 A share cannot be saved after a peer loses trust** — the
   peer stays in `share_peers`; the editor keeps it (but hides it) and
   `save_share` answers "… is not a trusted peer"; the list counts it.

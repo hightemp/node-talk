@@ -86,17 +86,18 @@ pub fn unique_save_path(dir: &Path, name: &str) -> PathBuf {
     if !taken(&first) {
         return first;
     }
-    let (stem, ext) = match name.rfind('.') {
-        Some(i) if i > 0 => (&name[..i], Some(&name[i + 1..])),
-        _ => (name, None),
-    };
     (1..)
-        .map(|n| match ext {
-            Some(ext) => dir.join(format!("{stem} ({n}).{ext}")),
-            None => dir.join(format!("{stem} ({n})")),
-        })
+        .map(|n| dir.join(numbered(name, n)))
         .find(|p| !taken(p))
         .expect("infinite candidates")
+}
+
+/// `name (n).ext`, or `name (n)` without an extension (0.1.x naming).
+pub fn numbered(name: &str, n: u32) -> String {
+    match name.rfind('.') {
+        Some(i) if i > 0 => format!("{} ({n}).{}", &name[..i], &name[i + 1..]),
+        _ => format!("{name} ({n})"),
+    }
 }
 
 pub(crate) fn part_path(path: &Path) -> PathBuf {

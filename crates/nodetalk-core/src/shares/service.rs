@@ -311,7 +311,13 @@ impl ShareService {
             .filter(|n| !n.is_empty())
             .unwrap_or("shared")
             .to_owned();
-        let mut todo = vec![(path.trim_matches('/').to_owned(), dest_dir.join(name))];
+        // "Keep both" for the folder itself: a numbered one (T-1604).
+        let top = if conflict == Conflict::KeepBoth {
+            unique_save_path(dest_dir, &name)
+        } else {
+            dest_dir.join(name)
+        };
+        let mut todo = vec![(path.trim_matches('/').to_owned(), top)];
         let mut started = Vec::new();
         while let Some((remote, local)) = todo.pop() {
             std::fs::create_dir_all(&local).map_err(|e| ShareError::Local(e.to_string()))?;
@@ -413,12 +419,18 @@ impl ShareService {
             .next()
             .filter(|n| !n.is_empty())
             .unwrap_or("shared");
-        let mut todo = vec![(src_root.to_owned(), join(dst_path.trim_matches('/'), name))];
+        let top = self
+            .top_folder(dst_peer, dst_share, dst_path, name, conflict)
+            .await?;
+        let mut todo = vec![(src_root.to_owned(), top)];
+        let mut first = true;
         let mut started = Vec::new();
         while let Some((src, dst)) = todo.pop() {
-            match self.mkdir(dst_peer, dst_share, &dst).await {
-                Ok(()) | Err(ShareError::Remote(ShareErrorCode::Exists)) => {}
-                Err(e) => return Err(e),
+            if !std::mem::take(&mut first) {
+                match self.mkdir(dst_peer, dst_share, &dst).await {
+                    Ok(()) | Err(ShareError::Remote(ShareErrorCode::Exists)) => {}
+                    Err(e) => return Err(e),
+                }
             }
             let mut offset = 0;
             loop {
@@ -447,6 +459,40 @@ impl ShareService {
         Ok(started)
     }
 
+    /// Creates the folder a folder copy goes to in a peer's share:
+    /// `parent/name`, reused when it exists, or with "keep both" the first
+    /// free `name (n)` (T-1604; `mkdir` refuses a taken name, so two
+    /// copies never pick the same one).
+    async fn top_folder(
+        &self,
+        peer_id: &str,
+        share: &str,
+        parent: &str,
+        name: &str,
+        conflict: Conflict,
+    ) -> Result<String, ShareError> {
+        let parent = parent.trim_matches('/');
+        let mut n = 0;
+        loop {
+            let candidate = if n == 0 {
+                name.to_owned()
+            } else {
+                crate::transfers::numbered(name, n)
+            };
+            let path = join(parent, &candidate);
+            match self.mkdir(peer_id, share, &path).await {
+                Ok(()) => return Ok(path),
+                Err(ShareError::Remote(ShareErrorCode::Exists))
+                    if conflict == Conflict::KeepBoth && n < 10_000 =>
+                {
+                    n += 1;
+                }
+                Err(ShareError::Remote(ShareErrorCode::Exists)) => return Ok(path),
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
     /// Uploads a local folder into `path` of a peer's share, as
     /// `path/<folder name>/…`; existing folders are reused, files follow
     /// `conflict`.
@@ -462,12 +508,18 @@ impl ShareService {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .ok_or_else(|| ShareError::Local(format!("{} has no name", src_dir.display())))?;
-        let mut todo = vec![(src_dir.to_path_buf(), join(path.trim_matches('/'), &name))];
+        let top = self
+            .top_folder(peer_id, share, path, &name, conflict)
+            .await?;
+        let mut todo = vec![(src_dir.to_path_buf(), top)];
+        let mut first = true;
         let mut started = Vec::new();
         while let Some((local, remote)) = todo.pop() {
-            match self.mkdir(peer_id, share, &remote).await {
-                Ok(()) | Err(ShareError::Remote(ShareErrorCode::Exists)) => {}
-                Err(e) => return Err(e),
+            if !std::mem::take(&mut first) {
+                match self.mkdir(peer_id, share, &remote).await {
+                    Ok(()) | Err(ShareError::Remote(ShareErrorCode::Exists)) => {}
+                    Err(e) => return Err(e),
+                }
             }
             let mut entries: Vec<_> = std::fs::read_dir(&local)
                 .map_err(|e| ShareError::Local(e.to_string()))?

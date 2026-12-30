@@ -412,3 +412,49 @@ async fn keep_both_uploads_never_share_a_name() {
     a.shutdown().await;
     b.shutdown().await;
 }
+
+#[tokio::test]
+async fn keep_both_for_a_folder_makes_a_numbered_folder() {
+    // T-1604: a second copy of a folder with "keep both" merged into the
+    // first and renamed every file in it.
+    let (a, b) = v2_pair().await;
+    let s = share(
+        &a,
+        Rights::from([Right::List, Right::Download, Right::Upload]),
+    )
+    .await;
+    let local = s.dir.path().join("mine");
+    for _ in 0..2 {
+        let ts = b
+            .shares
+            .download_dir("a", "s", "docs", &local, Conflict::KeepBoth)
+            .await
+            .unwrap();
+        for t in &ts {
+            assert_eq!(settled(&b, &t.id).await.state, TransferState::Done);
+        }
+    }
+    assert_eq!(read(&local.join("docs/a.txt")), "alpha");
+    assert_eq!(read(&local.join("docs (1)/a.txt")), "alpha");
+    assert_eq!(read(&local.join("docs (1)/sub/b.txt")), "beta");
+    assert!(!local.join("docs/a (1).txt").exists());
+
+    let up = s.dir.path().join("up");
+    std::fs::create_dir_all(&up).unwrap();
+    std::fs::write(up.join("one.txt"), "1").unwrap();
+    for _ in 0..2 {
+        let ts = b
+            .shares
+            .upload_dir("a", "s", "docs", &up, Conflict::KeepBoth)
+            .await
+            .unwrap();
+        for t in &ts {
+            assert_eq!(settled(&a, &t.id).await.state, TransferState::Done);
+        }
+    }
+    assert_eq!(read(&s.root.join("docs/up/one.txt")), "1");
+    assert_eq!(read(&s.root.join("docs/up (1)/one.txt")), "1");
+    assert!(!s.root.join("docs/up/one (1).txt").exists());
+    a.shutdown().await;
+    b.shutdown().await;
+}
