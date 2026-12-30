@@ -1499,8 +1499,10 @@ each starts with a failing test.
   the content area kept its stretched layout around the empty state. It
   now stretches only when the chat's peer exists (stretchContent, unit
   test)._
-- [ ] **T-1614 Files forgets its panes** — leaving the section and coming
+- [x] **T-1614 Files forgets its panes** — leaving the section and coming
   back puts both panes back on Home.
+  _Done: the shell keeps a PaneMemory; Files saves each pane's place
+  when it closes and opens them there again. UI test._
 - [ ] **T-1615 Event log gaps** — failed outgoing transfers have no
   reason (`error` is null; the receiver knows "checksum mismatch");
   events of a removed peer show its id instead of the name.

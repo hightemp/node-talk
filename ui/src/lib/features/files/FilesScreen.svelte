@@ -6,14 +6,14 @@
 	// clashes ask "replace / keep both / skip" (with "apply to all").
 	// Phones show one pane at a time with a switch; Android lists its
 	// storage once "all files access" is granted (T-1507).
-	import { onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import type { PeerView } from '#lib/ipc/backend.ts';
 	import { Button, Checkbox, Dialog, Input } from '#lib/ui/index.ts';
 	import type { Conflict, FilesApi, LocalRoot, View } from './api.ts';
 	import { plan, type Entry, type Location } from './location.ts';
 	import { fileError } from './errors.ts';
-	import { PaneState } from './pane.svelte.ts';
+	import { PaneState, type PaneMemory } from './pane.svelte.ts';
 	import Pane from './Pane.svelte';
 	import { watchStorage, type StorageAccess } from './storage.ts';
 
@@ -31,6 +31,8 @@
 		trash?: boolean;
 		/** Grows when a peer says its shares for us changed (T-1511). */
 		sharesVersion?: (peerId: string) => number;
+		/** Where the panes were last time (T-1614); filled on close. */
+		memory?: PaneMemory;
 	}
 
 	let {
@@ -40,7 +42,8 @@
 		watchLocal = () => Promise.resolve(true),
 		storage,
 		trash = true,
-		sharesVersion = () => 0
+		sharesVersion = () => 0,
+		memory = []
 	}: Props = $props();
 
 	const panes = untrack(() => [new PaneState(api), new PaneState(api)] as const);
@@ -101,12 +104,15 @@
 	onMount(() => {
 		void api.thumbsOn().then((on) => (thumbsOn = on));
 		for (const [i, p] of panes.entries()) void api.view(i as 0 | 1).then((v) => (p.view = v));
+		const kept = untrack(() => memory);
 		void api.roots().then((r) => {
 			roots = r;
 			const home = r[0];
-			if (home)
-				for (const p of panes)
-					void p.go({ kind: 'local', path: home.path }, `local:${home.path}`);
+			for (const [i, p] of panes.entries()) {
+				const was = kept[i];
+				if (was) void p.go(was.loc, was.source);
+				else if (home) void p.go({ kind: 'local', path: home.path }, `local:${home.path}`);
+			}
 		});
 		if (storage)
 			return watchStorage(storage, (on) => {
@@ -115,6 +121,12 @@
 				// Listings made before the grant failed.
 				if (gained) for (const p of panes) if (p.loc?.kind === 'local') void p.load();
 			});
+	});
+
+	onDestroy(() => {
+		const kept = untrack(() => memory);
+		for (const [i, p] of panes.entries())
+			kept[i] = p.loc ? { loc: $state.snapshot(p.loc), source: p.source } : undefined;
 	});
 
 	async function allowAccess(): Promise<void> {

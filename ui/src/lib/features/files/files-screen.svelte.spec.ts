@@ -5,6 +5,7 @@ import { makePeer } from '#lib/ipc/mock.ts';
 import { createMockFilesApi, type MockFilesApi } from './api.ts';
 import { createMockStorage } from './storage.ts';
 import FilesScreen from './FilesScreen.svelte';
+import type { PaneMemory } from './pane.svelte.ts';
 
 const pat = makePeer({
 	id: 'p',
@@ -20,7 +21,10 @@ let api: MockFilesApi;
 let watch: ReturnType<typeof vi.fn<(ids: string[]) => Promise<boolean>>>;
 let watchLocal: ReturnType<typeof vi.fn<(id: string) => Promise<boolean>>>;
 
-async function setup(rights = ['list', 'download', 'upload', 'rename', 'delete']) {
+async function setup(
+	rights = ['list', 'download', 'upload', 'rename', 'delete'],
+	memory?: PaneMemory
+) {
 	api = createMockFilesApi(
 		{
 			home: {
@@ -48,7 +52,7 @@ async function setup(rights = ['list', 'download', 'upload', 'rename', 'delete']
 	);
 	watch = vi.fn<(ids: string[]) => Promise<boolean>>(() => Promise.resolve(true));
 	watchLocal = vi.fn<(id: string) => Promise<boolean>>(() => Promise.resolve(true));
-	await render(FilesScreen, { api, peers: [pat], watch, watchLocal });
+	return render(FilesScreen, { api, peers: [pat], watch, watchLocal, memory });
 }
 
 const left = () => page.getByRole('region', { name: 'Left pane' });
@@ -139,6 +143,16 @@ describe('FilesScreen (T-1506)', () => {
 		await dialog.getByRole('textbox').fill('Old');
 		await dialog.getByRole('button', { name: 'Rename' }).click();
 		await expect.element(dialog.getByText('Old already exists there')).toBeVisible();
+	});
+
+	it('opens the panes where they were when the section comes back (T-1614)', async () => {
+		const memory: PaneMemory = [];
+		const first = await setup(undefined, memory);
+		await row(right(), 'Docs').dblClick();
+		await expect.element(row(right(), 'note.txt')).toBeVisible();
+		await first.unmount();
+		await render(FilesScreen, { api, peers: [pat], watch, watchLocal, memory });
+		await expect.element(row(right(), 'note.txt')).toBeVisible();
 	});
 
 	it('says when a copy from a share fails (T-1602)', async () => {

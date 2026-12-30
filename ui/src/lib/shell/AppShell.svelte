@@ -36,6 +36,7 @@
 	import { appFilesApi } from '#lib/features/files/api.ts';
 	import { watchLocalJob, watchTransfers } from '#lib/features/files/watch.ts';
 	import FilesScreen from '#lib/features/files/FilesScreen.svelte';
+	import type { PaneMemory } from '#lib/features/files/pane.svelte.ts';
 	import { appStorage } from '#lib/features/files/storage.ts';
 	import { withNativePickers } from '#lib/features/transfers/actions.ts';
 	import type { TitlebarInfo } from '#lib/ipc/bindings.ts';
@@ -204,6 +205,8 @@
 	const settingsApi = appSettingsApi();
 	const sharesApi = appSharesApi();
 	const filesApi = appFilesApi();
+	// Where the Files panes were, while the section is closed (T-1614).
+	const filesMemory: PaneMemory = [];
 	// Android reads shared storage by path (T-1507).
 	const storage = appStorage();
 	// Peers whose shares can be opened now (T-1506).
@@ -337,6 +340,7 @@
 						{storage}
 						trash={detectPlatform() !== 'android'}
 						sharesVersion={(id: string) => app.peers.sharesVersion(id)}
+						memory={filesMemory}
 					/>
 				{:else if nav.section === 'transfers'}
 					<TransfersScreen

@@ -6,6 +6,9 @@ import { fileError } from './errors.ts';
 import { ThumbLoader } from './thumbs.ts';
 import { child, parent, sortEntries, type Entry, type Location, type SortKey } from './location.ts';
 
+/** Where each pane was, kept by the shell while Files is closed (T-1614). */
+export type PaneMemory = ({ loc: Location; source: string } | undefined)[];
+
 export class PaneState {
 	loc = $state<Location | null>(null);
 	/** What the location picker shows: `local:<root path>` or `peer:<id>`. */
