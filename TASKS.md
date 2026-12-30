@@ -1415,9 +1415,11 @@ each starts with a failing test.
   UI does not have yet; the core sends an event for every change, so
   events alone update it. UI test: an ack and a reaction that arrive
   before the reply stay._
-- [ ] **T-1602 Files: a failed copy says nothing** — `send()` ignores the
+- [x] **T-1602 Files: a failed copy says nothing** — `send()` ignores the
   result of `watch(copies)`; only a move reports. Show which items
   failed (and the reason when known).
+  _Done: each item copied by transfers is watched on its own; one that
+  does not arrive says "{name} was not copied. See Transfers." UI test._
 - [ ] **T-1603 Folder upload with "keep both" fails** — with `a.txt` and
   `a (1).txt` in the folder the owner picks the same free name for both;
   they write at once and all transfers fail with "checksum mismatch".

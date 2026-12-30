@@ -180,7 +180,7 @@
 		error = null;
 		notice = null;
 		let always: Conflict | 'skip' | null = null;
-		const copies: string[] = [];
+		const copies: Promise<void>[] = [];
 		for (const e of items) {
 			let conflict: Conflict = 'fail';
 			if (to.entries.some((x) => x.name === e.name)) {
@@ -213,14 +213,19 @@
 				}
 				const ids = (await api.transfer(how, src, e, dst, conflict)).map((x) => x.id);
 				if (mode === 'move') void finishMove(ids, src, e.name, from, to);
-				else copies.push(...ids);
+				else
+					copies.push(
+						watch(ids).then((ok) => {
+							if (!ok) error = t('files_screen.local_failed', { name: e.name });
+						})
+					);
 			} catch (err) {
 				error = message(err);
 			}
 		}
 		void from.load();
 		void to.load();
-		if (copies.length) void watch(copies).then(() => to.load());
+		if (copies.length) void Promise.all(copies).then(() => to.load());
 	}
 
 	/** Deletes a moved item's source once everything arrived. */

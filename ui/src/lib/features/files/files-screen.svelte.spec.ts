@@ -130,6 +130,19 @@ describe('FilesScreen (T-1506)', () => {
 		await expect.element(row(right(), 'a.txt')).toBeVisible();
 	});
 
+	it('says when a copy from a share fails (T-1602)', async () => {
+		await setup();
+		watch.mockResolvedValue(false);
+		await openPeer(left());
+		await row(right(), 'Docs').dblClick();
+		await row(left(), 'a.txt').click();
+		await page.getByRole('button', { name: 'Copy to the other pane' }).click();
+		await vi.waitFor(() => expect(api.calls).toContain('download a.txt fail'));
+		await expect
+			.element(page.getByRole('alert'))
+			.toHaveTextContent('a.txt was not copied. See Transfers.');
+	});
+
 	it('keeps the source when the copy fails', async () => {
 		await setup();
 		watch.mockResolvedValue(false);
