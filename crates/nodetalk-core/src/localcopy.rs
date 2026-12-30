@@ -4,9 +4,9 @@
 //! [`CoreEvent::LocalJobUpdated`] and can be cancelled. Jobs live in
 //! memory only.
 //!
-//! Nothing half-done ever carries the final name: a file is written to
-//! `name.part`, a folder into a hidden `.nodetalk-…` folder next to the
-//! target, and renamed when complete. A move on the same drive is a plain
+//! Nothing half-done ever carries the final name: a file or folder is
+//! written to a hidden `.nodetalk-<job>-<name>` next to the target, and
+//! renamed when complete. A move on the same drive is a plain
 //! rename; across drives the source is removed only after the copy.
 //! Symbolic links are not followed (no loops, nothing outside).
 
@@ -317,11 +317,9 @@ impl Run<'_> {
         let name = to
             .file_name()
             .map_or_else(|| "item".into(), |n| n.to_string_lossy().into_owned());
-        let temp = if from.is_dir() {
-            parent.join(format!(".nodetalk-{}-{name}", &self.id[..8]))
-        } else {
-            parent.join(format!("{name}.part"))
-        };
+        // A hidden name of this job's own: `<name>.part` could be a file of
+        // the user's (T-1608).
+        let temp = parent.join(format!(".nodetalk-{}-{name}", &self.id[..8]));
         let copied = self.copy(from, &temp);
         if let Err(e) = copied {
             let _ = remove_any(&temp);

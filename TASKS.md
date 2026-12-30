@@ -1462,10 +1462,12 @@ each starts with a failing test.
   while connected or when the session ends.
   _Done: last_seen is set (and stored) when a session closes. Test in
   reconnect.rs._
-- [ ] **T-1608 Copy temp file can overwrite a user's file** — a copy on
+- [x] **T-1608 Copy temp file can overwrite a user's file** — a copy on
   this device writes `<name>.part` in the target folder with
   `File::create`, truncating (and on failure deleting) an existing file
   of that name. Use a name of our own that does not exist.
+  _Done: files are written to a hidden .nodetalk-<job>-<name>, like
+  folders. Test in local_copy.rs._
 - [ ] **T-1609 "Your address" lists every interface** — docker, libvirt
   and other bridges (about 25 addresses here) hide the useful one. Put
   LAN addresses first and hide virtual bridges behind "more".

@@ -276,3 +276,28 @@ async fn jobs_are_reported_as_events() {
     .expect("a done event");
     assert_eq!(last.bytes_done, 5);
 }
+
+#[tokio::test]
+async fn a_copy_never_touches_a_users_file_named_like_its_temporary_one() {
+    // T-1608: the temporary file was `<name>.part` in the target folder,
+    // created over (and on failure deleted) a file of the user's.
+    let f = fx(Some(Duration::from_millis(30))).await;
+    let (src, dst) = (f.root.join("src"), f.root.join("dst"));
+    std::fs::write(dst.join("a.txt.part"), "mine").unwrap();
+    let job = f
+        .node
+        .local_copy(&src.join("a.txt"), &dst, "fail", false)
+        .await
+        .unwrap();
+    f.node.cancel_local_job(&job.id).unwrap();
+    settled(&f.node, &job.id).await;
+    assert_eq!(read(&dst.join("a.txt.part")), "mine");
+    let job = f
+        .node
+        .local_copy(&src.join("a.txt"), &dst, "fail", false)
+        .await
+        .unwrap();
+    assert_eq!(settled(&f.node, &job.id).await.state, LocalJobState::Done);
+    assert_eq!(read(&dst.join("a.txt")), "alpha");
+    assert_eq!(read(&dst.join("a.txt.part")), "mine");
+}
