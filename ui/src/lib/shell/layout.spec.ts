@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampWidth, layoutMode, LIST_WIDTH } from './layout.ts';
+import { clampWidth, layoutMode, LIST_WIDTH, stretchContent } from './layout.ts';
 
 describe('shell layout', () => {
 	it('maps window width to a layout mode', () => {
@@ -16,5 +16,13 @@ describe('shell layout', () => {
 		expect(clampWidth(50, LIST_WIDTH)).toBe(LIST_WIDTH.min);
 		expect(clampWidth(5000, LIST_WIDTH)).toBe(LIST_WIDTH.max);
 		expect(clampWidth(Number.NaN, LIST_WIDTH)).toBe(LIST_WIDTH.initial);
+	});
+});
+
+describe('stretchContent (T-1613)', () => {
+	it('stretches an open chat and other sections, not the empty state', () => {
+		expect(stretchContent('chats', true)).toBe(true);
+		expect(stretchContent('chats', false)).toBe(false);
+		expect(stretchContent('files', false)).toBe(true);
 	});
 });

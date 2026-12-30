@@ -1493,8 +1493,12 @@ each starts with a failing test.
   (exists, denied, not found, no answer); other errors keep the core's
   text. The mock files API now fails with kinds, like the core. Tests:
   errors.spec, files-screen._
-- [ ] **T-1613 "Select a chat" empty state is stretched** — icon at the
+- [x] **T-1613 "Select a chat" empty state is stretched** — icon at the
   top, title in the middle, text at the bottom.
+  _Done: the cause was a removed peer: the open chat id stayed set, so
+  the content area kept its stretched layout around the empty state. It
+  now stretches only when the chat's peer exists (stretchContent, unit
+  test)._
 - [ ] **T-1614 Files forgets its panes** — leaving the section and coming
   back puts both panes back on Home.
 - [ ] **T-1615 Event log gaps** — failed outgoing transfers have no

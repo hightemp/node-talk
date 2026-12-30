@@ -53,7 +53,7 @@
 	import TransfersScreen from '#lib/features/transfers/TransfersScreen.svelte';
 	import EventsScreen from '#lib/features/events/EventsScreen.svelte';
 	import type { Dropped } from '#lib/features/transfers/drop.ts';
-	import { LIST_WIDTH, clampWidth, layoutMode } from './layout.ts';
+	import { LIST_WIDTH, clampWidth, layoutMode, stretchContent } from './layout.ts';
 
 	const LIST_KEY = 'ui.list_width';
 
@@ -296,7 +296,10 @@
 		{#if showContent}
 			<main
 				class="content"
-				class:stretch={(nav.section === 'chats' && !!nav.peerId) || nav.section !== 'chats'}
+				class:stretch={stretchContent(
+					nav.section,
+					!!nav.peerId && !!app.peers.get(nav.peerId)
+				)}
 			>
 				{#if mode === 'narrow' && nav.section === 'settings'}
 					<div class="back">

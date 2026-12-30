@@ -22,3 +22,12 @@ export function clampWidth(value: number, rule: WidthRule): number {
 	if (!Number.isFinite(value)) return rule.initial;
 	return Math.min(rule.max, Math.max(rule.min, Math.round(value)));
 }
+
+/**
+ * The content area fills the window for an open chat and the other
+ * sections; the "select a chat" state stays centred. `chatOpen` means the
+ * peer exists: a removed one leaves only the empty state (T-1613).
+ */
+export function stretchContent(section: string, chatOpen: boolean): boolean {
+	return section !== 'chats' || chatOpen;
+}
