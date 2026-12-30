@@ -1437,10 +1437,14 @@ each starts with a failing test.
   on dir (1), dir (2)… (mkdir refuses a taken name, so two copies never
   share one). Download, upload and relay. Tests in shares_xfer and
   shares_copy._
-- [ ] **T-1605 A share cannot be saved after a peer loses trust** — the
+- [x] **T-1605 A share cannot be saved after a peer loses trust** — the
   peer stays in `share_peers`; the editor keeps it (but hides it) and
   `save_share` answers "… is not a trusted peer"; the list counts it.
   Drop or ignore such peers (and show them as "no longer trusted").
+  _Done: save_share accepts a peer that is trusted or already on the
+  share; one that lost trust keeps its place and rights but cannot open
+  the share until trusted again (it is answered as a stranger). The list
+  counts trusted peers only. Tests: shares_api, sharing-settings._
 - [ ] **T-1606 Messages to a peer that has not trusted us yet are lost**
   — the core sends them and marks them `sent`; the peer drops them; when
   it trusts us later nothing is sent again. Likely the same for edits,

@@ -144,6 +144,34 @@ describe('SharingSettings (T-1505)', () => {
 		await expect.element(page.getByText('No shared folders yet')).toBeVisible();
 	});
 
+	it('counts only trusted peers and keeps the others on save (T-1605)', async () => {
+		const { api } = await setup({
+			seed: [
+				{
+					id: 's1',
+					name: 'Docs',
+					whole_computer: false,
+					root: '/srv/docs',
+					trash: true,
+					created_at: 1,
+					peers: [
+						{ peer_id: 'a', rights: ['list'] },
+						{ peer_id: 'gone', rights: ['list'] }
+					]
+				}
+			]
+		});
+		const list = page.getByRole('list', { name: 'Shared folders' });
+		await expect.element(list.getByText('1 peer')).toBeVisible();
+		await list.getByRole('button', { name: 'Edit Docs' }).click();
+		await page
+			.getByRole('dialog', { name: 'Shared folder' })
+			.getByRole('button', { name: 'Save' })
+			.click();
+		await vi.waitFor(() => expect(api.saved).toHaveLength(1));
+		expect(api.saved[0].peers.map((p) => p.peer_id).sort()).toEqual(['a', 'gone']);
+	});
+
 	it('the editor opens again after Save and after Cancel', async () => {
 		const { api } = await setup();
 		await page.getByRole('button', { name: 'Share a folder…' }).click();

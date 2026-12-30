@@ -190,22 +190,6 @@ impl NodeTalk {
             }
             ShareKind::Folder
         };
-        let mut peers = Vec::with_capacity(config.peers.len());
-        for p in &config.peers {
-            let trusted = self
-                .peers
-                .get(&p.peer_id)
-                .await?
-                .is_some_and(|v| v.peer.trust == Trust::Trusted);
-            if !trusted {
-                return Err(invalid(format!("{} is not a trusted peer", p.peer_id)));
-            }
-            peers.push(SharePeer {
-                peer_id: p.peer_id.clone(),
-                rights: rights_from_names(&p.rights)?,
-            });
-        }
-        let now = self.clock.now_secs();
         let id = if config.id.is_empty() {
             uuid::Uuid::new_v4().to_string()
         } else {
@@ -216,6 +200,27 @@ impl NodeTalk {
             .store
             .call(move |c| repo::shares::get(c, &lookup))
             .await?;
+        let mut peers = Vec::with_capacity(config.peers.len());
+        for p in &config.peers {
+            // A peer already on the share may have lost our trust since: it
+            // keeps its place (no access until trusted again, T-1605).
+            let kept = existing
+                .as_ref()
+                .is_some_and(|s| s.peers.iter().any(|x| x.peer_id == p.peer_id));
+            let trusted = self
+                .peers
+                .get(&p.peer_id)
+                .await?
+                .is_some_and(|v| v.peer.trust == Trust::Trusted);
+            if !trusted && !kept {
+                return Err(invalid(format!("{} is not a trusted peer", p.peer_id)));
+            }
+            peers.push(SharePeer {
+                peer_id: p.peer_id.clone(),
+                rights: rights_from_names(&p.rights)?,
+            });
+        }
+        let now = self.clock.now_secs();
         let share = Share {
             id,
             name,

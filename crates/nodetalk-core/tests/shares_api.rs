@@ -158,6 +158,38 @@ async fn shares_are_validated_saved_and_removed() {
 }
 
 #[tokio::test]
+async fn a_share_can_be_edited_after_a_peer_on_it_loses_trust() {
+    // T-1605: the peer stays on the share (no access while untrusted, back
+    // when trusted again), and saving the share no longer fails.
+    let (ra, rb) = (
+        support::TempDir::new("nt-shares-api-a"),
+        support::TempDir::new("nt-shares-api-b"),
+    );
+    let (a, b, _a_id, b_id) = pair(ra.path(), rb.path()).await;
+    let docs = ra.path().join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    let saved = a
+        .save_share(folder("Docs", &docs, vec![rights(&b_id, &["list"])]))
+        .await
+        .unwrap();
+    a.set_trust(&b_id, nodetalk_core::model::Trust::Unknown)
+        .await
+        .unwrap();
+    let mut edited = saved.clone();
+    edited.name = "Documents".into();
+    let edited = a.save_share(edited).await.unwrap();
+    assert_eq!(edited.peers, vec![rights(&b_id, &["list"])]);
+    // Adding an untrusted peer anew is still refused.
+    let fresh = folder("New", &docs, vec![rights(&b_id, &["list"])]);
+    assert_eq!(
+        a.save_share(fresh).await.unwrap_err().kind,
+        ApiErrorKind::InvalidInput
+    );
+    a.shutdown().await;
+    b.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_peer_s_share_is_browsed_and_changed_through_the_facade() {
     let (ra, rb) = (
         support::TempDir::new("nt-shares-api-a"),

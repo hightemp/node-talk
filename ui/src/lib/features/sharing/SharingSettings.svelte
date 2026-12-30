@@ -63,6 +63,10 @@
 
 	const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+	// Peers that lost our trust stay on a share but cannot open it (T-1605).
+	const withAccess = (s: ShareConfig) =>
+		s.peers.filter((p) => peers.some((x) => x.id === p.peer_id)).length;
+
 	async function setEnabled(on: boolean): Promise<void> {
 		error = undefined;
 		try {
@@ -146,8 +150,8 @@
 								{s.whole_computer ? t('sharing.whole_computer') : s.root}
 							</span>
 							<span class="peers">
-								{s.peers.length
-									? t('sharing.peers_count', { count: s.peers.length })
+								{withAccess(s)
+									? t('sharing.peers_count', { count: withAccess(s) })
 									: t('sharing.no_peers')}
 							</span>
 						</div>
